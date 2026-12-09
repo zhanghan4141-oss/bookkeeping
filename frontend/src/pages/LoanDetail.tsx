@@ -1,13 +1,14 @@
 import { useContext, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Dialog, Input, List, NavBar, Popup, Radio, Toast } from 'antd-mobile';
+import { Button, DatePicker, Dialog, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
 import { TabActiveContext } from '../components/KeepAlive';
 import { loanApi } from '../api/loan';
 import { ledgerApi } from '../api/ledger';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { formatDate, formatMoney } from '../lib/format';
 import { useBusy } from '../hooks/useBusy';
+import ChoiceButtons from '../components/ChoiceButtons';
 import { usePopupBack } from '../hooks/usePopupBack';
 import type { Ledger, Loan, LoanRepayment } from '../types';
 
@@ -46,19 +47,35 @@ export default function LoanDetail() {
   const [prepayInterest, setPrepayInterest] = useState('');
   const [prepayDate, setPrepayDate] = useState(() => formatDate(new Date()));
   const [prepayMode, setPrepayMode] = useState<'reduce_payment' | 'reduce_term'>('reduce_payment');
+  // 添加计划状态（自定义贷款：任意日期、本金/利息可 0）
+  const [showAddPlan, setShowAddPlan] = useState(false);
+  const [addPlanDate, setAddPlanDate] = useState(() => formatDate(new Date()));
+  const [addPlanPrincipal, setAddPlanPrincipal] = useState('');
+  const [addPlanInterest, setAddPlanInterest] = useState('');
+  // 长按单行编辑状态（只改某一行计划的日期/本金/利息）
+  const [editingRow, setEditingRow] = useState<LoanRepayment | null>(null);
+  const [editRowDate, setEditRowDate] = useState('');
+  const [editRowPrincipal, setEditRowPrincipal] = useState('');
+  const [editRowInterest, setEditRowInterest] = useState('');
   // 编辑还款计划状态（返回键优先视为取消）
   const [editingPlan, setEditingPlan] = useState(false);
   const [editPeriods, setEditPeriods] = useState<EditPlanRow[]>([]);
   // 编辑初始基准（返回键判断「是否有未保存修改」）
   const initialEditRef = useRef<EditPlanRow[]>([]);
+  // 长按手势定时器
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 耗时操作按钮 loading
   const { busy: exportPlanBusy, run: runExportPlan } = useBusy();
   const { busy: deleteLoanBusy, run: runDeleteLoan } = useBusy();
   const { busy: editPlanBusy, run: runEditPlan } = useBusy();
   const { busy: prepayBusy, run: runPrepay } = useBusy();
+  const { busy: addPlanBusy, run: runAddPlan } = useBusy();
+  const { busy: editRowBusy, run: runEditRow } = useBusy();
 
   usePopupBack(!!paying, () => setPaying(null));
   usePopupBack(showPrepay, () => setShowPrepay(false));
+  usePopupBack(showAddPlan, () => setShowAddPlan(false));
+  usePopupBack(!!editingRow, () => setEditingRow(null));
 
   const { data: loan } = useQuery({
     queryKey: ['loan', id],
@@ -154,6 +171,37 @@ export default function LoanDetail() {
       invalidateFinancialData(queryClient);
     } catch (e: any) {
       Toast.show({ content: e.response?.data?.message ?? '操作失败' });
+    }
+  };
+
+  // 撤销一笔提前还款/额外还款（自定义）：从整表计划中去掉该行，后端同步删除其对应流水
+  const handleUndoPrepay = async (r: LoanRepayment) => {
+    if (!loan) return;
+    const ok = await new Promise((resolve) => {
+      Dialog.confirm({
+        content: '撤销该笔提前还款？其对应流水将被删除。',
+        onConfirm: () => resolve(true),
+        onCancel: () => resolve(false),
+      });
+    });
+    if (!ok) return;
+    try {
+      const full = loan.repayments
+        .filter((x) => x.id !== r.id)
+        .map((x) => {
+          const P = Number(x.principalAmount);
+          const I = Number(x.interestAmount);
+          const principal = P === 0 && I === 0 ? Number(x.totalAmount) : P;
+          const interest = P === 0 && I === 0 ? 0 : I;
+          return x.kind === 'prepay'
+            ? { kind: 'prepay' as const, dueDate: x.dueDate.slice(0, 10), principal, interest }
+            : { kind: 'period' as const, dueDate: x.dueDate.slice(0, 10), principal, interest };
+        });
+      await loanApi.updateRepayments(id, full);
+      Toast.show({ content: '已撤销' });
+      invalidateFinancialData(queryClient);
+    } catch (e: any) {
+      Toast.show({ content: e.response?.data?.message ?? '撤销失败' });
     }
   };
 
@@ -274,6 +322,30 @@ export default function LoanDetail() {
     }
   };
 
+  // 添加计划：在当前计划里加一笔「额外还款/提前还款」，日期可过去可未来，本金/利息可 0
+  const handleAddPlan = async () => {
+    const principal = Number(addPlanPrincipal) || 0;
+    const interest = Number(addPlanInterest) || 0;
+    if (!addPlanDate) {
+      Toast.show({ content: '请选择计划日期' });
+      return;
+    }
+    if (principal < 0 || interest < 0) {
+      Toast.show({ content: '金额不能为负' });
+      return;
+    }
+    try {
+      await loanApi.addPlanEntry(id, { dueDate: addPlanDate, principal, interest });
+      Toast.show({ content: '已添加计划' });
+      setShowAddPlan(false);
+      setAddPlanPrincipal('');
+      setAddPlanInterest('');
+      invalidateFinancialData(queryClient);
+    } catch (e: any) {
+      Toast.show({ content: e.response?.data?.message ?? '添加失败' });
+    }
+  };
+
   // 进入编辑还款计划模式
   const startEditPlan = () => {
     if (!loan) return;
@@ -376,22 +448,153 @@ export default function LoanDetail() {
         return;
       }
     }
-    try {
-      await loanApi.updateRepayments(
-        id,
-        editPeriods.map((p) =>
-          p.kind === 'prepay'
-            ? { kind: 'prepay' as const, dueDate: p.dueDate, principal: Number(p.principal), interest: Number(p.interest || 0) }
-            : { kind: 'period' as const, dueDate: p.dueDate, principal: Number(p.principal), interest: Number(p.interest) },
-        ),
-      );
-      Toast.show({ content: '已保存' });
-      setEditingPlan(false);
-      invalidateFinancialData(queryClient);
-    } catch (e: any) {
-      Toast.show({ content: e.response?.data?.message ?? '保存失败' });
+    const payload = editPeriods.map((p) =>
+      p.kind === 'prepay'
+        ? { kind: 'prepay' as const, dueDate: p.dueDate, principal: Number(p.principal), interest: Number(p.interest || 0) }
+        : { kind: 'period' as const, dueDate: p.dueDate, principal: Number(p.principal), interest: Number(p.interest) },
+    );
+    const doSave = async () => {
+      try {
+        await loanApi.updateRepayments(id, payload);
+        Toast.show({ content: '已保存' });
+        setEditingPlan(false);
+        invalidateFinancialData(queryClient);
+      } catch (e: any) {
+        Toast.show({ content: e.response?.data?.message ?? '保存失败' });
+      }
+    };
+    // 本金总额与贷款金额不一致 → 弹窗提醒（不阻止修改）
+    const totalPrincipal = Math.round(payload.reduce((s, x) => s + x.principal, 0) * 100) / 100;
+    const loanPrincipal = Math.round(Number(loan?.principal ?? 0) * 100) / 100;
+    const diff = Math.round((totalPrincipal - loanPrincipal) * 100) / 100;
+    if (Math.abs(diff) > 0.005) {
+      Dialog.confirm({
+        content:
+          diff > 0
+            ? `本金总额超出 ¥${formatMoney(diff)}，确定保存吗？`
+            : `本金总额还差 ¥${formatMoney(-diff)}，确定保存吗？`,
+        confirmText: '继续保存',
+        cancelText: '取消',
+        onConfirm: doSave,
+      });
+    } else {
+      doSave();
     }
   };
+
+  // 长按某一行 → 打开单行编辑弹窗（回填该行日期/本金/利息）
+  const openRowEdit = (r: LoanRepayment) => {
+    if (isViewer) return;
+    setEditingRow(r);
+    setEditRowDate(r.dueDate.slice(0, 10));
+    const P = Number(r.principalAmount);
+    const I = Number(r.interestAmount);
+    // 历史合并期（本金/利息为 0 仅总额）→ 全额当本金回填
+    if (P === 0 && I === 0) {
+      setEditRowPrincipal(r.totalAmount);
+      setEditRowInterest('0');
+    } else {
+      setEditRowPrincipal(r.principalAmount);
+      setEditRowInterest(r.interestAmount);
+    }
+  };
+
+  // 保存单行编辑：复用 updateRepayments，整张计划带上改好的这一行一起提交
+  const saveRowEdit = async () => {
+    if (!editingRow || !loan) return;
+    const newPrincipal = Number(editRowPrincipal);
+    const newInterest = Number(editRowInterest);
+    // 不阻止修改：仅负数拦截（后端也会拒绝）；空值按 0 处理
+    if (newPrincipal < 0 || newInterest < 0) {
+      Toast.show({ content: '金额不能为负' });
+      return;
+    }
+    if (!editRowDate) {
+      Toast.show({ content: '请选择日期' });
+      return;
+    }
+    const full = loan.repayments.map((r) => {
+      const isTarget = r.id === editingRow.id;
+      const dueDate = isTarget ? editRowDate : r.dueDate.slice(0, 10);
+      let principal: number;
+      let interest: number;
+      if (isTarget) {
+        principal = newPrincipal;
+        interest = newInterest;
+      } else {
+        const P = Number(r.principalAmount);
+        const I = Number(r.interestAmount);
+        principal = P === 0 && I === 0 ? Number(r.totalAmount) : P;
+        interest = P === 0 && I === 0 ? 0 : I;
+      }
+      return r.kind === 'prepay'
+        ? { kind: 'prepay' as const, dueDate, principal, interest }
+        : { kind: 'period' as const, dueDate, principal, interest };
+    });
+    const doSave = async () => {
+      try {
+        await loanApi.updateRepayments(id, full);
+        Toast.show({ content: '已保存' });
+        setEditingRow(null);
+        invalidateFinancialData(queryClient);
+      } catch (e: any) {
+        Toast.show({ content: e.response?.data?.message ?? '保存失败' });
+      }
+    };
+    // 弹窗提醒（不阻止修改）：已还项 + 本金总额与贷款金额不一致
+    const warnings: string[] = [];
+    if (Number(editingRow.paidAmount) > 0) {
+      warnings.push(
+        editingRow.kind === 'prepay'
+          ? '该笔提前还款已还，修改金额/日期会同步调整对应流水'
+          : '该期已还，修改金额/日期会同步调整对应流水与还款状态',
+      );
+    }
+    const totalPrincipal = Math.round(full.reduce((s, x) => s + x.principal, 0) * 100) / 100;
+    const loanPrincipal = Math.round(Number(loan.principal) * 100) / 100;
+    const diff = Math.round((totalPrincipal - loanPrincipal) * 100) / 100;
+    if (Math.abs(diff) > 0.005) {
+      warnings.push(
+        diff > 0
+          ? `本金总额超出 ¥${formatMoney(diff)}`
+          : `本金总额还差 ¥${formatMoney(-diff)}`,
+      );
+    }
+    if (warnings.length > 0) {
+      Dialog.confirm({
+        content: `${warnings.join('；')}，确定保存吗？`,
+        confirmText: '继续保存',
+        cancelText: '取消',
+        onConfirm: doSave,
+      });
+    } else {
+      doSave();
+    }
+  };
+
+  // 长按手势（按住 500ms 触发单行编辑；移动/松开取消）
+  const clearLongPress = () => {
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  };
+  const startLongPress = (r: LoanRepayment) => {
+    if (isViewer) return;
+    clearLongPress();
+    longPressTimer.current = setTimeout(() => {
+      longPressTimer.current = null;
+      openRowEdit(r);
+    }, 500);
+  };
+  const longPressProps = (r: LoanRepayment) => ({
+    onTouchStart: () => startLongPress(r),
+    onTouchEnd: clearLongPress,
+    onTouchMove: clearLongPress,
+    onMouseDown: () => startLongPress(r),
+    onMouseUp: clearLongPress,
+    onMouseLeave: clearLongPress,
+  });
 
   if (!loan) return null;
 
@@ -448,6 +651,9 @@ export default function LoanDetail() {
             {/* 已提前结清后不再提供提前还款 */}
             {!isViewer && loan.status !== 'paid_off' && (
               <Button size="mini" color="primary" onClick={() => setShowPrepay(true)}>提前还款</Button>
+            )}
+            {!isViewer && isCustom && loan.status !== 'paid_off' && (
+              <Button size="mini" color="primary" fill="outline" onClick={() => setShowAddPlan(true)}>添加计划</Button>
             )}
             {!isViewer && (
               <Button size="mini" fill="outline" onClick={() => navigate(`/loans/${id}/edit`)}>编辑贷款信息</Button>
@@ -612,8 +818,8 @@ export default function LoanDetail() {
                 // 时间未到（未来日期）的提前还款为 pending → 显示「待还」，与各期状态口径一致
                 const st = STATUS_MAP[r.status] ?? STATUS_MAP.pending;
                 return (
+                  <div key={r.id} {...longPressProps(r)}>
                   <List.Item
-                    key={r.id}
                     description={
                       <>
                         <div style={{ fontSize: 12, marginTop: 2, color: 'var(--text-muted)' }}>
@@ -643,7 +849,13 @@ export default function LoanDetail() {
                     <span style={{ color: 'var(--purple)' }}>
                       {r.note ?? '提前还款'}
                     </span>
+                    {!isViewer && isCustom && (r.status === 'paid' || r.status === 'partial') && r.note !== '提前结清' && (
+                      <Button size="mini" fill="none" style={{ marginLeft: 8 }} onClick={(e) => { e.stopPropagation(); handleUndoPrepay(r); }}>
+                        撤销
+                      </Button>
+                    )}
                   </List.Item>
+                  </div>
                 );
               }
               const st = STATUS_MAP[r.status] ?? STATUS_MAP.pending;
@@ -654,8 +866,8 @@ export default function LoanDetail() {
               const remain = Number(r.totalAmount) - Number(r.paidAmount);
               const isMerged = isCustom && Number(r.principalAmount) === 0 && Number(r.interestAmount) === 0;
               return (
+                <div key={r.periodNo} {...longPressProps(r)}>
                 <List.Item
-                  key={r.periodNo}
                   description={
                     <>
                       <div style={{ fontSize: 12, marginTop: 2, color: 'var(--text-muted)' }}>
@@ -699,6 +911,7 @@ export default function LoanDetail() {
                     </Button>
                   )}
                 </List.Item>
+                </div>
               );
             })}
           </List>
@@ -778,13 +991,11 @@ export default function LoanDetail() {
           {showPrepayMode && (
             <div style={{ marginBottom: 16 }}>
               <div className="text-secondary" style={{ fontSize: 13, marginBottom: 8 }}>提前还款方式</div>
-              <Radio.Group
+              <ChoiceButtons
+                options={[{ label: '降低月供', value: 'reduce_payment' }, { label: '缩短期限', value: 'reduce_term' }]}
                 value={prepayMode}
-                onChange={(v) => setPrepayMode(v as 'reduce_payment' | 'reduce_term')}
-              >
-                <Radio value="reduce_payment" style={{ marginRight: 20 }}>降低月供</Radio>
-                <Radio value="reduce_term">缩短期限</Radio>
-              </Radio.Group>
+                onChange={(v) => setPrepayMode(String(v) as 'reduce_payment' | 'reduce_term')}
+              />
               <div className="text-secondary" style={{ fontSize: 12, marginTop: 6 }}>
                 {prepayMode === 'reduce_term'
                   ? '每月还款额不变，还款期数减少，节省利息更多'
@@ -812,6 +1023,80 @@ export default function LoanDetail() {
             )}
           </div>
           <Button block color="primary" loading={prepayBusy} onClick={() => runPrepay(handlePrepay)}>确认提前还款</Button>
+        </div>
+      </Popup>
+
+      {/* 添加计划弹窗（自定义贷款：任意日期、本金/利息可 0） */}
+      <Popup
+        visible={showAddPlan}
+        onMaskClick={() => setShowAddPlan(false)}
+        getContainer={() => pageRef.current ?? document.body}
+        disableBodyScroll={isActive}
+        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+      >
+        <div style={{ padding: 24 }}>
+          <h3 style={{ marginBottom: 16 }}>添加计划</h3>
+          <div style={{ marginBottom: 16 }}>
+            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>计划日期（可过去、可未来）</div>
+            <DatePicker
+              precision="day"
+              value={new Date(addPlanDate)}
+              onConfirm={(v) => v && setAddPlanDate(formatDate(v))}
+            >
+              {(value, actions) => (
+                <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
+                  {value ? formatDate(value) : '选择日期'}
+                </div>
+              )}
+            </DatePicker>
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>本金（可留空为 0）</div>
+            <Input type="number" placeholder="额外还的本金" value={addPlanPrincipal} onChange={setAddPlanPrincipal} style={{ fontSize: 20 }} />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>利息（可留空为 0）</div>
+            <Input type="number" placeholder="额外还的利息" value={addPlanInterest} onChange={setAddPlanInterest} style={{ fontSize: 20 }} />
+          </div>
+          <Button block color="primary" loading={addPlanBusy} onClick={() => runAddPlan(handleAddPlan)}>确认添加</Button>
+        </div>
+      </Popup>
+
+      {/* 长按单行编辑弹窗：只改这一行的日期/本金/利息 */}
+      <Popup
+        visible={!!editingRow}
+        onMaskClick={() => setEditingRow(null)}
+        getContainer={() => pageRef.current ?? document.body}
+        disableBodyScroll={isActive}
+        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+      >
+        <div style={{ padding: 24 }}>
+          <h3 style={{ marginBottom: 8 }}>
+            {editingRow?.kind === 'prepay' ? (editingRow?.note ?? '提前还款') : `第 ${editingRow?.periodNo} 期`}
+          </h3>
+          <div style={{ marginBottom: 16 }}>
+            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>计划日期</div>
+            <DatePicker
+              precision="day"
+              value={editRowDate ? new Date(editRowDate) : new Date()}
+              onConfirm={(v) => v && setEditRowDate(formatDate(v))}
+            >
+              {(value, actions) => (
+                <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
+                  {value ? formatDate(value) : '选择日期'}
+                </div>
+              )}
+            </DatePicker>
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>本金</div>
+            <Input type="number" placeholder="本金" value={editRowPrincipal} onChange={setEditRowPrincipal} style={{ fontSize: 20 }} />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>利息</div>
+            <Input type="number" placeholder="利息" value={editRowInterest} onChange={setEditRowInterest} style={{ fontSize: 20 }} />
+          </div>
+          <Button block color="primary" loading={editRowBusy} onClick={() => runEditRow(saveRowEdit)}>保存</Button>
         </div>
       </Popup>
     </div>

@@ -34,12 +34,20 @@ export default function ExpensePlanDetail() {
   >([]);
   // 编辑初始基准（返回键判断「是否有未保存修改」）
   const initialEditRef = useRef<typeof editPeriods>([]);
+  // 长按单行编辑状态（只改某一期的日期/金额）
+  const [editingRow, setEditingRow] = useState<ExpensePlanPeriod | null>(null);
+  const [editRowDate, setEditRowDate] = useState('');
+  const [editRowAmount, setEditRowAmount] = useState('');
+  // 长按手势定时器
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 耗时操作按钮 loading
   const { busy: exportBusy, run: runExport } = useBusy();
   const { busy: deleteBusy, run: runDelete } = useBusy();
   const { busy: markBusy, run: runMark } = useBusy();
+  const { busy: editRowBusy, run: runEditRow } = useBusy();
 
   usePopupBack(!!paying, () => setPaying(null));
+  usePopupBack(!!editingRow, () => setEditingRow(null));
 
   const { data: plan } = useQuery({
     queryKey: ['expense-plan', id],
@@ -56,7 +64,7 @@ export default function ExpensePlanDetail() {
   const handleMark = async () => {
     if (!paying) return;
     const amount = Number(payAmount);
-    if (!payAmount || amount <= 0) {
+    if (!payAmount || amount < 0) {
       Toast.show({ content: '请输入支出金额' });
       return;
     }
@@ -150,6 +158,79 @@ export default function ExpensePlanDetail() {
       Toast.show({ content: e.response?.data?.message ?? '保存失败' });
     }
   };
+
+  // 长按某一行 → 打开单行编辑弹窗（回填该期日期/金额）
+  const openRowEdit = (period: ExpensePlanPeriod) => {
+    if (isViewer) return;
+    setEditingRow(period);
+    setEditRowDate(period.dueDate.slice(0, 10));
+    setEditRowAmount(String(period.amount));
+  };
+
+  // 保存单行编辑：复用 updatePeriods，整张计划带上改好的这一期一起提交
+  const saveRowEdit = async () => {
+    if (!editingRow || !plan) return;
+    const amount = Number(editRowAmount);
+    // 不阻止修改：仅负数拦截；空值按 0 处理
+    if (amount < 0) {
+      Toast.show({ content: '金额不能为负' });
+      return;
+    }
+    if (!editRowDate) {
+      Toast.show({ content: '请选择日期' });
+      return;
+    }
+    const doSave = async () => {
+      const full = plan.periods.map((p) =>
+        p.id === editingRow.id
+          ? { periodNo: p.periodNo, dueDate: editRowDate, amount }
+          : { periodNo: p.periodNo, dueDate: p.dueDate.slice(0, 10), amount: Number(p.amount) },
+      );
+      try {
+        await expensePlanApi.updatePeriods(id, full);
+        Toast.show({ content: '已保存' });
+        setEditingRow(null);
+        invalidateFinancialData(queryClient);
+      } catch (e: any) {
+        Toast.show({ content: e.response?.data?.message ?? '保存失败' });
+      }
+    };
+    // 编辑已支出期 → 弹窗提醒（不阻止修改，确认后仍可保存）
+    if (editingRow.status === 'paid') {
+      Dialog.confirm({
+        content: '该期已支出，修改金额/日期会同步调整对应流水，确定保存吗？',
+        confirmText: '继续保存',
+        cancelText: '取消',
+        onConfirm: doSave,
+      });
+    } else {
+      doSave();
+    }
+  };
+
+  // 长按手势（按住 500ms 触发单行编辑；移动/松开取消）
+  const clearLongPress = () => {
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  };
+  const startLongPress = (period: ExpensePlanPeriod) => {
+    if (isViewer) return;
+    clearLongPress();
+    longPressTimer.current = setTimeout(() => {
+      longPressTimer.current = null;
+      openRowEdit(period);
+    }, 500);
+  };
+  const longPressProps = (period: ExpensePlanPeriod) => ({
+    onTouchStart: () => startLongPress(period),
+    onTouchEnd: clearLongPress,
+    onTouchMove: clearLongPress,
+    onMouseDown: () => startLongPress(period),
+    onMouseUp: clearLongPress,
+    onMouseLeave: clearLongPress,
+  });
 
   // 导出支出计划（Excel）：走 axios 带 token 拉 blob 再下载（同导出还款计划）
   const handleExport = async () => {
@@ -332,8 +413,8 @@ export default function ExpensePlanDetail() {
             const label = pd === null ? '待支出' : pd === dd ? '已支出' : pd < dd ? '提前支出' : '已支出';
             const color = pd === null ? 'var(--primary)' : pd < dd ? 'var(--purple)' : 'var(--income)';
             return (
+              <div key={period.id} {...longPressProps(period)}>
               <List.Item
-                key={period.id}
                 description={
                   <div>
                     <div style={{ fontSize: 12, marginTop: 2, color: 'var(--text-muted)' }}>
@@ -382,6 +463,7 @@ export default function ExpensePlanDetail() {
                   </Button>
                 )}
               </List.Item>
+              </div>
             );
           })}
         </List>
@@ -424,6 +506,38 @@ export default function ExpensePlanDetail() {
             style={{ fontSize: 24, marginBottom: 16 }}
           />
           <Button block color="success" loading={markBusy} onClick={() => runMark(handleMark)}>标记支出</Button>
+        </div>
+      </Popup>
+
+      {/* 长按单行编辑弹窗：只改这一期的日期/金额 */}
+      <Popup
+        visible={!!editingRow}
+        onMaskClick={() => setEditingRow(null)}
+        getContainer={() => pageRef.current ?? document.body}
+        disableBodyScroll={isActive}
+        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+      >
+        <div style={{ padding: 24 }}>
+          <h3 style={{ marginBottom: 8 }}>第 {editingRow?.periodNo} 期</h3>
+          <div style={{ marginBottom: 16 }}>
+            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>计划日期</div>
+            <DatePicker
+              precision="day"
+              value={editRowDate ? new Date(editRowDate) : new Date()}
+              onConfirm={(v) => v && setEditRowDate(formatDate(v))}
+            >
+              {(value, actions) => (
+                <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
+                  {value ? formatDate(value) : '选择日期'}
+                </div>
+              )}
+            </DatePicker>
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>金额</div>
+            <Input type="number" placeholder="金额" value={editRowAmount} onChange={setEditRowAmount} style={{ fontSize: 20 }} />
+          </div>
+          <Button block color="primary" loading={editRowBusy} onClick={() => runEditRow(saveRowEdit)}>保存</Button>
         </div>
       </Popup>
     </div>

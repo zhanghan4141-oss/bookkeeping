@@ -88,6 +88,7 @@ model Transaction {
   note                String?
   occurredAt          DateTime
   loanId              String? // 关联贷款（贷款产生的流水，用于提前还款时定位删除）
+  loanRepaymentId     String? // 关联具体还款期（同步实际还款日期时使用）
   expensePlanId       String? // 关联支出计划（创建计划时生成的支出流水）
   expensePlanPeriodId String? // 关联支出计划期（标记已支出/撤销时精确定位流水）
   createdAt           DateTime @default(now())
@@ -97,12 +98,14 @@ model Transaction {
   category           Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   loan               Loan?             @relation(fields: [loanId], references: [id], onDelete: SetNull)
+  loanRepayment      LoanRepayment?    @relation(fields: [loanRepaymentId], references: [id], onDelete: SetNull)
   expensePlan        ExpensePlan?      @relation(fields: [expensePlanId], references: [id], onDelete: SetNull)
   expensePlanPeriod  ExpensePlanPeriod? @relation(fields: [expensePlanPeriodId], references: [id], onDelete: SetNull)
 
   @@index([ledgerId, occurredAt])
   @@index([userId])
   @@index([loanId])
+  @@index([loanRepaymentId])
   @@index([expensePlanId])
   @@index([expensePlanPeriodId])
 }
@@ -147,7 +150,8 @@ model LoanRepayment {
   paidDate        DateTime? @db.Date
   note            String?
 
-  loan Loan @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  loan         Loan          @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
 
   @@unique([loanId, periodNo])
   @@index([dueDate])

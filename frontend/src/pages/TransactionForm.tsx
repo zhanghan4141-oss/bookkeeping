@@ -1,9 +1,10 @@
 import { useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Input, NavBar, Picker, TextArea, Toast } from 'antd-mobile';
+import { Button, DatePicker, Input, NavBar, TextArea, Toast } from 'antd-mobile';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
+import PopupChoice from '../components/PopupChoice';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { invalidateFinancialData } from '../lib/invalidate';
 import type { Category } from '../types';
@@ -152,21 +153,13 @@ export default function TransactionForm() {
               类别 <span style={{ color: 'var(--expense)' }}>*</span>
             </div>
             <div style={inputWrapStyle}>
-              <Picker
-                columns={[typeCategories.map((c) => ({ label: c.name, value: c.id }))]}
-                value={categoryId ? [categoryId] : []}
-                onConfirm={(v) => setCategoryId(String(v[0] ?? ''))}
-              >
-                {(items, actions) => (
-                  <div onClick={() => actions.open()}>
-                    <Input
-                      value={String(items[0]?.label ?? '请选择类别')}
-                      readOnly
-                      placeholder="请选择类别"
-                    />
-                  </div>
-                )}
-              </Picker>
+              <PopupChoice
+                title="类别"
+                value={categoryId}
+                options={typeCategories.map((c) => ({ label: c.name, value: c.id }))}
+                onChange={setCategoryId}
+                placeholder="请选择类别"
+              />
             </div>
           </div>
         )}

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Checkbox, DatePicker, Input, NavBar, Picker, Toast } from 'antd-mobile';
+import { Button, Checkbox, DatePicker, Input, NavBar, Toast } from 'antd-mobile';
+import PopupChoice from '../components/PopupChoice';
 import { expensePlanApi } from '../api/expense';
 import { categoryApi } from '../api/category';
 import { invalidateFinancialData } from '../lib/invalidate';
@@ -154,7 +155,7 @@ export default function ExpensePlanForm() {
       return;
     }
     const amount = Number(form.periodAmount);
-    if (!form.periodAmount || amount <= 0) {
+    if (!form.periodAmount || amount < 0) {
       Toast.show({ content: '请输入每期金额' });
       return;
     }
@@ -210,25 +211,12 @@ export default function ExpensePlanForm() {
 
         <div style={fieldWrap}>
           <div style={labelStyle}>支出类别 <span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Picker
-            columns={[
-              expenseCategories.map((c) => ({
-                label: c.icon ? `${c.icon} ${c.name}` : c.name,
-                value: c.id,
-              })),
-            ]}
-            value={form.categoryId ? [form.categoryId] : []}
-            onConfirm={(v) => set('categoryId', String(v[0]))}
-          >
-            {(_items, actions) => {
-              const current = expenseCategories.find((c) => c.id === form.categoryId);
-              return (
-                <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
-                  {current ? (current.icon ? `${current.icon} ${current.name}` : current.name) : '选择支出类别'}
-                </div>
-              );
-            }}
-          </Picker>
+          <PopupChoice
+            title="支出类别"
+            value={form.categoryId}
+            options={expenseCategories.map((c) => ({ label: c.icon ? `${c.icon} ${c.name}` : c.name, value: c.id }))}
+            onChange={(v) => set('categoryId', v)}
+          />
         </div>
 
         <div style={fieldWrap}>
@@ -258,17 +246,7 @@ export default function ExpensePlanForm() {
 
         <div style={fieldWrap}>
           <div style={labelStyle}>周期</div>
-          <Picker
-            columns={[FREQUENCIES]}
-            value={[form.frequency]}
-            onConfirm={(v) => set('frequency', String(v[0]))}
-          >
-            {(_items, actions) => (
-              <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
-                {FREQUENCIES.find((f) => f.value === form.frequency)?.label ?? '月付'}
-              </div>
-            )}
-          </Picker>
+          <PopupChoice title="周期" value={form.frequency} options={FREQUENCIES} onChange={(v) => set('frequency', v)} />
           {form.frequency !== 'month' && (
             <div className="text-secondary" style={{ fontSize: 12, marginTop: 4 }}>
               季/年付扣款日默认与开始日同日，可调整
@@ -278,17 +256,12 @@ export default function ExpensePlanForm() {
 
         <div style={fieldWrap}>
           <div style={labelStyle}>每期扣款日</div>
-          <Picker
-            columns={[Array.from({ length: 31 }, (_, i) => ({ label: `${i + 1} 号`, value: String(i + 1) }))]}
-            value={[form.day]}
-            onConfirm={(v) => set('day', String(v[0]))}
-          >
-            {(items, actions) => (
-              <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
-                {items[0]?.label ?? `${form.day} 号`}
-              </div>
-            )}
-          </Picker>
+          <PopupChoice
+            title="每期扣款日"
+            value={form.day}
+            options={Array.from({ length: 31 }, (_, i) => ({ label: `${i + 1}号`, value: String(i + 1) }))}
+            onChange={(v) => set('day', v)}
+          />
         </div>
 
         <div style={fieldWrap}>

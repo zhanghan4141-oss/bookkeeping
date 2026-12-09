@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { NavBar, Picker } from 'antd-mobile';
+import { NavBar } from 'antd-mobile';
+import PopupChoice from '../components/PopupChoice';
 import { auditLogApi } from '../api/misc';
 import { categoryApi } from '../api/category';
 import { ledgerApi } from '../api/ledger';
@@ -103,7 +104,6 @@ export default function AuditLogs() {
 
   // 默认选中第一个账本
   const activeLedgerId = ledgerId || ledgers[0]?.id || '';
-  const activeLedger = ledgers.find((l) => l.id === activeLedgerId);
 
   const { data: logs = [] } = useQuery({
     queryKey: ['audit-logs', activeLedgerId],
@@ -136,11 +136,6 @@ export default function AuditLogs() {
     return formatVal(v);
   };
 
-  const ledgerOptions = useMemo(
-    () => [ledgers.map((l) => ({ label: l.name, value: l.id }))],
-    [ledgers],
-  );
-
   const toggle = (id: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -158,21 +153,14 @@ export default function AuditLogs() {
 
       <div style={{ padding: 16 }}>
         <div style={{ background: 'var(--card)', borderRadius: 12, padding: '12px 16px', marginBottom: 12 }}>
-          <Picker
-            columns={ledgerOptions}
-            value={activeLedgerId ? [activeLedgerId] : []}
+          <PopupChoice
+            title="选择账本"
+            value={activeLedgerId}
+            options={ledgers.map((l) => ({ label: l.name, value: l.id }))}
+            onChange={(v) => setLedgerId(v)}
+            placeholder="选择账本"
             getContainer={() => pageRef.current ?? document.body}
-            onConfirm={(v) => setLedgerId(String(v[0]))}
-          >
-            {(_items, actions) => (
-              <div onClick={() => actions.open()} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 14 }}>账本</span>
-                <span style={{ color: 'var(--primary)', fontSize: 14 }}>
-                  {activeLedger?.name ?? '选择账本'}
-                </span>
-              </div>
-            )}
-          </Picker>
+          />
         </div>
 
         {logs.map((log) => {

@@ -1,7 +1,8 @@
 import { useContext, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Dialog, Input, List, NavBar, Picker, Popup, Toast } from 'antd-mobile';
+import { Button, Dialog, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import ChoiceButtons from '../components/ChoiceButtons';
 import { AddOutline } from 'antd-mobile-icons';
 import { TabActiveContext } from '../components/KeepAlive';
 import { ledgerApi } from '../api/ledger';
@@ -197,24 +198,11 @@ export default function Members() {
                 extra={
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {canManage ? (
-                      <Picker
-                        columns={[ASSIGNABLE_ROLES]}
-                        value={[m.role]}
-                        getContainer={() => pageRef.current ?? document.body}
-                        onConfirm={(v) => handleChangeRole(m, String(v[0]))}
-                      >
-                        {(items, actions) => (
-                          <span
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              actions.open();
-                            }}
-                            style={{ fontSize: 12, color: ROLE_COLOR[m.role] }}
-                          >
-                            {items[0]?.label ?? (ROLE_LABEL[m.role] ?? m.role)} ▾
-                          </span>
-                        )}
-                      </Picker>
+                      <ChoiceButtons
+                        options={ASSIGNABLE_ROLES}
+                        value={m.role}
+                        onChange={(v) => handleChangeRole(m, String(v))}
+                      />
                     ) : (
                       <span style={{ fontSize: 12, color: ROLE_COLOR[m.role] }}>
                         {ROLE_LABEL[m.role] ?? m.role}
@@ -297,20 +285,7 @@ export default function Members() {
           </div>
           <div style={{ marginBottom: 16 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>角色</div>
-            <Picker
-              columns={[ASSIGNABLE_ROLES]}
-              value={[inviteRole]}
-              onConfirm={(v) => setInviteRole(String(v[0]))}
-            >
-              {(items, actions) => (
-                <div
-                  onClick={() => actions.open()}
-                  style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}
-                >
-                  {items[0]?.label ?? (ROLE_LABEL[inviteRole] ?? inviteRole)}
-                </div>
-              )}
-            </Picker>
+            <ChoiceButtons options={ASSIGNABLE_ROLES} value={inviteRole} onChange={(v) => setInviteRole(String(v))} />
           </div>
           <Button block color="primary" onClick={handleInvite}>
             邀请

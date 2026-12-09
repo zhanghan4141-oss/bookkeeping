@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Dialog, Input, NavBar, Picker, Popup, SearchBar, SwipeAction, TextArea, Toast } from 'antd-mobile';
+import { Button, DatePicker, Dialog, Input, NavBar, Popup, SearchBar, SwipeAction, TextArea, Toast } from 'antd-mobile';
 import { LeftOutline, RightOutline } from 'antd-mobile-icons';
 import { Lunar, LunarMonth, Solar } from 'lunar-javascript';
 import { statApi } from '../api/misc';
@@ -13,6 +13,8 @@ import ExpandableNote from '../components/ExpandableNote';
 import LedgerSelectPopup, { NONE_LEDGER_MARKER } from '../components/LedgerSelectPopup';
 import TransferLedgerPopup from '../components/TransferLedgerPopup';
 import BatchModifyPopup from '../components/BatchModifyPopup';
+import TransactionFormPopup from '../components/TransactionFormPopup';
+import ChoiceButtons from '../components/ChoiceButtons';
 import { useStatLedgerSelection } from '../stores/statLedgerSelection';
 import { useThemeStore } from '../stores/themeStore';
 import { TabActiveContext } from '../components/KeepAlive';
@@ -20,6 +22,7 @@ import type { Category, Ledger, StatSummary, Transaction } from '../types';
 import { formatMoney } from '../lib/format';
 import { usePopupBack } from '../hooks/usePopupBack';
 import { useStuck } from '../hooks/useStuck';
+import { invalidateFinancialData } from '../lib/invalidate';
 
 /** 读取 CSS 变量（ECharts option 不解析 var()，需 JS 取当前值） */
 function cssVar(name: string): string {
@@ -470,9 +473,10 @@ export default function Stats() {
   const catBatchStuckBatch = useStuck<HTMLDivElement>(categorySearchActive ? 80 : 40, () => categoryScrollRef.current);
 
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [copyingTx, setCopyingTx] = useState<Transaction | null>(null);
 
   usePopupBack(!!editingTx, () => setEditingTx(null));
-  const [editForm, setEditForm] = useState({ type: 'expense', amount: '', note: '', categoryId: '' });
+  const [editForm, setEditForm] = useState({ type: 'expense', amount: '', note: '', categoryId: '', occurredAt: '' });
   // 编辑流水的类别选项（取该流水所属账本的类别）
   const { data: editCategories = [] } = useQuery({
     queryKey: ['categories', editingTx?.ledgerId],
@@ -506,28 +510,11 @@ export default function Stats() {
     });
   };
 
-  const refreshCategoryTx = () => {
-    queryClient.invalidateQueries({ queryKey: ['stats', 'category-transactions'] });
-    queryClient.invalidateQueries({ queryKey: ['stats', 'summary'] });
-    // 流水增删改/改类别后，分类流水数（_count.transactions）也会变
-    queryClient.invalidateQueries({ queryKey: ['categories'] });
-  };
+  const refreshCategoryTx = () => invalidateFinancialData(queryClient);
 
-  const handleCopyTx = async (t: Transaction) => {
-    try {
-      await transactionApi.copy({
-        ledgerId: t.ledgerId,
-        categoryId: t.categoryId,
-        type: t.type,
-        amount: Number(t.amount),
-        note: t.note,
-        occurredAt: t.occurredAt,
-      });
-      Toast.show({ content: '已复制' });
-      refreshCategoryTx();
-    } catch (e: any) {
-      Toast.show({ content: e.response?.data?.message ?? '复制失败' });
-    }
+  // 复制流水：打开新增流水弹窗并回填，用户确认后才真正创建
+  const handleCopyTx = (t: Transaction) => {
+    setCopyingTx(t);
   };
 
   const handleDeleteTx = async (t: Transaction) => {
@@ -639,7 +626,7 @@ export default function Stats() {
 
   const openEditTx = (t: Transaction) => {
     setEditingTx(t);
-    setEditForm({ type: t.type, amount: t.amount, note: t.note ?? '', categoryId: t.categoryId ?? '' });
+    setEditForm({ type: t.type, amount: t.amount, note: t.note ?? '', categoryId: t.categoryId ?? '', occurredAt: t.occurredAt });
   };
 
   // 批量修改（类别/转移/备注）：仅单账本（selectedIds 恰好 1 个账本）时可用；按当前类别类型过滤
@@ -665,6 +652,7 @@ export default function Stats() {
         amount: Number(editForm.amount),
         note: editForm.note || undefined,
         categoryId: editForm.categoryId || undefined,
+        occurredAt: editForm.occurredAt ? new Date(editForm.occurredAt).toISOString() : undefined,
       });
       Toast.show({ content: '已保存' });
       setEditingTx(null);
@@ -1418,6 +1406,19 @@ export default function Stats() {
         onClose={() => setTransferTx(null)}
       />
 
+      <TransactionFormPopup
+        visible={!!copyingTx}
+        ledgerId={copyingTx?.ledgerId ?? ''}
+        initial={copyingTx ? {
+          type: copyingTx.type,
+          categoryId: copyingTx.categoryId ?? '',
+          amount: copyingTx.amount,
+          note: copyingTx.note ?? '',
+          occurredAt: copyingTx.occurredAt,
+        } : undefined}
+        onClose={() => setCopyingTx(null)}
+      />
+
       {/* 编辑流水弹窗 */}
       <Popup
         visible={!!editingTx}
@@ -1454,26 +1455,30 @@ export default function Stats() {
           {editForm.type !== 'transfer' && (
             <div style={{ marginBottom: 12 }}>
               <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>类别</div>
-              <Picker
-                columns={[
-                  editCategories
-                    .filter((c) => c.type === editForm.type)
-                    .map((c) => ({ label: c.name, value: c.id })),
-                ]}
-                value={editForm.categoryId ? [editForm.categoryId] : []}
-                onConfirm={(v) => setEditForm((f) => ({ ...f, categoryId: String(v[0]) }))}
-              >
-                {(items, actions) => (
-                  <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
-                    {items[0]?.label ?? '选择类别'}
-                  </div>
-                )}
-              </Picker>
+              <ChoiceButtons
+                options={editCategories.filter((c) => c.type === editForm.type).map((c) => ({ label: c.name, value: c.id }))}
+                value={editForm.categoryId}
+                onChange={(v) => setEditForm((f) => ({ ...f, categoryId: String(v) }))}
+              />
             </div>
           )}
           <div style={{ marginBottom: 12 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>金额</div>
             <Input type="number" value={editForm.amount} onChange={(v) => setEditForm((f) => ({ ...f, amount: v }))} style={{ fontSize: 24 }} />
+          </div>
+          <div style={{ marginBottom: 12 }}>
+            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>日期时间</div>
+            <DatePicker
+              precision="minute"
+              value={editForm.occurredAt ? new Date(editForm.occurredAt) : new Date()}
+              onConfirm={(v) => v && setEditForm((f) => ({ ...f, occurredAt: v.toISOString() }))}
+            >
+              {(value, actions) => (
+                <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
+                  {value ? formatDateTime(value) : '选择日期时间'}
+                </div>
+              )}
+            </DatePicker>
           </div>
           <div style={{ marginBottom: 12 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>备注</div>

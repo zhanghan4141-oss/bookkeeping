@@ -40,10 +40,11 @@ export default function LedgerSelectPopup({
 
   usePopupBack(visible, onClose);
 
+  const safeLedgers = Array.isArray(ledgers) ? ledgers : [];
   useEffect(() => {
     if (visible) {
       setSortedIds(
-        [...ledgers]
+        [...safeLedgers]
           .sort((a, b) => {
             const aSel = selectedIds.includes(a.id) ? 1 : 0;
             const bSel = selectedIds.includes(b.id) ? 1 : 0;
@@ -52,14 +53,14 @@ export default function LedgerSelectPopup({
           .map((l) => l.id),
       );
     }
-  }, [visible, ledgers]);
+  }, [visible, safeLedgers]);
 
   const sorted = useMemo(() => {
-    const byId = new Map(ledgers.map((l) => [l.id, l] as const));
+    const byId = new Map(safeLedgers.map((l) => [l.id, l] as const));
     return sortedIds
       .map((id) => byId.get(id))
       .filter((l): l is Ledger => !!l);
-  }, [ledgers, sortedIds]);
+  }, [safeLedgers, sortedIds]);
 
   const isActive = useContext(TabActiveContext);
   // selectedIds 空 = 全部账本；否则为部分/0 个
@@ -100,7 +101,7 @@ export default function LedgerSelectPopup({
               <Checkbox checked={selectedIds.length === 0 || selectedIds.includes(l.id)} />
             </div>
           ))}
-          {ledgers.length === 0 && (
+          {safeLedgers.length === 0 && (
             <div className="text-secondary" style={{ padding: 20, textAlign: 'center' }}>暂无账本</div>
           )}
         </div>

@@ -25,5 +25,9 @@ export const loanApi = {
     id: string,
     data: { amount: number; interest?: number; prepayDate: string; mode?: 'reduce_payment' | 'reduce_term' },
   ) => api.post(`/loans/${id}/prepay`, data),
+  addPlanEntry: (
+    id: string,
+    data: { dueDate: string; principal: number; interest: number },
+  ) => api.post(`/loans/${id}/plan-entries`, data),
   exportPlan: (id: string) => api.get(`/loans/${id}/export`, { responseType: 'blob' }),
 };

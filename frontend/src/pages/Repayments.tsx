@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, DatePicker, Dialog, Input, NavBar, Popup, Toast } from 'antd-mobile';
 import { repaymentApi } from '../api/misc';
 import { loanApi } from '../api/loan';
@@ -14,6 +14,7 @@ import { useBusy } from '../hooks/useBusy';
 import { usePopupBack } from '../hooks/usePopupBack';
 import type { Ledger } from '../types';
 import { formatDate, formatMoney } from '../lib/format';
+import { invalidateFinancialData } from '../lib/invalidate';
 import { Lunar, LunarMonth, Solar } from 'lunar-javascript';
 
 /** 公历某年底（12-31）→ YYYY-MM-DD */
@@ -117,6 +118,7 @@ function groupByScale(
 
 export default function Repayments() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const selectedIds = useRepaymentLedgerSelection((s) => s.selectedIds);
   const deselectedIds = useRepaymentLedgerSelection((s) => s.deselectedIds);
   const setSelected = useRepaymentLedgerSelection((s) => s.setSelected);
@@ -281,7 +283,7 @@ export default function Repayments() {
     if (!markItem) return;
     runMark(async () => {
       const amount = Number(markAmount);
-      if (!markAmount || amount <= 0) {
+      if (!markAmount || amount < 0) {
         Toast.show({ content: '请输入金额' });
         return;
       }
@@ -305,6 +307,8 @@ export default function Repayments() {
           Toast.show({ content: '已标记已还' });
         }
         setMarkItem(null);
+        // 标记还款/支出会同步修改流水日期；同时失效流水和统计缓存，账本页无需手动刷新
+        invalidateFinancialData(queryClient);
         refetch();
       } catch (e: any) {
         Toast.show({ content: e.response?.data?.message ?? '标记失败' });
@@ -536,7 +540,7 @@ export default function Repayments() {
                   >
                     {it.loanName}
                   </span>{' '}
-                  {it.kind === 'prepay' ? '提前还款' : `第${it.periodNo}期`} · 剩余{' '}
+                  {it.kind === 'prepay' ? (it.status === 'pending' ? '额外还款' : '提前还款') : `第${it.periodNo}期`} · 剩余{' '}
                   <span style={{ color: 'var(--expense)' }}>¥{formatMoney(it.remainingPrincipal)}</span>
                   /{it.remainingPeriods}期、本期{' '}
                   <span style={{ color: 'var(--income)' }}>¥{formatMoney(it.totalAmount)}</span>

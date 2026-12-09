@@ -23,6 +23,18 @@ export function usePopupBack(visible: boolean, close: () => void) {
     } catch {
       // 受限环境不支持 pushState，忽略
     }
-    return pushOverlay(() => closeRef.current());
+    const unregister = pushOverlay(() => closeRef.current());
+    return () => {
+      unregister();
+      // 弹窗非通过返回键关闭（点遮罩/保存/取消等）时，占位 history 条目仍在：
+      // 主动回退一格清掉它，否则后续按返回键会被这个空占位吞掉，看起来「返回没反应」。
+      if (window.history.state?.__overlay) {
+        try {
+          window.history.back();
+        } catch {
+          // 忽略
+        }
+      }
+    };
   }, [visible]);
 }

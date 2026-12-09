@@ -5,6 +5,8 @@ import { TabActiveContext } from '../components/KeepAlive';
 import ExpandableNote from '../components/ExpandableNote';
 import TransferLedgerPopup from '../components/TransferLedgerPopup';
 import BatchModifyPopup from '../components/BatchModifyPopup';
+import TransactionFormPopup from '../components/TransactionFormPopup';
+import ChoiceButtons from '../components/ChoiceButtons';
 import { useBusy } from '../hooks/useBusy';
 import { usePopupBack } from '../hooks/usePopupBack';
 import { useStuck } from '../hooks/useStuck';
@@ -16,7 +18,6 @@ import {
   Input,
   TextArea,
   NavBar,
-  Picker,
   Popup,
   SearchBar,
   SwipeAction,
@@ -28,13 +29,13 @@ import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
 import api from '../api/client';
 import { invalidateFinancialData } from '../lib/invalidate';
-import { formatMoney } from '../lib/format';
+import { formatDate, formatMoney } from '../lib/format';
 import type { Category, Transaction } from '../types';
 
 function groupByDate(list: Transaction[]) {
   const map = new Map<string, Transaction[]>();
   for (const t of list) {
-    const key = t.occurredAt.slice(0, 10);
+    const key = formatDate(new Date(t.occurredAt));
     if (!map.has(key)) map.set(key, []);
     map.get(key)!.push(t);
   }
@@ -44,7 +45,7 @@ function groupByDate(list: Transaction[]) {
 function groupByMonth(list: Transaction[]) {
   const map = new Map<string, Transaction[]>();
   for (const t of list) {
-    const key = t.occurredAt.slice(0, 7);
+    const key = formatDate(new Date(t.occurredAt)).slice(0, 7);
     if (!map.has(key)) map.set(key, []);
     map.get(key)!.push(t);
   }
@@ -54,7 +55,7 @@ function groupByMonth(list: Transaction[]) {
 function groupByYear(list: Transaction[]) {
   const map = new Map<string, Transaction[]>();
   for (const t of list) {
-    const key = t.occurredAt.slice(0, 4);
+    const key = formatDate(new Date(t.occurredAt)).slice(0, 4);
     if (!map.has(key)) map.set(key, []);
     map.get(key)!.push(t);
   }
@@ -120,6 +121,7 @@ export default function LedgerDetail() {
     errors: { row: number; message: string }[];
   } | null>(null);
   const [editing, setEditing] = useState<Transaction | null>(null);
+  const [copying, setCopying] = useState<Transaction | null>(null);
 
   usePopupBack(showImport, () => setShowImport(false));
   usePopupBack(!!editing, () => setEditing(null));
@@ -328,22 +330,9 @@ export default function LedgerDetail() {
     }
   };
 
-  // 复制流水
-  const handleCopy = async (t: Transaction) => {
-    try {
-      await transactionApi.copy({
-        ledgerId: t.ledgerId,
-        categoryId: t.categoryId,
-        type: t.type,
-        amount: Number(t.amount),
-        note: t.note,
-        occurredAt: t.occurredAt,
-      });
-      Toast.show({ content: '已复制' });
-      refreshAll();
-    } catch (e: any) {
-      Toast.show({ content: e.response?.data?.message ?? '复制失败' });
-    }
+  // 复制流水：打开新增流水弹窗并回填，用户确认后才真正创建
+  const handleCopy = (t: Transaction) => {
+    setCopying(t);
   };
 
   // 删除流水
@@ -1051,20 +1040,11 @@ export default function LedgerDetail() {
           {editForm.type !== 'transfer' && (
             <div style={{ marginBottom: 12 }}>
               <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>类别</div>
-              <Picker
-                columns={[typeCategories.map((c) => ({ label: c.name, value: c.id }))]}
-                value={editForm.categoryId ? [editForm.categoryId] : []}
-                onConfirm={(v) => setEditForm((f) => ({ ...f, categoryId: String(v[0] ?? '') }))}
-              >
-                {(items, actions) => (
-                  <div
-                    onClick={() => actions.open()}
-                    style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}
-                  >
-                    {items[0]?.label ?? '选择类别'}
-                  </div>
-                )}
-              </Picker>
+              <ChoiceButtons
+                options={typeCategories.map((c) => ({ label: c.name, value: c.id }))}
+                value={editForm.categoryId}
+                onChange={(v) => setEditForm((f) => ({ ...f, categoryId: String(v) }))}
+              />
             </div>
           )}
 
@@ -1113,6 +1093,19 @@ export default function LedgerDetail() {
           setSelectedIds(new Set());
           refreshAll();
         }}
+      />
+
+      <TransactionFormPopup
+        visible={!!copying}
+        ledgerId={id}
+        initial={copying ? {
+          type: copying.type,
+          categoryId: copying.categoryId ?? '',
+          amount: copying.amount,
+          note: copying.note ?? '',
+          occurredAt: copying.occurredAt,
+        } : undefined}
+        onClose={() => setCopying(null)}
       />
 
       {/* 导入流水弹窗 */}

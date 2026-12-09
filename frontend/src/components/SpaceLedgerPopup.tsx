@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { List, Picker, Popup, Toast } from 'antd-mobile';
+import { List, Popup, Toast } from 'antd-mobile';
+import ChoiceButtons from './ChoiceButtons';
 import { ledgerApi } from '../api/ledger';
 import type { Ledger, UserSpace } from '../types';
 import { usePopupBack } from '../hooks/usePopupBack';
@@ -49,11 +50,13 @@ export default function SpaceLedgerPopup({
     }
   };
 
+  const safeLedgers = Array.isArray(ledgers) ? ledgers : [];
+  const safeSpaces = Array.isArray(spaces) ? spaces : [];
   const spaceName = (spaceId?: string | null) =>
-    spaceId ? (spaces.find((s) => s.id === spaceId)?.name ?? '默认分组') : '默认分组';
+    spaceId ? (safeSpaces.find((s) => s.id === spaceId)?.name ?? '默认分组') : '默认分组';
   const options = [
     { label: '默认分组', value: '' },
-    ...spaces.map((s) => ({ label: s.name, value: s.id })),
+    ...safeSpaces.map((s) => ({ label: s.name, value: s.id })),
   ];
 
   return (
@@ -70,7 +73,7 @@ export default function SpaceLedgerPopup({
           选择账本所属空间（共享账本固定默认分组）
         </div>
         <List style={{ borderRadius: 12, overflow: 'hidden' }}>
-          {ledgers.map((l) => {
+          {safeLedgers.map((l) => {
             const owned = l.role === 'owner';
             return (
               <List.Item
@@ -87,24 +90,11 @@ export default function SpaceLedgerPopup({
                 }
                 extra={
                   owned ? (
-                    <Picker
-                      columns={[options]}
-                      value={[l.spaceId ?? '']}
-                      getContainer={getContainer}
-                      onConfirm={(v) => move(l, String(v[0]) === '' ? null : String(v[0]))}
-                    >
-                      {(items, actions) => (
-                        <span
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            actions.open();
-                          }}
-                          style={{ fontSize: 13, color: 'var(--primary)', fontWeight: 600 }}
-                        >
-                          {items[0]?.label ?? '默认分组'} ▾
-                        </span>
-                      )}
-                    </Picker>
+                    <ChoiceButtons
+                      options={options}
+                      value={l.spaceId ?? ''}
+                      onChange={(v) => move(l, String(v) === '' ? null : String(v))}
+                    />
                   ) : (
                     <span className="text-secondary" style={{ fontSize: 12 }}>共享</span>
                   )

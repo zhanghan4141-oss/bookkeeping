@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Input, Popup, Radio, Toast } from 'antd-mobile';
+import { Button, Input, Popup, Toast } from 'antd-mobile';
 import { categoryApi } from '../api/category';
 import { ledgerApi } from '../api/ledger';
 import { transactionApi } from '../api/transaction';
 import type { Category, Ledger } from '../types';
+import ChoiceButtons from './ChoiceButtons';
 import { usePopupBack } from '../hooks/usePopupBack';
 
 interface BatchModifyPopupProps {
@@ -50,25 +51,28 @@ export default function BatchModifyPopup({
     queryKey: ['categories', ledgerId],
     queryFn: async () => (await categoryApi.list(ledgerId)).data as Category[],
   });
+  const catsData = Array.isArray(cats) ? cats : [];
   const categoryOptions =
-    txType && txType !== 'transfer' ? cats.filter((c) => c.type === txType) : cats;
+    txType && txType !== 'transfer' ? catsData.filter((c) => c.type === txType) : catsData;
 
   // 批量转移：目标账本（排除当前账本与 viewer）与其类别
   const { data: ledgers = [] } = useQuery({
     queryKey: ['ledgers'],
     queryFn: async () => (await ledgerApi.list()).data as Ledger[],
   });
-  const available = ledgers.filter((l) => l.id !== ledgerId && l.role !== 'viewer');
+  const ledgersData = Array.isArray(ledgers) ? ledgers : [];
+  const available = ledgersData.filter((l) => l.id !== ledgerId && l.role !== 'viewer');
 
   const { data: targetCats = [] } = useQuery({
     queryKey: ['categories', targetLedger?.id],
     queryFn: async () => (await categoryApi.list(targetLedger!.id)).data as Category[],
     enabled: !!targetLedger,
   });
+  const targetCatsData = Array.isArray(targetCats) ? targetCats : [];
   const transferCats =
     txType && txType !== 'transfer'
-      ? targetCats.filter((c) => c.type === txType)
-      : targetCats;
+      ? targetCatsData.filter((c) => c.type === txType)
+      : targetCatsData;
 
   const applyCategory = () => {
     if (!selCatId) {
@@ -142,13 +146,11 @@ export default function BatchModifyPopup({
 
         {/* 修改类别 */}
         <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8 }}>修改类别</div>
-        <Radio.Group value={selCatId} onChange={(v) => setSelCatId(String(v))}>
-          {categoryOptions.map((c) => (
-            <Radio key={c.id} value={c.id} style={{ marginBottom: 6 }}>
-              {c.name}
-            </Radio>
-          ))}
-        </Radio.Group>
+        <ChoiceButtons
+          options={categoryOptions.map((c) => ({ label: c.name, value: c.id }))}
+          value={selCatId}
+          onChange={(v) => setSelCatId(String(v))}
+        />
         <Button block color="primary" onClick={applyCategory} disabled={!selCatId} style={{ marginBottom: 16 }}>
           应用类别
         </Button>
@@ -182,13 +184,11 @@ export default function BatchModifyPopup({
         {targetLedger && (
           <>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>目标类别（可选，默认未分类）</div>
-            <Radio.Group value={targetCatId ?? ''} onChange={(v) => setTargetCatId(String(v))}>
-              {transferCats.map((c) => (
-                <Radio key={c.id} value={c.id} style={{ marginBottom: 6 }}>
-                  {c.name}
-                </Radio>
-              ))}
-            </Radio.Group>
+            <ChoiceButtons
+              options={transferCats.map((c) => ({ label: c.name, value: c.id }))}
+              value={targetCatId ?? ''}
+              onChange={(v) => setTargetCatId(String(v) || null)}
+            />
           </>
         )}
         <Button block color="primary" onClick={applyTransfer} disabled={!targetLedger} style={{ marginBottom: 16 }}>

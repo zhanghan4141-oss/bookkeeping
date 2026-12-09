@@ -35,6 +35,19 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'bookkeeping-auth',
+      version: 1,
+      migrate: (persisted: unknown) => {
+        const state = persisted as Partial<AuthState> | null;
+        // 清理旧服务/旧版本写入的只有 user、没有 JWT 的持久化状态。
+        if (
+          typeof state?.accessToken !== 'string' ||
+          typeof state.refreshToken !== 'string' ||
+          !state.user
+        ) {
+          return { accessToken: null, refreshToken: null, user: null };
+        }
+        return state;
+      },
     },
   ),
 );

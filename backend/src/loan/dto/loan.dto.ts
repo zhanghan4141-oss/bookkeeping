@@ -191,6 +191,21 @@ export class PrepayDto {
   mode?: 'reduce_term' | 'reduce_payment'; // 部分提前还款方式：缩短期限 / 降低月供（默认降低月供）
 }
 
+export class CreatePlanEntryDto {
+  @IsDateString()
+  dueDate!: string;
+
+  @IsNumber()
+  @Min(0)
+  @Type(() => Number)
+  principal!: number;
+
+  @IsNumber()
+  @Min(0)
+  @Type(() => Number)
+  interest!: number;
+}
+
 export class UpdateRepaymentsDto {
   @IsArray()
   @ValidateNested({ each: true })

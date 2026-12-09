@@ -63,13 +63,31 @@ export default function Login() {
             nickname: values.nickname ?? values.email.split('@')[0],
           })
         : await authApi.login({ email: values.email, password: values.password });
-      setAuth(res.data);
+      const auth = res.data as {
+        accessToken?: unknown;
+        refreshToken?: unknown;
+        user?: unknown;
+      };
+      // 不接受其他服务或旧版本返回的“登录成功”响应，避免保存无 token 状态后又被 RequireAuth 重定向回登录页。
+      if (
+        typeof auth.accessToken !== 'string' ||
+        typeof auth.refreshToken !== 'string' ||
+        !auth.user ||
+        typeof auth.user !== 'object'
+      ) {
+        throw new Error('登录接口返回了无效的认证信息');
+      }
+      setAuth({
+        accessToken: auth.accessToken,
+        refreshToken: auth.refreshToken,
+        user: auth.user as Parameters<typeof setAuth>[0]['user'],
+      });
       // 登录新账号：清空上一个账号的 query 缓存与选择状态，避免短暂显示旧数据
       resetUserSession();
       Toast.show({ content: isRegister ? '注册成功' : '登录成功' });
       navigate('/ledgers', { replace: true });
     } catch (e: any) {
-      Toast.show({ content: e.response?.data?.message ?? '操作失败' });
+      Toast.show({ content: e.response?.data?.message ?? e.message ?? '操作失败' });
     } finally {
       setLoading(false);
     }

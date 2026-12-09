@@ -47,6 +47,8 @@ export default function SpaceDrawer({
   usePopupBack(showCreate, () => setShowCreate(false));
   usePopupBack(!!editing, () => setEditing(null));
 
+  const safeSpaces = Array.isArray(spaces) ? spaces : [];
+  const safeLedgers = Array.isArray(ledgers) ? ledgers : [];
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['ledgers'] });
     queryClient.invalidateQueries({ queryKey: ['spaces'] });
@@ -176,7 +178,7 @@ export default function SpaceDrawer({
           </div>
 
           {/* 我的空间 */}
-          {spaces.map((sp) => (
+          {safeSpaces.map((sp) => (
             <div
               key={sp.id}
               onClick={() => onSelect(sp.id)}
@@ -288,7 +290,7 @@ export default function SpaceDrawer({
       <SpaceLedgerPopup
         open={showLedgerGroup}
         onClose={() => setShowLedgerGroup(false)}
-        ledgers={ledgers}
+        ledgers={safeLedgers}
         spaces={spaces}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}

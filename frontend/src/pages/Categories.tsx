@@ -1,7 +1,8 @@
 import { useContext, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Form, Input, List, NavBar, Picker, Popup, Toast } from 'antd-mobile';
+import { Button, Form, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import ChoiceButtons from '../components/ChoiceButtons';
 import { DeleteOutline } from 'antd-mobile-icons';
 import { TabActiveContext } from '../components/KeepAlive';
 import { categoryApi } from '../api/category';
@@ -38,11 +39,11 @@ export default function Categories() {
   });
   const isViewer = ledger?.role === 'viewer';
 
-  const handleAdd = async (values: { name: string; type: string[]; color?: string }) => {
+  const handleAdd = async (values: { name: string; type: string | string[]; color?: string }) => {
     try {
       await categoryApi.create(id, {
         name: values.name,
-        type: values.type[0],
+        type: Array.isArray(values.type) ? values.type[0] : values.type,
         color: values.color,
       });
       Toast.show({ content: '添加成功' });
@@ -72,12 +73,12 @@ export default function Categories() {
     }
   };
 
-  const handleUpdate = async (values: { name: string; type: string[] }) => {
+  const handleUpdate = async (values: { name: string; type: string | string[] }) => {
     if (!editing) return;
     try {
       // 原地 Update 同一 id：所有关联流水的 categoryId 不变，
       // 历史流水自动跟随显示新类别（无需迁移流水记录）
-      await categoryApi.update(editing.id, { name: values.name, type: values.type[0] });
+      await categoryApi.update(editing.id, { name: values.name, type: values.type });
       Toast.show({ content: '已保存' });
       setEditing(null);
       refetch();
@@ -171,7 +172,7 @@ export default function Categories() {
           <Form
             layout="vertical"
             onFinish={handleAdd}
-            initialValues={{ type: ['expense'] }}
+            initialValues={{ type: 'expense' }}
             footer={
               <Button block type="submit" color="primary">
                 添加
@@ -181,21 +182,10 @@ export default function Categories() {
             <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
               <Input placeholder="如：餐饮" />
             </Form.Item>
-            <Form.Item name="type" label="类型" trigger="onConfirm">
-              <Picker
-                columns={[
-                  [
-                    { label: '支出', value: 'expense' },
-                    { label: '收入', value: 'income' },
-                  ],
-                ]}
-              >
-                {(items, actions) => (
-                  <div onClick={() => actions.open()}>
-                    <Input value={String(items[0]?.label ?? '支出')} readOnly />
-                  </div>
-                )}
-              </Picker>
+            <Form.Item name="type" label="类型">
+              <ChoiceButtons
+                options={[{ label: '支出', value: 'expense' }, { label: '收入', value: 'income' }]}
+              />
             </Form.Item>
           </Form>
         </div>
@@ -217,7 +207,7 @@ export default function Categories() {
             key={editing?.id ?? 'none'}
             initialValues={{
               name: editing?.name ?? '',
-              type: [editing?.type ?? 'expense'],
+              type: editing?.type ?? 'expense',
             }}
             footer={
               <Button block type="submit" color="primary">
@@ -228,21 +218,10 @@ export default function Categories() {
             <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
               <Input placeholder="如：餐饮" />
             </Form.Item>
-            <Form.Item name="type" label="类型" trigger="onConfirm">
-              <Picker
-                columns={[
-                  [
-                    { label: '支出', value: 'expense' },
-                    { label: '收入', value: 'income' },
-                  ],
-                ]}
-              >
-                {(items, actions) => (
-                  <div onClick={() => actions.open()}>
-                    <Input value={String(items[0]?.label ?? '支出')} readOnly />
-                  </div>
-                )}
-              </Picker>
+            <Form.Item name="type" label="类型">
+              <ChoiceButtons
+                options={[{ label: '支出', value: 'expense' }, { label: '收入', value: 'income' }]}
+              />
             </Form.Item>
           </Form>
         </div>
@@ -265,27 +244,16 @@ export default function Categories() {
             )}
           </div>
           {(deleting?._count?.transactions ?? 0) > 0 && (
-            <Picker
-              columns={[
-                [
-                  { label: '未分类', value: '' },
-                  ...categories
-                    .filter((c) => c.id !== deleting?.id && c.type === deleting?.type)
-                    .map((c) => ({ label: c.name, value: c.id })),
-                ],
+            <ChoiceButtons
+              options={[
+                { label: '未分类', value: '' },
+                ...categories
+                  .filter((c) => c.id !== deleting?.id && c.type === deleting?.type)
+                  .map((c) => ({ label: c.name, value: c.id })),
               ]}
-              value={deleteTarget ? [deleteTarget] : ['']}
-              onConfirm={(v) => setDeleteTarget(String(v[0]))}
-            >
-              {(items, actions) => (
-                <div
-                  onClick={() => actions.open()}
-                  style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px', marginBottom: 16 }}
-                >
-                  {items[0]?.label ?? '未分类'}
-                </div>
-              )}
-            </Picker>
+              value={deleteTarget}
+              onChange={(v) => setDeleteTarget(String(v))}
+            />
           )}
           <Button block color="danger" onClick={confirmDelete}>确认删除</Button>
         </div>

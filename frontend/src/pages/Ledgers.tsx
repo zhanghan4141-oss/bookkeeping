@@ -1,7 +1,8 @@
 import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Form, Input, List, NavBar, Picker, Popup, Toast } from 'antd-mobile';
+import { Button, Form, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import ChoiceButtons from '../components/ChoiceButtons';
 import { AddCircleOutline } from 'antd-mobile-icons';
 import { ledgerApi } from '../api/ledger';
 import { statApi } from '../api/misc';
@@ -54,11 +55,13 @@ export default function Ledgers() {
     queryFn: async () => (await statApi.ledgerSummaries(period)).data as LedgerSummary[],
   });
 
+  const safeLedgers = Array.isArray(ledgers) ? ledgers : [];
+  const safeSummaries = Array.isArray(summaries) ? summaries : [];
   const summaryMap = useMemo(() => {
     const m = new Map<string, LedgerSummary>();
-    summaries.forEach((s) => m.set(s.ledgerId, s));
+    safeSummaries.forEach((s) => m.set(s.ledgerId, s));
     return m;
-  }, [summaries]);
+  }, [safeSummaries]);
 
   // 顶部矩阵：当日/当月/当年/所有 四维度的所有账本合计
   const statsDeselectedIds = useHomeLedgerSelection((s) => s.deselectedIds);
@@ -72,16 +75,17 @@ export default function Ledgers() {
     queryKey: ['spaces'],
     queryFn: async () => (await spaceApi.list()).data as UserSpace[],
   });
+  const safeSpaces = Array.isArray(spaces) ? spaces : [];
 
   // persist 兜底：选中的空间已被删除 → 归默认分组（只做一次）
-  const spaceIdSet = useMemo(() => new Set(spaces.map((s) => s.id)), [spaces]);
+  const spaceIdSet = useMemo(() => new Set(safeSpaces.map((s) => s.id)), [safeSpaces]);
   const effSpaceId =
     selectedSpaceId && spaceIdSet.has(selectedSpaceId) ? selectedSpaceId : null;
   useEffect(() => {
-    if (selectedSpaceId && spaces.length > 0 && !spaceIdSet.has(selectedSpaceId)) {
+    if (selectedSpaceId && safeSpaces.length > 0 && !spaceIdSet.has(selectedSpaceId)) {
       setSpace(null);
     }
-  }, [selectedSpaceId, spaces, spaceIdSet]);
+  }, [selectedSpaceId, safeSpaces, spaceIdSet]);
 
   const spaceMatches = (l: Ledger, spaceId: string | null): boolean => {
     const owned = l.role === 'owner';
@@ -89,9 +93,9 @@ export default function Ledgers() {
     if (spaceId === null) return !l.spaceId; // 我拥有且未归类
     return l.spaceId === spaceId;
   };
-  const filteredLedgers = ledgers.filter((l) => spaceMatches(l, effSpaceId));
-  const defaultCount = ledgers.filter((l) => spaceMatches(l, null)).length;
-  const currentSpace = spaces.find((s) => s.id === effSpaceId);
+  const filteredLedgers = safeLedgers.filter((l) => spaceMatches(l, effSpaceId));
+  const defaultCount = safeLedgers.filter((l) => spaceMatches(l, null)).length;
+  const currentSpace = safeSpaces.find((s) => s.id === effSpaceId);
   const currentSpaceName = effSpaceId ? currentSpace?.name ?? '默认分组' : '默认分组';
   const currentSpaceIcon = effSpaceId ? currentSpace?.icon ?? '🗂️' : '📂';
 
@@ -100,7 +104,7 @@ export default function Ledgers() {
     queryKey: ['stats', 'overview', effSpaceId ?? 'default', statsDeselectedIds.join(',')],
     queryFn: async () => {
       const inSpaceIds = new Set(filteredLedgers.map((l) => l.id));
-      const excludeIds = ledgers
+      const excludeIds = safeLedgers
         .filter((l) => !inSpaceIds.has(l.id) || statsDeselectedIds.includes(l.id))
         .map((l) => l.id);
       return (await statApi.overview(excludeIds)).data as StatOverview;
@@ -116,12 +120,16 @@ export default function Ledgers() {
     });
   }, [filteredLedgers, selectedIds]);
 
-  const handleCreate = async (values: { name: string; type: string[]; spaceId?: string[] }) => {
+  const handleCreate = async (values: { name: string; type: string | string[]; spaceId?: string | string[] }) => {
     try {
+      const type = Array.isArray(values.type) ? values.type[0] : values.type;
+      const spaceId = values.spaceId
+        ? (Array.isArray(values.spaceId) ? values.spaceId[0] : values.spaceId) || undefined
+        : undefined;
       await ledgerApi.create({
         name: values.name,
-        type: values.type[0],
-        spaceId: values.spaceId?.[0] || undefined,
+        type,
+        spaceId,
       });
       Toast.show({ content: '创建成功' });
       setShowCreate(false);
@@ -304,7 +312,7 @@ export default function Ledgers() {
               </List.Item>
             );
           })}
-          {ledgers.length === 0 && (
+          {safeLedgers.length === 0 && (
             <List.Item description="点击右上角新建账本开始记账">暂无账本</List.Item>
           )}
         </List>
@@ -332,38 +340,11 @@ export default function Ledgers() {
             <Form.Item name="name" label="账本名称" rules={[{ required: true, message: '请输入名称' }]}>
               <Input placeholder="如：家庭日常" />
             </Form.Item>
-            <Form.Item name="type" label="类型" trigger="onConfirm">
-              <Picker
-                columns={[
-                  [
-                    { label: '日常账本', value: 'daily' },
-                    { label: '贷款账本', value: 'loan' },
-                    { label: '自定义', value: 'custom' },
-                  ],
-                ]}
-              >
-                {(items, actions) => (
-                  <div onClick={() => actions.open()}>
-                    <Input value={String(items[0]?.label ?? '日常账本')} readOnly />
-                  </div>
-                )}
-              </Picker>
+            <Form.Item name="type" label="类型">
+              <ChoiceButtons options={[{ label: '日常账本', value: 'daily' }, { label: '贷款账本', value: 'loan' }, { label: '自定义', value: 'custom' }]} />
             </Form.Item>
-            <Form.Item name="spaceId" label="空间" trigger="onConfirm">
-              <Picker
-                columns={[
-                  [
-                    { label: '默认分组', value: '' },
-                    ...spaces.map((s) => ({ label: s.name, value: s.id })),
-                  ],
-                ]}
-              >
-                {(items, actions) => (
-                  <div onClick={() => actions.open()}>
-                    <Input value={String(items[0]?.label ?? '默认分组')} readOnly />
-                  </div>
-                )}
-              </Picker>
+            <Form.Item name="spaceId" label="空间">
+              <ChoiceButtons options={[{ label: '默认分组', value: '' }, ...safeSpaces.map((s) => ({ label: s.name, value: s.id }))]} />
             </Form.Item>
           </Form>
         </div>
@@ -373,10 +354,10 @@ export default function Ledgers() {
       <SpaceDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        spaces={spaces}
+        spaces={safeSpaces}
         defaultCount={defaultCount}
         currentSpaceId={effSpaceId}
-        ledgers={ledgers}
+        ledgers={safeLedgers}
         onSelect={(id) => {
           setSpace(id);
           setDrawerOpen(false);

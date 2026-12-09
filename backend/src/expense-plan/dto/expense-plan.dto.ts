@@ -27,7 +27,7 @@ export class CreateExpensePlanDto {
 
   /** 每期金额 */
   @IsNumber()
-  @Min(0.01)
+  @Min(0)
   @Type(() => Number)
   periodAmount!: number;
 
@@ -69,7 +69,7 @@ export class UpdateExpensePlanDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(0.01)
+  @Min(0)
   @Type(() => Number)
   periodAmount?: number;
 
@@ -109,7 +109,7 @@ export class MarkPeriodDto {
   /** 实际支出金额（缺省 = 计划金额）；≠ 计划值时仅记实际，不改计划 */
   @IsOptional()
   @IsNumber()
-  @Min(0.01)
+  @Min(0)
   @Type(() => Number)
   amount?: number;
 
@@ -128,7 +128,7 @@ export class UpdateExpensePlanPeriodDto {
   dueDate!: string;
 
   @IsNumber()
-  @Min(0.01)
+  @Min(0)
   @Type(() => Number)
   amount!: number;
 }

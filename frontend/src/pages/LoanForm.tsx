@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Input, NavBar, Picker, Toast } from 'antd-mobile';
+import { Button, DatePicker, Input, NavBar, Toast } from 'antd-mobile';
+import PopupChoice from '../components/PopupChoice';
 import { loanApi } from '../api/loan';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { formatDate, formatMoney } from '../lib/format';
@@ -284,17 +285,13 @@ export default function LoanForm() {
 
         <div style={fieldWrap}>
           <div style={labelStyle}>每月还款日</div>
-          <Picker
-            columns={[Array.from({ length: 28 }, (_, i) => ({ label: `${i + 1} 号`, value: String(i + 1) }))]}
-            value={[form.repaymentDay]}
-            onConfirm={(v) => set('repaymentDay', String(v[0]))}
-          >
-            {(items, actions) => (
-              <div onClick={() => !isEditNonCustom && actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px', opacity: isEditNonCustom ? 0.6 : 1 }}>
-                {items[0]?.label ?? `${form.repaymentDay} 号`}
-              </div>
-            )}
-          </Picker>
+          <PopupChoice
+            title="每月还款日"
+            value={form.repaymentDay}
+            options={Array.from({ length: 28 }, (_, i) => ({ label: `${i + 1}号`, value: String(i + 1) }))}
+            onChange={(v) => set('repaymentDay', v)}
+            disabled={isEditNonCustom}
+          />
         </div>
 
         <div style={fieldWrap}>
@@ -311,24 +308,10 @@ export default function LoanForm() {
           </DatePicker>
         </div>
 
-        <div style={fieldWrap}>
-          <div style={labelStyle}>还款方式</div>
-          <Picker
-            columns={[methodOptions]}
-            value={[form.method]}
-            onConfirm={(v) => set('method', String(v[0]))}
-          >
-            {(_items, actions) => {
-              const currentLabel =
-                METHODS.find((m) => m.value === form.method)?.label ?? '等额本息';
-              return (
-                <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
-                  {currentLabel}
-                </div>
-              );
-            }}
-          </Picker>
-        </div>
+          <div style={fieldWrap}>
+            <div style={labelStyle}>还款方式</div>
+            <PopupChoice title="还款方式" value={form.method} options={methodOptions} onChange={(v) => set('method', v)} disabled={isEdit && isCustom} />
+          </div>
 
         {isEdit && isCustom && (
           <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8 }}>

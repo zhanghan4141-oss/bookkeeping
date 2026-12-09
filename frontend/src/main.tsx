@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
+import AppErrorBoundary from './components/AppErrorBoundary';
 import { queryClient } from './lib/queryClient';
 import { applyTheme } from './lib/applyTheme';
 import { useThemeStore } from './stores/themeStore';
@@ -35,7 +36,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <App />
+        <AppErrorBoundary>
+          <App />
+        </AppErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>,

@@ -13,6 +13,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthUser } from '../common/decorators/current-user.decorator.js';
 import {
   CreateLoanDto,
+  CreatePlanEntryDto,
   PayRepaymentDto,
   PrepayDto,
   UpdateLoanDto,
@@ -51,6 +52,17 @@ export class LoanController {
     const loan = await this.loanService.findLoanEntity(id);
     await this.access.assertWritable(loan.ledgerId, user.id);
     return this.loanService.prepay(user.id, id, dto);
+  }
+
+  @Post('loans/:id/plan-entries')
+  async addPlanEntry(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: CreatePlanEntryDto,
+  ) {
+    const loan = await this.loanService.findLoanEntity(id);
+    await this.access.assertWritable(loan.ledgerId, user.id);
+    return this.loanService.addPlanEntry(user.id, id, dto);
   }
 
   @Patch('loans/:id/repayments')
