@@ -24,6 +24,7 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY package*.json ./
 COPY prisma ./prisma
+COPY --from=builder /app/scripts ./scripts
 EXPOSE 3000
-# 启动时执行迁移并启动服务
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+# 启动时执行迁移 + 回填历史流水关联 + 启动服务
+CMD ["sh", "-c", "npx prisma migrate deploy && node scripts/backfill-loan-repayment-id.mjs && node dist/main.js"]
