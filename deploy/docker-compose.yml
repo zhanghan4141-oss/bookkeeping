@@ -9,7 +9,8 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     volumes:
       - db_data:/var/lib/mysql
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    # 限制内存：服务器仅 1.6G，压小 InnoDB 缓冲池、关性能库、降连接数，避免再次 OOM
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --innodb-buffer-pool-size=96M --performance-schema=OFF --max-connections=50
     networks:
       - internal
 
