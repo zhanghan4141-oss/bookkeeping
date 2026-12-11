@@ -14,7 +14,6 @@ import {
   Button,
   DatePicker,
   Dialog,
-  FloatingBubble,
   Input,
   TextArea,
   NavBar,
@@ -23,7 +22,7 @@ import {
   SwipeAction,
   Toast,
 } from 'antd-mobile';
-import { AddOutline, LeftOutline, PayCircleOutline, RightOutline, TagOutline, UserOutline } from 'antd-mobile-icons';
+import { LeftOutline, PayCircleOutline, RightOutline, TagOutline, UserOutline } from 'antd-mobile-icons';
 import { ledgerApi } from '../api/ledger';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
@@ -76,6 +75,11 @@ function formatDateTime(d: Date): string {
   return `${y}-${m}-${day} ${h}:${min}`;
 }
 
+/** 中文星期（周一～周日） */
+function weekdayZh(d: Date): string {
+  return '周' + ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
+}
+
 export default function LedgerDetail() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -92,7 +96,7 @@ export default function LedgerDetail() {
     }
   });
 
-  // 周期切换按钮（在顶部卡右；切换后记住）
+  // 范围切换按钮（月/年/所有；顶部卡右，切换后记住）
   const choosePeriod = (next: 'month' | 'year' | 'all') => {
     setPeriod(next);
     try {
@@ -101,6 +105,28 @@ export default function LedgerDetail() {
       // ignore
     }
   };
+
+  // 聚合方式（按日/按月/按年），独立于范围选择；默认按日
+  const [aggregation, setAggregation] = useState<'day' | 'month' | 'year'>(() => {
+    try {
+      const saved = localStorage.getItem('ledger-detail-aggregation');
+      return saved === 'month' || saved === 'year' ? saved : 'day';
+    } catch {
+      return 'day';
+    }
+  });
+
+  const chooseAggregation = (next: 'day' | 'month' | 'year') => {
+    setAggregation(next);
+    try {
+      localStorage.setItem('ledger-detail-aggregation', next);
+    } catch {
+      // ignore
+    }
+  };
+
+  // 是否显示未来流水（今天之后）；默认关闭，只显示今天及之前
+  const [showFuture, setShowFuture] = useState(false);
   const pageRef = useRef<HTMLDivElement>(null);
   const isActive = useContext(TabActiveContext);
   const [searchField, setSearchField] = useState<'all' | 'category' | 'amount' | 'note'>('all');
@@ -161,13 +187,18 @@ export default function LedgerDetail() {
     },
   });
 
-  // 搜索筛选（前端过滤）
+  // 搜索筛选（前端过滤）；未开启「显示未来」时先过滤掉今天之后的流水
   const filtered = useMemo(() => {
+    let list = transactions;
+    if (!showFuture) {
+      const today = formatDate(new Date());
+      list = list.filter((t) => formatDate(new Date(t.occurredAt)) <= today);
+    }
     const kw = keyword.trim();
-    if (!kw) return transactions;
+    if (!kw) return list;
     const isNum = /^\d+(\.\d+)?$/.test(kw);
     const num = isNum ? Number(kw) : null;
-    return transactions.filter((t) => {
+    return list.filter((t) => {
       if (searchField === 'category') return (t.category?.name ?? '').includes(kw);
       if (searchField === 'amount') return num !== null && Number(t.amount) === num;
       if (searchField === 'note') return (t.note ?? '').includes(kw);
@@ -177,7 +208,7 @@ export default function LedgerDetail() {
         (num !== null && Number(t.amount) === num)
       );
     });
-  }, [transactions, keyword, searchField]);
+  }, [transactions, keyword, searchField, showFuture]);
 
   // 可删除的流水（贷款/支出计划流水不可删，批量删除时排除）
   const deletableFiltered = useMemo(
@@ -186,14 +217,13 @@ export default function LedgerDetail() {
   );
 
   const groups = useMemo(() => {
-    // 按月→按日聚合、按年→按月聚合、所有→按年聚合
-    if (period === 'month') return groupByDate(filtered);
-    if (period === 'year') return groupByMonth(filtered);
+    if (aggregation === 'day') return groupByDate(filtered);
+    if (aggregation === 'month') return groupByMonth(filtered);
     return groupByYear(filtered);
-  }, [filtered, period]);
+  }, [filtered, aggregation]);
 
-  // 切换月/年/周期时默认展开最近一个分组；删除流水时不重置（修复删除后聚合收起）
-  const groupKey = `${period}-${month}-${year}`;
+  // 切换范围/聚合方式时默认展开最近一个分组；删除流水时不重置（修复删除后聚合收起）
+  const groupKey = `${period}-${aggregation}-${month}-${year}`;
   const prevGroupKey = useRef('');
   useEffect(() => {
     if (groups.length > 0 && prevGroupKey.current !== groupKey) {
@@ -727,11 +757,18 @@ export default function LedgerDetail() {
                     {t.category?.icon || (t.type === 'expense' ? '💸' : t.type === 'income' ? '💰' : '🔄')}
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 15 }}>
-                      {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d', fontSize: 12, whiteSpace: 'nowrap' }}>
+                        {formatDateTime(new Date(t.occurredAt))}
+                      </span>
+                      <span style={{ color: 'var(--text-muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
+                        「{weekdayZh(new Date(t.occurredAt))}」
+                      </span>
+                      <span style={{ fontSize: 15 }}>
+                        {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                      </span>
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                      <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d' }}>{formatDateTime(new Date(t.occurredAt))}</span>
                       {t.note && <ExpandableNote text={t.note} />}
                       {isLoanTx && (
                         <span
@@ -822,6 +859,28 @@ export default function LedgerDetail() {
                 </div>
               </div>
             )}
+            {/* 显示未来 + 聚合方式（按日/按月/按年） */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, marginBottom: 8 }}>
+              <Button
+                size="mini"
+                color={showFuture ? 'primary' : 'default'}
+                onClick={() => setShowFuture((v) => !v)}
+              >
+                显示未来
+              </Button>
+              <div style={{ display: 'flex', gap: 4 }}>
+                {(['day', 'month', 'year'] as const).map((k) => (
+                  <Button
+                    key={k}
+                    size="mini"
+                    color={aggregation === k ? 'primary' : 'default'}
+                    onClick={() => chooseAggregation(k)}
+                  >
+                    {k === 'day' ? '按日' : k === 'month' ? '按月' : '按年'}
+                  </Button>
+                ))}
+              </div>
+            </div>
             {groups.map(([date, items]) => {
           const dayIncome = items.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
           const dayExpense = items.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
@@ -846,6 +905,9 @@ export default function LedgerDetail() {
                     ▶
                   </span>
                   <span>{date}</span>
+                  {aggregation === 'day' && (
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>「{weekdayZh(new Date(items[0].occurredAt))}」</span>
+                  )}
                   <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{items.length} 笔</span>
                 </span>
                 <span>
@@ -884,11 +946,18 @@ export default function LedgerDetail() {
                       {t.category?.icon || (t.type === 'expense' ? '💸' : t.type === 'income' ? '💰' : '🔄')}
                     </span>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 15 }}>
-                        {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d', fontSize: 12, whiteSpace: 'nowrap' }}>
+                          {formatDateTime(new Date(t.occurredAt))}
+                        </span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
+                          「{weekdayZh(new Date(t.occurredAt))}」
+                        </span>
+                        <span style={{ fontSize: 15 }}>
+                          {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                        </span>
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                        <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d' }}>{formatDateTime(new Date(t.occurredAt))}</span>
                         {t.note && <ExpandableNote text={t.note} />}
                         {isLoanTx && (
                           <span
@@ -968,18 +1037,6 @@ export default function LedgerDetail() {
           </div>
         )}
       </div>
-
-      {!isViewer && (
-        <FloatingBubble
-          style={{
-            '--initial-position-bottom': '90px',
-            '--initial-position-right': '20px',
-          }}
-          onClick={() => navigate(`/ledgers/${id}/record`)}
-        >
-          <AddOutline fontSize={24} />
-        </FloatingBubble>
-      )}
 
       {/* 转移流水弹窗 */}
       <TransferLedgerPopup

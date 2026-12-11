@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { Button, NavBar, ProgressBar } from 'antd-mobile';
 import { AddOutline } from 'antd-mobile-icons';
 import { loanApi } from '../api/loan';
-import type { Loan } from '../types';
+import { ledgerApi } from '../api/ledger';
+import type { Ledger, Loan } from '../types';
 import { formatMoney } from '../lib/format';
 
 function progress(loan: Loan) {
@@ -32,23 +33,94 @@ function computeTotals(loans: Loan[]) {
   };
 }
 
+/** 贷款结束日期（开始日 + 期数，按还款日对齐；UTC 计算避免时区偏移，与后端 repaymentDate 一致） */
+function loanEndDate(loan: Loan): string {
+  const [y, m] = (loan.startDate ?? '').split('-').map(Number);
+  if (!y || !m) return '';
+  const first = new Date(Date.UTC(y, m - 1 + loan.termMonths, 1));
+  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  const actualDay = Math.min(loan.repaymentDay || 1, lastDay);
+  const d = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), actualDay));
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${mm}-${dd}`;
+}
+
+/** 排序方式：点击按钮循环切换（short 为按钮文字），选择持久化到 localStorage */
+const SORT_STORAGE_KEY = 'bookkeeping-loans-sort';
+const SORT_OPTIONS = [
+  { short: '起始日 ↑', value: 'startDate_desc', key: 'startDate' },
+  { short: '起始日 ↓', value: 'startDate_asc', key: 'startDate' },
+  { short: '结束日 ↑', value: 'endDate_desc', key: 'endDate' },
+  { short: '结束日 ↓', value: 'endDate_asc', key: 'endDate' },
+  { short: '待还本金 ↑', value: 'remainingPrincipal_desc', key: 'remainingPrincipal' },
+  { short: '待还本金 ↓', value: 'remainingPrincipal_asc', key: 'remainingPrincipal' },
+];
+
+function sortLoans(loans: Loan[], sort: string): Loan[] {
+  const endDate = (l: Loan) => loanEndDate(l);
+  const remPrincipal = (l: Loan) => Number(l.remainingPrincipal ?? 0);
+  const arr = [...loans];
+  switch (sort) {
+    case 'startDate_asc':
+      return arr.sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? ''));
+    case 'endDate_asc':
+      return arr.sort((a, b) => endDate(a).localeCompare(endDate(b)));
+    case 'endDate_desc':
+      return arr.sort((a, b) => endDate(b).localeCompare(endDate(a)));
+    case 'remainingPrincipal_desc':
+      return arr.sort((a, b) => remPrincipal(b) - remPrincipal(a));
+    case 'remainingPrincipal_asc':
+      return arr.sort((a, b) => remPrincipal(a) - remPrincipal(b));
+    default: // startDate_desc：起始日从新到旧
+      return arr.sort((a, b) => (b.startDate ?? '').localeCompare(a.startDate ?? ''));
+  }
+}
+
+/**
+ * 贷款列表页，两种模式：
+ * - 单账本管理（/ledgers/:id/loans）：勾选统计 + 添加贷款 + 完整管理。
+ * - 多账本只读（/loans?ledgerIds=a,b,c）：从还款页「贷款」入口进入，合并各账本贷款，
+ *   标注所属账本；支持勾选统计，隐藏「添加贷款」（编辑仍进贷款详情）。
+ */
 export default function Loans() {
   const { id = '' } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const pageRef = useRef<HTMLDivElement>(null);
 
-  const { data: loans = [] } = useQuery({
-    queryKey: ['loans', id],
-    queryFn: async () => (await loanApi.list(id)).data as Loan[],
+  // 多账本只读模式判定
+  const ledgerIdsParam = searchParams.get('ledgerIds');
+  const isMulti = !!ledgerIdsParam;
+  const ledgerIds = isMulti ? ledgerIdsParam.split(',').filter(Boolean) : id ? [id] : [];
+
+  // 各账本贷款（单账本仍是 ['loans', id] 同一个 key，缓存失效兼容）
+  const loansResults = useQueries({
+    queries: ledgerIds.map((lid) => ({
+      queryKey: ['loans', lid],
+      queryFn: async () => (await loanApi.list(lid)).data as Loan[],
+    })),
   });
 
-  // 勾选统计的贷款：默认全选，不持久化（null = 尚未初始化）
+  // 多账本混排时标注所属账本
+  const { data: ledgers = [] } = useQuery({
+    queryKey: ['ledgers'],
+    queryFn: async () => (await ledgerApi.list()).data as Ledger[],
+    enabled: isMulti,
+  });
+  const ledgerNameById = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const l of ledgers) m.set(l.id, l.name);
+    return m;
+  }, [ledgers]);
+
+  const loans = useMemo(() => {
+    if (isMulti) return loansResults.flatMap((r) => r.data ?? []);
+    return loansResults[0]?.data ?? [];
+  }, [loansResults, isMulti]);
+
+  // 勾选统计的贷款：null 表示默认全选，用户操作后变为显式集合（不持久化）
   const [selected, setSelected] = useState<Set<string> | null>(null);
-  useEffect(() => {
-    if (selected === null && loans.length > 0) {
-      setSelected(new Set(loans.map((l) => l.id)));
-    }
-  }, [selected, loans]);
 
   const toggle = (loanId: string) => {
     setSelected((prev) => {
@@ -58,12 +130,34 @@ export default function Loans() {
       return next;
     });
   };
-  const selectedSet = selected ?? new Set<string>();
+  const selectedSet = selected ?? new Set(loans.map((l) => l.id));
 
-  // 按贷款日期排序：新的在最上（startDate 降序）
-  const sortedLoans = [...loans].sort((a, b) =>
-    (b.startDate ?? '').localeCompare(a.startDate ?? ''),
-  );
+  // 排序：点击按钮循环切换，选择持久化到 localStorage（下次进入保持）
+  const [sort, setSort] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(SORT_STORAGE_KEY);
+      if (saved && SORT_OPTIONS.some((o) => o.value === saved)) return saved;
+    } catch {
+      // ignore
+    }
+    return 'startDate_desc';
+  });
+  const currentSort = SORT_OPTIONS.find((o) => o.value === sort) ?? SORT_OPTIONS[0];
+  // 当前按哪个值排序：用于把列表里对应的值高亮为金色
+  const activeSortKey = currentSort.key;
+  const cycleSort = () => {
+    setSort((prev) => {
+      const idx = SORT_OPTIONS.findIndex((o) => o.value === prev);
+      const next = SORT_OPTIONS[(idx + 1) % SORT_OPTIONS.length];
+      try {
+        localStorage.setItem(SORT_STORAGE_KEY, next.value);
+      } catch {
+        // ignore
+      }
+      return next.value;
+    });
+  };
+  const sortedLoans = useMemo(() => sortLoans(loans, sort), [loans, sort]);
 
   const totals = computeTotals(loans.filter((l) => selectedSet.has(l.id)));
 
@@ -114,6 +208,7 @@ export default function Loans() {
           </div>
         </div>
 
+        {/* 勾选统计（单/多账本都有）+ 排序 + 添加贷款（仅单账本管理模式） */}
         <div
           style={{
             display: 'flex',
@@ -125,70 +220,90 @@ export default function Loans() {
           <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             统计 <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{selectedSet.size}</span>/{loans.length} 笔贷款
           </span>
-          <Button size="mini" color="primary" onClick={() => navigate(`/ledgers/${id}/loans/new`)}>
-            <AddOutline /> 添加贷款
-          </Button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Button size="mini" fill="outline" color="primary" onClick={cycleSort}>
+              {currentSort.short}
+            </Button>
+            {!isMulti && (
+              <Button size="mini" color="primary" onClick={() => navigate(`/ledgers/${id}/loans/new`)}>
+                <AddOutline /> 添加贷款
+              </Button>
+            )}
+          </div>
         </div>
 
         {sortedLoans.map((loan) => {
-            const p = progress(loan);
-            return (
-              <div
-                key={loan.id}
-                onClick={() => navigate(`/loans/${loan.id}`)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '10px 12px',
-                  borderRadius: 12,
-                  background: 'var(--card)',
-                  cursor: 'pointer',
-                  marginBottom: 8,
-                }}
-              >
-                {/* 与账本页一致的勾选框：贴行左上，点击范围覆盖勾选框本身 */}
-                <input
-                  type="checkbox"
-                  checked={selectedSet.has(loan.id)}
-                  onChange={() => toggle(loan.id)}
-                  // 停止冒泡，避免勾选操作同时触发行点击进入详情
-                  onClick={(e) => e.stopPropagation()}
-                  style={{ marginRight: 10, width: 18, height: 18, flexShrink: 0 }}
-                />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>
-                    <span style={{ color: 'var(--primary)' }}>{loan.name}</span>
-                    <span style={{ fontSize: 12, color: '#ff8f1f', marginLeft: 8 }}>
-                      （{loan.startDate?.slice(0, 10)}）
-                    </span>
-                  </div>
-                  <div className="text-secondary" style={{ fontSize: 12 }}>
-                    本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(loan.principal))}</span> · 年利率 <span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.annualRate}%</span> · <span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.termMonths}</span>期
-                  </div>
-                  <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>
-                    剩余本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(loan.remainingPrincipal ?? 0)}</span> · 剩余利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(loan.remainingInterest ?? 0)}</span>
-                  </div>
-                  <ProgressBar percent={p} style={{ '--track-width': '4px', marginTop: 6 }} />
-                </div>
-                <span style={{ color: loan.status === 'paid_off' ? 'var(--income)' : loan.status === 'closed' ? 'var(--text-muted)' : 'var(--primary)' }}>
-                  {loan.status === 'paid_off' ? '已还清' : loan.status === 'closed' ? '已关闭' : '进行中'}
-                </span>
-              </div>
-            );
-          })}
-          {loans.length === 0 && (
+          const p = progress(loan);
+          return (
             <div
+              key={loan.id}
+              onClick={() => navigate(`/loans/${loan.id}`)}
               style={{
-                textAlign: 'center',
-                padding: 24,
-                color: 'var(--text-muted)',
+                display: 'flex',
+                alignItems: 'center',
+                padding: '10px 12px',
                 borderRadius: 12,
                 background: 'var(--card)',
+                cursor: 'pointer',
+                marginBottom: 8,
               }}
             >
-              点击右上角添加第一笔贷款
+              {/* 与账本页一致的勾选框（单/多账本均可勾选统计） */}
+              <input
+                type="checkbox"
+                checked={selectedSet.has(loan.id)}
+                onChange={() => toggle(loan.id)}
+                // 停止冒泡，避免勾选操作同时触发行点击进入详情
+                onClick={(e) => e.stopPropagation()}
+                style={{ marginRight: 10, width: 18, height: 18, flexShrink: 0 }}
+              />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>
+                  <span style={{ color: 'var(--primary)' }}>{loan.name}</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>
+                    （
+                    <span style={{ color: activeSortKey === 'startDate' ? '#ff8f1f' : undefined }}>
+                      {loan.startDate?.slice(0, 10)}
+                    </span>
+                    {' ~ '}
+                    <span style={{ color: activeSortKey === 'endDate' ? '#ff8f1f' : undefined }}>
+                      {loanEndDate(loan)}
+                    </span>
+                    ）
+                  </span>
+                  {isMulti && (
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>
+                      〔{ledgerNameById.get(loan.ledgerId) ?? '未分类'}〕
+                    </span>
+                  )}
+                </div>
+                <div className="text-secondary" style={{ fontSize: 12 }}>
+                  本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(loan.principal))}</span> · 年利率 <span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.annualRate}%</span> · <span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.termMonths}</span>期
+                </div>
+                <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>
+                  剩余本金 <span style={{ fontWeight: 600, color: activeSortKey === 'remainingPrincipal' ? '#ff8f1f' : 'var(--text)' }}>¥{formatMoney(loan.remainingPrincipal ?? 0)}</span> · 剩余利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(loan.remainingInterest ?? 0)}</span>
+                </div>
+                <ProgressBar percent={p} style={{ '--track-width': '4px', marginTop: 6 }} />
+              </div>
+              <span style={{ color: loan.status === 'paid_off' ? 'var(--income)' : loan.status === 'closed' ? 'var(--text-muted)' : 'var(--primary)' }}>
+                {loan.status === 'paid_off' ? '已还清' : loan.status === 'closed' ? '已关闭' : '进行中'}
+              </span>
             </div>
-          )}
+          );
+        })}
+        {loans.length === 0 && (
+          <div
+            style={{
+              textAlign: 'center',
+              padding: 24,
+              color: 'var(--text-muted)',
+              borderRadius: 12,
+              background: 'var(--card)',
+            }}
+          >
+            {isMulti ? '所选账本暂无贷款' : '点击右上角添加第一笔贷款'}
+          </div>
+        )}
       </div>
     </div>
   );

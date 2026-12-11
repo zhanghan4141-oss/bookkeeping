@@ -18,6 +18,8 @@ export function resetUserSession() {
   useRepaymentLedgerSelection.setState({ selectedIds: [], deselectedIds: [] });
   useLedgerPeriodStore.setState({ period: 'month' });
   useSpaceSelection.setState({ selectedSpaceId: null });
+  localStorage.removeItem('ledger-detail-aggregation');
   localStorage.removeItem('ledger-detail-period');
   localStorage.removeItem('bookkeeping-repayment-enddate');
+  localStorage.removeItem('bookkeeping-loans-sort');
 }

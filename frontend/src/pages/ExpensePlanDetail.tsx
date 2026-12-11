@@ -418,8 +418,10 @@ export default function ExpensePlanDetail() {
                 description={
                   <div>
                     <div style={{ fontSize: 12, marginTop: 2, color: 'var(--text-muted)' }}>
-                      金额 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(period.amount))}</span>
-                      <span style={{ marginLeft: 8, color: '#ff8f1f' }}>{dd}</span>
+                      <span style={{ color: '#ff8f1f' }}>{dd}</span>
+                      <span style={{ marginLeft: 8 }}>
+                        金额 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(period.amount))}</span>
+                      </span>
                     </div>
                     {(() => {
                     const amountDiff =

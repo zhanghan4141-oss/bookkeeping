@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from 'react';
+import { useContext, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Dialog, Input, Popup, Toast } from 'antd-mobile';
 import { TabActiveContext } from './KeepAlive';
@@ -33,7 +33,6 @@ export default function SpaceDrawer({
   ledgers,
 }: SpaceDrawerProps) {
   const queryClient = useQueryClient();
-  const pageRef = useRef<HTMLDivElement>(null);
   const isActive = useContext(TabActiveContext);
   const [showCreate, setShowCreate] = useState(false);
   const [createName, setCreateName] = useState('');
@@ -109,19 +108,20 @@ export default function SpaceDrawer({
   const top = 'calc(env(safe-area-inset-top) + 45px)';
   const height =
     'calc(100vh - env(safe-area-inset-top) - 45px - 70px - env(safe-area-inset-bottom))';
+  // 宽屏时把抽屉对齐到内容列（520px 居中）的左缘，而不是浏览器窗口最左
+  const contentLeft = 'max(0px, calc((100vw - 520px) / 2))';
 
   return (
     <>
       <div
-        ref={pageRef}
         style={{
           position: 'fixed',
-          left: 0,
+          left: contentLeft,
           top,
           height,
           width: 280,
           zIndex: 90,
-          transform: open ? 'translateX(0)' : 'translateX(-100%)',
+          transform: open ? 'translateX(0)' : `translateX(calc(-100% - ${contentLeft}))`,
           transition: 'transform .28s ease',
           pointerEvents: open ? 'auto' : 'none',
           background: 'var(--card)',
@@ -236,7 +236,7 @@ export default function SpaceDrawer({
           onClick={onClose}
           style={{
             position: 'fixed',
-            left: 280,
+            left: `calc(${contentLeft} + 280px)`,
             right: 0,
             top,
             height,
@@ -250,7 +250,7 @@ export default function SpaceDrawer({
       <Popup
         visible={showCreate}
         onMaskClick={() => setShowCreate(false)}
-        getContainer={() => pageRef.current ?? document.body}
+        getContainer={() => document.body}
         disableBodyScroll={isActive}
         bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
       >
@@ -270,7 +270,7 @@ export default function SpaceDrawer({
       <Popup
         visible={!!editing}
         onMaskClick={() => setEditing(null)}
-        getContainer={() => pageRef.current ?? document.body}
+        getContainer={() => document.body}
         disableBodyScroll={isActive}
         bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
       >
@@ -292,7 +292,7 @@ export default function SpaceDrawer({
         onClose={() => setShowLedgerGroup(false)}
         ledgers={safeLedgers}
         spaces={spaces}
-        getContainer={() => pageRef.current ?? document.body}
+        getContainer={() => document.body}
         disableBodyScroll={isActive}
       />
     </>

@@ -259,7 +259,12 @@ export default function ExpensePlanForm() {
           <PopupChoice
             title="每期扣款日"
             value={form.day}
-            options={Array.from({ length: 31 }, (_, i) => ({ label: `${i + 1}号`, value: String(i + 1) }))}
+            options={undefined}
+            groups={[
+              { label: '上旬', options: Array.from({ length: 10 }, (_, i) => ({ label: `${i + 1}号`, value: String(i + 1) })) },
+              { label: '中旬', options: Array.from({ length: 10 }, (_, i) => ({ label: `${i + 11}号`, value: String(i + 11) })) },
+              { label: '下旬', options: Array.from({ length: 11 }, (_, i) => ({ label: `${i + 21}号`, value: String(i + 21) })) },
+            ]}
             onChange={(v) => set('day', v)}
           />
         </div>

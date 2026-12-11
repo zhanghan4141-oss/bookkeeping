@@ -823,9 +823,11 @@ export default function LoanDetail() {
                     description={
                       <>
                         <div style={{ fontSize: 12, marginTop: 2, color: 'var(--text-muted)' }}>
-                          本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.principalAmount))}</span>
-                          {Number(r.interestAmount) > 0 && <> · 利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.interestAmount))}</span></>}
-                          <span style={{ marginLeft: 8, color: '#ff8f1f' }}>{r.dueDate.slice(0, 10)}</span>
+                          <span style={{ color: '#ff8f1f' }}>{r.dueDate.slice(0, 10)}</span>
+                          <span style={{ marginLeft: 8 }}>
+                            本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.principalAmount))}</span>
+                            {Number(r.interestAmount) > 0 && <> · 利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.interestAmount))}</span></>}
+                          </span>
                         </div>
                         {Number(r.paidAmount) > 0 &&
                         (Math.abs(Number(r.paidAmount) - Number(r.totalAmount)) > 0.005 ||
@@ -871,10 +873,12 @@ export default function LoanDetail() {
                   description={
                     <>
                       <div style={{ fontSize: 12, marginTop: 2, color: 'var(--text-muted)' }}>
-                        {isMerged
-                          ? <>合计 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.totalAmount))}</span></>
-                          : <>本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.principalAmount))}</span> · 利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.interestAmount))}</span></>}
-                        <span style={{ marginLeft: 8, color: '#ff8f1f' }}>{r.dueDate.slice(0, 10)}</span>
+                        <span style={{ color: '#ff8f1f' }}>{r.dueDate.slice(0, 10)}</span>
+                        <span style={{ marginLeft: 8 }}>
+                          {isMerged
+                            ? <>合计 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.totalAmount))}</span></>
+                            : <>本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.principalAmount))}</span> · 利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.interestAmount))}</span></>}
+                        </span>
                       </div>
                       {Number(r.paidAmount) > 0 &&
                       (Math.abs(Number(r.paidAmount) - Number(r.totalAmount)) > 0.005 ||

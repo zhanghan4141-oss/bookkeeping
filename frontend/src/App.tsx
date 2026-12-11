@@ -113,10 +113,12 @@ export default function App() {
           <Route path="ledgers" element={<Ledgers />} />
           <Route path="ledgers/:id" element={<LedgerDetail />} />
           <Route path="ledgers/:id/record" element={<TransactionForm />} />
+          <Route path="record" element={<TransactionForm />} />
           <Route path="ledgers/:id/categories" element={<Categories />} />
           <Route path="ledgers/:id/members" element={<Members />} />
           <Route path="ledgers/:id/loans" element={<Loans />} />
           <Route path="ledgers/:ledgerId/loans/new" element={<LoanForm />} />
+          <Route path="loans" element={<Loans />} />
           <Route path="loans/:id" element={<LoanDetail />} />
           <Route path="loans/:id/edit" element={<LoanForm />} />
           <Route path="ledgers/:id/expense-plans" element={<ExpensePlans />} />

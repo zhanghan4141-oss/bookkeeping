@@ -52,8 +52,6 @@ export default function SpaceLedgerPopup({
 
   const safeLedgers = Array.isArray(ledgers) ? ledgers : [];
   const safeSpaces = Array.isArray(spaces) ? spaces : [];
-  const spaceName = (spaceId?: string | null) =>
-    spaceId ? (safeSpaces.find((s) => s.id === spaceId)?.name ?? '默认分组') : '默认分组';
   const options = [
     { label: '默认分组', value: '' },
     ...safeSpaces.map((s) => ({ label: s.name, value: s.id })),
@@ -84,19 +82,18 @@ export default function SpaceLedgerPopup({
                   </span>
                 }
                 description={
-                  <div className="text-secondary" style={{ fontSize: 12 }}>
-                    {owned ? `当前：${spaceName(l.spaceId)}` : '共享账本（固定默认分组）'}
-                  </div>
-                }
-                extra={
                   owned ? (
-                    <ChoiceButtons
-                      options={options}
-                      value={l.spaceId ?? ''}
-                      onChange={(v) => move(l, String(v) === '' ? null : String(v))}
-                    />
+                    <div style={{ marginTop: 8 }}>
+                      <ChoiceButtons
+                        options={options}
+                        value={l.spaceId ?? ''}
+                        onChange={(v) => move(l, String(v) === '' ? null : String(v))}
+                      />
+                    </div>
                   ) : (
-                    <span className="text-secondary" style={{ fontSize: 12 }}>共享</span>
+                    <div className="text-secondary" style={{ fontSize: 12 }}>
+                      共享账本（固定默认分组）
+                    </div>
                   )
                 }
               >

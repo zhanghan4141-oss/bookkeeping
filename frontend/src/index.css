@@ -91,6 +91,13 @@ body,
   height: 100%;
 }
 
+/* 始终预留垂直滚动条槽位：Windows 滚动条占布局宽度，内容一超一屏 body 就被压窄，
+   margin: 0 auto 居中会因此左右跳 ~8px；预留后布局宽度固定，整列不再横向跳动。
+   （移动端原生无滚动条，此规则无副作用） */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
@@ -126,6 +133,17 @@ body {
   overflow-y: auto;
   background: var(--card);
   color: var(--text);
+}
+
+/* 弹窗宽度对齐主内容列：宽屏（>520px）时底部/顶部抽屉限到 520px 居中，
+   手机（≤520px）仍全宽，与 .page 一致 */
+.adm-popup-body-position-bottom,
+.adm-popup-body-position-top {
+  max-width: 520px;
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .amount-income {

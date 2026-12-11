@@ -164,6 +164,18 @@ export default function Repayments() {
     }
   };
 
+  // 「贷款」入口：把选中账本（空=全部 / __none__=零个 / 多个）解析成具体账本 id
+  const loanLedgerIds = useMemo(() => {
+    if (selectedIds.length === 0) return ledgers.map((l) => l.id);
+    if (selectedIds[0] === NONE_LEDGER_MARKER) return [];
+    return selectedIds;
+  }, [selectedIds, ledgers]);
+
+  const goToLoans = () => {
+    if (loanLedgerIds.length === 0) return;
+    navigate(`/loans?ledgerIds=${loanLedgerIds.join(',')}`);
+  };
+
   // 截止日期 → 天数
   const days = useMemo(() => {
     const today = new Date();
@@ -381,7 +393,22 @@ export default function Repayments() {
 
   return (
     <div className="page" ref={pageRef}>
-      <NavBar back={null} style={{ background: 'var(--card)' }}>
+      <NavBar
+        back={null}
+        style={{ background: 'var(--card)' }}
+        right={
+          <span
+            onClick={goToLoans}
+            style={{
+              fontSize: 14,
+              color: loanLedgerIds.length === 0 ? 'var(--text-muted)' : 'var(--primary)',
+              cursor: loanLedgerIds.length === 0 ? 'not-allowed' : 'pointer',
+            }}
+          >
+            贷款
+          </span>
+        }
+      >
         还款计划
       </NavBar>
 

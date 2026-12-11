@@ -1,14 +1,14 @@
 import { useContext, useState, type CSSProperties } from 'react';
 import { Popup } from 'antd-mobile';
-import ChoiceButtons from './ChoiceButtons';
+import ChoiceButtons, { type Choice, type ChoiceGroup } from './ChoiceButtons';
 import { TabActiveContext } from './KeepAlive';
 import { usePopupBack } from '../hooks/usePopupBack';
 
-type Option = { label: string; value: string };
-
 interface Props {
   value: string;
-  options: Option[];
+  options?: Choice[];
+  /** 分组选项（有分组时按组标题分段渲染），与 options 二选一 */
+  groups?: ChoiceGroup[];
   onChange: (value: string) => void;
   placeholder?: string;
   /** 弹窗标题 */
@@ -27,6 +27,7 @@ interface Props {
 export default function PopupChoice({
   value,
   options,
+  groups,
   onChange,
   placeholder = '请选择',
   title,
@@ -38,7 +39,10 @@ export default function PopupChoice({
   const isActive = useContext(TabActiveContext);
   usePopupBack(open, () => setOpen(false));
 
-  const current = options.find((o) => o.value === value);
+  const allOptions = groups
+    ? groups.reduce<Choice[]>((acc, g) => acc.concat(g.options), [])
+    : options ?? [];
+  const current = allOptions.find((o) => o.value === value);
 
   return (
     <>
@@ -78,6 +82,7 @@ export default function PopupChoice({
           <div style={{ maxHeight: '50vh', overflowY: 'auto' }}>
             <ChoiceButtons
               options={options}
+              groups={groups}
               value={value}
               onChange={(v) => {
                 onChange(String(v));

@@ -1,13 +1,15 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, DatePicker, Input, NavBar, TextArea, Toast } from 'antd-mobile';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
+import { ledgerApi } from '../api/ledger';
 import PopupChoice from '../components/PopupChoice';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { invalidateFinancialData } from '../lib/invalidate';
-import type { Category } from '../types';
+import { useLedgerSelectionStore } from '../stores/ledgerSelection';
+import type { Category, Ledger } from '../types';
 
 /** 格式化日期时间（本地时间，精确到分钟） */
 function formatDateTime(d: Date): string {
@@ -50,9 +52,27 @@ export default function TransactionForm() {
   const setAmount = (v: string) => setDraft((d) => ({ ...d, amount: v }));
   const setNote = (v: string) => setDraft((d) => ({ ...d, note: v }));
 
+  // 每次进入表单都重置时间为当前时间（草稿里保存的 occurredAt 是上次的旧值）
+  useEffect(() => {
+    setOccurredAt(new Date());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const selectedIds = useLedgerSelectionStore((s) => s.selectedIds);
+
+  const { data: ledgers = [] } = useQuery({
+    queryKey: ['ledgers'],
+    queryFn: async () => (await ledgerApi.list()).data as Ledger[],
+  });
+
+  // 所属账本：URL 带入的账本优先，其次当前选中账本，再其次第一个账本
+  const [ledgerId, setLedgerId] = useState('');
+  const effectiveLedgerId = ledgerId || id || selectedIds[0] || ledgers[0]?.id || '';
+
   const { data: categories = [], isLoading: categoriesLoading } = useQuery({
-    queryKey: ['categories', id],
-    queryFn: async () => (await categoryApi.list(id)).data as Category[],
+    queryKey: ['categories', effectiveLedgerId],
+    queryFn: async () => (await categoryApi.list(effectiveLedgerId)).data as Category[],
+    enabled: !!effectiveLedgerId,
   });
 
   const typeCategories = useMemo(
@@ -77,6 +97,10 @@ export default function TransactionForm() {
   const handleSubmit = async () => {
     const amount = Number(draft.amount);
     try {
+      if (!effectiveLedgerId) {
+        Toast.show({ content: '请选择账本' });
+        return;
+      }
       if (!draft.amount || amount < 0) {
         Toast.show({ content: '请输入金额' });
         return;
@@ -86,7 +110,7 @@ export default function TransactionForm() {
         return;
       }
       await transactionApi.create({
-        ledgerId: id,
+        ledgerId: effectiveLedgerId,
         type,
         amount,
         categoryId: type === 'transfer' ? undefined : categoryId,
@@ -108,6 +132,19 @@ export default function TransactionForm() {
       <NavBar onBack={() => navigate(-1)}>记一笔</NavBar>
 
       <div style={{ padding: 16 }}>
+        <div style={fieldStyle}>
+          <div style={labelStyle}>所属账本</div>
+          <div style={inputWrapStyle}>
+            <PopupChoice
+              title="所属账本"
+              value={effectiveLedgerId}
+              options={ledgers.map((l) => ({ label: l.name, value: l.id }))}
+              onChange={setLedgerId}
+              placeholder="请选择账本"
+            />
+          </div>
+        </div>
+
         <div style={{ display: 'flex', gap: 8, marginBottom: 24 }}>
           {[
             { key: 'expense', label: '支出', color: 'var(--expense)' },
@@ -170,6 +207,14 @@ export default function TransactionForm() {
             <DatePicker
               precision="minute"
               value={occurredAt}
+              tillNow
+              renderLabel={(type, data) => {
+                if (type === 'now') return '当前时间';
+                if (type === 'hour' || type === 'minute' || type === 'second') {
+                  return String(data).padStart(2, '0');
+                }
+                return String(data);
+              }}
               onConfirm={(v) => v && setOccurredAt(v)}
             >
               {(value, actions) => (
