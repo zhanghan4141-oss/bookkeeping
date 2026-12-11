@@ -33,17 +33,13 @@ function computeTotals(loans: Loan[]) {
   };
 }
 
-/** 贷款结束日期（开始日 + 期数，按还款日对齐；UTC 计算避免时区偏移，与后端 repaymentDate 一致） */
+/** 贷款结束日期 = 还款计划（kind=period）最后一项的到期日；自定义/提前还款后以实际计划为准 */
 function loanEndDate(loan: Loan): string {
-  const [y, m] = (loan.startDate ?? '').split('-').map(Number);
-  if (!y || !m) return '';
-  const first = new Date(Date.UTC(y, m - 1 + loan.termMonths, 1));
-  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  const actualDay = Math.min(loan.repaymentDay || 1, lastDay);
-  const d = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), actualDay));
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(d.getUTCDate()).padStart(2, '0');
-  return `${d.getUTCFullYear()}-${mm}-${dd}`;
+  const periods = (loan.repayments ?? []).filter((r) => r.kind === 'period');
+  if (periods.length === 0) return '';
+  // 后端已按 dueDate 升序返回 repayments，过滤后仍保持顺序，最后一项即最晚的到期日
+  const last = periods[periods.length - 1];
+  return last.dueDate.slice(0, 10);
 }
 
 /** 排序方式：点击按钮循环切换（short 为按钮文字），选择持久化到 localStorage */
@@ -234,6 +230,14 @@ export default function Loans() {
 
         {sortedLoans.map((loan) => {
           const p = progress(loan);
+          const statusColor =
+            loan.status === 'paid_off'
+              ? 'var(--income)'
+              : loan.status === 'closed'
+                ? 'var(--text-muted)'
+                : 'var(--primary)';
+          const statusText =
+            loan.status === 'paid_off' ? '已还清' : loan.status === 'closed' ? '已关闭' : '进行中';
           return (
             <div
               key={loan.id}
@@ -258,9 +262,22 @@ export default function Loans() {
                 style={{ marginRight: 10, width: 18, height: 18, flexShrink: 0 }}
               />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>
+                {/* 第一行：名称靠左、状态靠右，窄屏不再与日期/账本挤作一行 */}
+                <div
+                  style={{
+                    fontSize: 15,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
                   <span style={{ color: 'var(--primary)' }}>{loan.name}</span>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>
+                  <span style={{ fontSize: 12, color: statusColor, flexShrink: 0 }}>{statusText}</span>
+                </div>
+                {/* 第二行：日期范围 + 所属账本（各段 nowrap，窄屏按整体换行，不被从中间截断） */}
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                  <span style={{ whiteSpace: 'nowrap' }}>
                     （
                     <span style={{ color: activeSortKey === 'startDate' ? '#ff8f1f' : undefined }}>
                       {loan.startDate?.slice(0, 10)}
@@ -272,12 +289,12 @@ export default function Loans() {
                     ）
                   </span>
                   {isMulti && (
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>
+                    <span style={{ marginLeft: 4, whiteSpace: 'nowrap' }}>
                       〔{ledgerNameById.get(loan.ledgerId) ?? '未分类'}〕
                     </span>
                   )}
                 </div>
-                <div className="text-secondary" style={{ fontSize: 12 }}>
+                <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>
                   本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(loan.principal))}</span> · 年利率 <span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.annualRate}%</span> · <span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.termMonths}</span>期
                 </div>
                 <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>
@@ -285,9 +302,6 @@ export default function Loans() {
                 </div>
                 <ProgressBar percent={p} style={{ '--track-width': '4px', marginTop: 6 }} />
               </div>
-              <span style={{ color: loan.status === 'paid_off' ? 'var(--income)' : loan.status === 'closed' ? 'var(--text-muted)' : 'var(--primary)' }}>
-                {loan.status === 'paid_off' ? '已还清' : loan.status === 'closed' ? '已关闭' : '进行中'}
-              </span>
             </div>
           );
         })}
