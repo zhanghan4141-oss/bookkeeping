@@ -1,46 +1,46 @@
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import KeepAlive from './KeepAlive';
-import { TabBar as AntdTabBar, FloatingBubble } from 'antd-mobile';
-import { AddOutline } from 'antd-mobile-icons';
+import TransactionForm from '../pages/TransactionForm';
+import { TabBar as AntdTabBar } from 'antd-mobile';
 import {
+  AddOutline,
   AppOutline,
   PayCircleOutline,
   HistogramOutline,
   UserOutline,
 } from 'antd-mobile-icons';
 
+// shift：中间「记一笔」按钮两侧的 tab 向各自外侧偏移，给中间按钮让出间距（避免贴太近）
 const tabs = [
-  { key: '/ledgers', title: '账本', icon: <AppOutline /> },
-  { key: '/repayments', title: '还款', icon: <PayCircleOutline /> },
-  { key: '/stats', title: '统计', icon: <HistogramOutline /> },
-  { key: '/settings', title: '我的', icon: <UserOutline /> },
+  { key: '/ledgers', title: '账本', icon: <AppOutline />, shift: 0 },
+  { key: '/repayments', title: '还款', icon: <PayCircleOutline />, shift: -10 },
+  { key: '/stats', title: '统计', icon: <HistogramOutline />, shift: 10 },
+  { key: '/settings', title: '我的', icon: <UserOutline />, shift: 0 },
 ];
 
 export default function TabBar() {
   const navigate = useNavigate();
   const location = useLocation();
   const current = tabs.find((t) => location.pathname.startsWith(t.key))?.key ?? '/ledgers';
-  // 记账表单页不显示全局「记一笔」按钮（避免在表单内再叠加）
-  const isRecordPage =
-    location.pathname === '/record' || /^\/ledgers\/[^/]+\/record$/.test(location.pathname);
+  const [recordOpen, setRecordOpen] = useState(false);
+  // 弹窗「打开或正在收起」期间都保持高 z-index：收起动画下滑时才不会盖住菜单栏
+  const [recordActive, setRecordActive] = useState(false);
+
+  const toggleRecord = () => {
+    if (recordOpen) {
+      setRecordOpen(false); // 开始收起动画，recordActive 等 afterClose 再复位
+    } else {
+      setRecordActive(true);
+      setRecordOpen(true);
+    }
+  };
 
   return (
     <>
       <div style={{ maxWidth: 520, margin: '0 auto' }}>
         <KeepAlive />
       </div>
-      {!isRecordPage && (
-        <FloatingBubble
-          style={{
-            '--initial-position-bottom': '90px',
-            // 内容列最大 520px 居中：宽屏时让按钮贴内容列右缘，而不是浏览器窗口右缘
-            '--initial-position-right': 'max(20px, calc((100vw - 520px) / 2 + 20px))',
-          }}
-          onClick={() => navigate('/record')}
-        >
-          <AddOutline fontSize={24} />
-        </FloatingBubble>
-      )}
       <div
         style={{
           position: 'fixed',
@@ -51,17 +51,36 @@ export default function TabBar() {
           margin: '0 auto',
           background: 'var(--card)',
           borderTop: '1px solid var(--border)',
-          zIndex: 100,
+          // 记一笔弹窗打开或收起动画期间抬高到弹窗(1000/1010)之上，菜单栏不被遮罩压暗、也不被动画盖住
+          zIndex: recordActive ? 1100 : 100,
           paddingBottom: 'env(safe-area-inset-bottom)',
         }}
       >
-        <div style={{ maxWidth: 520, margin: '0 auto' }}>
+        <div style={{ position: 'relative', maxWidth: 520, margin: '0 auto' }}>
           <AntdTabBar activeKey={current}>
             {tabs.map((t) => (
               <AntdTabBar.Item
                 key={t.key}
-                icon={t.icon}
-                title={t.title}
+                icon={
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      transform: t.shift ? `translateX(${t.shift}px)` : undefined,
+                    }}
+                  >
+                    {t.icon}
+                  </span>
+                }
+                title={
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      transform: t.shift ? `translateX(${t.shift}px)` : undefined,
+                    }}
+                  >
+                    {t.title}
+                  </span>
+                }
                 onClick={() => {
                   // 已在根路径时不重复跳转；否则（含再次点击当前激活 Tab 的深层子页）回到该 Tab 主页
                   if (location.pathname !== t.key) navigate(t.key);
@@ -69,8 +88,38 @@ export default function TabBar() {
               />
             ))}
           </AntdTabBar>
+
+          {/* 中间「记一笔」凸起按钮：固定在还款/统计之间，替换原右下角悬浮按钮，不遮挡内容；点击开关全屏记账弹窗 */}
+          <div
+            onClick={toggleRecord}
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: -14,
+              transform: 'translateX(-50%)',
+              width: 48,
+              height: 48,
+              borderRadius: '50%',
+              background: 'var(--primary)',
+              color: '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 3px 10px rgba(22, 119, 255, 0.35)',
+              cursor: 'pointer',
+            }}
+          >
+            <AddOutline fontSize={28} />
+          </div>
         </div>
       </div>
+
+      {/* 记一笔弹窗（始终挂载，visible 切换避免 StrictMode 下挂载即触发返回键关闭） */}
+      <TransactionForm
+        visible={recordOpen}
+        onClose={() => setRecordOpen(false)}
+        onClosed={() => setRecordActive(false)}
+      />
     </>
   );
 }

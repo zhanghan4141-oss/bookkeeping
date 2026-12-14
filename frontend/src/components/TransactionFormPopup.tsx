@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Input, Popup, TextArea, Toast } from 'antd-mobile';
+import { Button, DatePicker, Popup, TextArea, Toast } from 'antd-mobile';
 import ChoiceButtons from './ChoiceButtons';
+import AmountInput from './AmountInput';
+import CategoryManagerPopup from './CategoryManagerPopup';
+import { quickFillsForCategory } from '../lib/noteQuickFills';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
 import { invalidateFinancialData } from '../lib/invalidate';
@@ -34,6 +37,7 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [occurredAt, setOccurredAt] = useState(new Date());
+  const [manageOpen, setManageOpen] = useState(false);
 
   const { data: categories = [], isLoading } = useQuery({
     queryKey: ['categories', ledgerId],
@@ -44,6 +48,8 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
     () => categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense')),
     [categories, type],
   );
+  const selectedCategoryName = typeCategories.find((c) => c.id === categoryId)?.name;
+  const quickFills = quickFillsForCategory(selectedCategoryName);
 
   useEffect(() => {
     if (!visible) return;
@@ -106,11 +112,16 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
         </div>
         <div style={{ marginBottom: 14 }}>
           <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>金额</div>
-          <Input type="number" placeholder="0.00" value={amount} onChange={setAmount} style={{ fontSize: 28, fontWeight: 700 }} />
+          <AmountInput value={amount} onChange={setAmount} placeholder="0.00" />
         </div>
         {type !== 'transfer' && (
           <div style={{ marginBottom: 14 }}>
-            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>类别</div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+              <span className="text-secondary" style={{ fontSize: 13 }}>类别</span>
+              <span role="button" onClick={() => setManageOpen(true)} style={{ color: 'var(--primary)', fontSize: 13, cursor: 'pointer' }}>
+                管理
+              </span>
+            </div>
             <ChoiceButtons
               options={typeCategories.map((c) => ({ label: c.name, value: c.id }))}
               value={categoryId}
@@ -126,9 +137,37 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
         </div>
         <div style={{ marginBottom: 16 }}>
           <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>备注</div>
-          <TextArea placeholder="备注（可选）" value={note} onChange={setNote} maxLength={191} autoSize={{ minRows: 1, maxRows: 6 }} />
+          <TextArea placeholder="备注（可选）" rows={1} value={note} onChange={setNote} maxLength={191} autoSize={{ minRows: 1, maxRows: 6 }} />
+          {quickFills.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+              {quickFills.map((word) => (
+                <div
+                  key={word}
+                  role="button"
+                  onClick={() => setNote(word)}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: 14,
+                    border: `1px solid ${note === word ? 'var(--primary)' : 'var(--border)'}`,
+                    background: note === word ? 'var(--primary-weak)' : 'var(--fill)',
+                    color: note === word ? 'var(--primary)' : 'var(--text-secondary)',
+                    fontSize: 13,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {word}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         <Button block color="primary" size="large" onClick={handleSubmit}>保存</Button>
+
+        <CategoryManagerPopup
+          visible={manageOpen}
+          ledgerId={ledgerId}
+          onClose={() => setManageOpen(false)}
+        />
       </div>
     </Popup>
   );

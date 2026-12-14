@@ -77,8 +77,11 @@ export default function Categories() {
     if (!editing) return;
     try {
       // 原地 Update 同一 id：所有关联流水的 categoryId 不变，
-      // 历史流水自动跟随显示新类别（无需迁移流水记录）
-      await categoryApi.update(editing.id, { name: values.name, type: values.type });
+      // 历史流水自动跟随显示新类别（无需迁移流水记录）。
+      // 系统分类仅改名（保留 type），自定义分类才可改类型。
+      const payload: Record<string, unknown> = { name: values.name };
+      if (!editing.isBuiltin) payload.type = Array.isArray(values.type) ? values.type[0] : values.type;
+      await categoryApi.update(editing.id, payload);
       Toast.show({ content: '已保存' });
       setEditing(null);
       refetch();
@@ -117,14 +120,19 @@ export default function Categories() {
                     <Button size="mini" fill="none" onClick={() => setEditing(c)}>
                       编辑
                     </Button>
-                    <Button size="mini" fill="none" onClick={() => handleRemove(c)}>
-                      <DeleteOutline color='var(--text-muted)' />
-                    </Button>
+                    {!c.isBuiltin && (
+                      <Button size="mini" fill="none" onClick={() => handleRemove(c)}>
+                        <DeleteOutline color='var(--text-muted)' />
+                      </Button>
+                    )}
                   </div>
                 ) : undefined
               }
             >
               {c.name}
+              {c.isBuiltin && (
+                <span className="text-secondary" style={{ fontSize: 12, marginLeft: 6 }}>系统</span>
+              )}
               <span className="text-secondary" style={{ fontSize: 12, marginLeft: 6 }}>
                 {c._count?.transactions ?? 0} 笔
               </span>
@@ -144,14 +152,19 @@ export default function Categories() {
                     <Button size="mini" fill="none" onClick={() => setEditing(c)}>
                       编辑
                     </Button>
-                    <Button size="mini" fill="none" onClick={() => handleRemove(c)}>
-                      <DeleteOutline color='var(--text-muted)' />
-                    </Button>
+                    {!c.isBuiltin && (
+                      <Button size="mini" fill="none" onClick={() => handleRemove(c)}>
+                        <DeleteOutline color='var(--text-muted)' />
+                      </Button>
+                    )}
                   </div>
                 ) : undefined
               }
             >
               {c.name}
+              {c.isBuiltin && (
+                <span className="text-secondary" style={{ fontSize: 12, marginLeft: 6 }}>系统</span>
+              )}
               <span className="text-secondary" style={{ fontSize: 12, marginLeft: 6 }}>
                 {c._count?.transactions ?? 0} 笔
               </span>
@@ -218,11 +231,13 @@ export default function Categories() {
             <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
               <Input placeholder="如：餐饮" />
             </Form.Item>
-            <Form.Item name="type" label="类型">
-              <ChoiceButtons
-                options={[{ label: '支出', value: 'expense' }, { label: '收入', value: 'income' }]}
-              />
-            </Form.Item>
+            {!editing?.isBuiltin && (
+              <Form.Item name="type" label="类型">
+                <ChoiceButtons
+                  options={[{ label: '支出', value: 'expense' }, { label: '收入', value: 'income' }]}
+                />
+              </Form.Item>
+            )}
           </Form>
         </div>
       </Popup>

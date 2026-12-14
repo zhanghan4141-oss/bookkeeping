@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Input, NavBar, TextArea, Toast } from 'antd-mobile';
+import { Button, DatePicker, Input, Popup, TextArea, Toast } from 'antd-mobile';
+import { TabActiveContext } from '../components/KeepAlive';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
 import { ledgerApi } from '../api/ledger';
-import PopupChoice from '../components/PopupChoice';
+import SelectDropdown from '../components/SelectDropdown';
+import AmountInput from '../components/AmountInput';
+import LedgerPicker from '../components/LedgerPicker';
+import CategoryManagerPopup from '../components/CategoryManagerPopup';
+import { quickFillsForCategory } from '../lib/noteQuickFills';
 import { usePersistedState } from '../hooks/usePersistedState';
+import { usePopupBack } from '../hooks/usePopupBack';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { useLedgerSelectionStore } from '../stores/ledgerSelection';
 import type { Category, Ledger } from '../types';
@@ -21,15 +26,26 @@ function formatDateTime(d: Date): string {
   return `${y}-${m}-${day} ${h}:${min}`;
 }
 
-// 统一字段布局：label 在左、输入框在右，同一行；顶部对齐，label 行高与输入框一致，文字对齐
-const fieldStyle = { display: 'flex', alignItems: 'flex-start', marginBottom: 16 } as const;
+// 统一字段布局：label 在左、输入框在右，同一行；label 与右侧控件垂直居中对齐
+const fieldStyle = { display: 'flex', alignItems: 'center', marginBottom: 16 } as const;
 const labelStyle = { width: 72, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0, lineHeight: '25.5px' } as const;
 const inputWrapStyle = { flex: 1 } as const;
 
-export default function TransactionForm() {
-  const { id = '' } = useParams();
-  const navigate = useNavigate();
+/**
+ * 记一笔（弹窗，非页面导航）：TabBar 中间「+」按钮打开，几乎铺满全屏的底部弹窗。
+ * 再次点击「+」或遮罩/关闭按钮/返回键收起。草稿保存在本地，下次打开延续上次未提交内容。
+ */
+export default function TransactionForm({
+  visible,
+  onClose,
+  onClosed,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onClosed?: () => void;
+}) {
   const queryClient = useQueryClient();
+  const isActive = useContext(TabActiveContext);
   const [draft, setDraft, clearDraft] = usePersistedState<{
     type: 'expense' | 'income' | 'transfer';
     categoryId: string;
@@ -42,6 +58,8 @@ export default function TransactionForm() {
     occurredAt: new Date().toISOString(),
   });
 
+  usePopupBack(visible, onClose);
+
   const type = draft.type;
   const categoryId = draft.categoryId;
   const occurredAt = new Date(draft.occurredAt);
@@ -52,11 +70,11 @@ export default function TransactionForm() {
   const setAmount = (v: string) => setDraft((d) => ({ ...d, amount: v }));
   const setNote = (v: string) => setDraft((d) => ({ ...d, note: v }));
 
-  // 每次进入表单都重置时间为当前时间（草稿里保存的 occurredAt 是上次的旧值）
+  // 每次打开弹窗都重置时间为当前时间（草稿里保存的 occurredAt 是上次的旧值）
   useEffect(() => {
-    setOccurredAt(new Date());
+    if (visible) setOccurredAt(new Date());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [visible]);
 
   const selectedIds = useLedgerSelectionStore((s) => s.selectedIds);
 
@@ -65,14 +83,15 @@ export default function TransactionForm() {
     queryFn: async () => (await ledgerApi.list()).data as Ledger[],
   });
 
-  // 所属账本：URL 带入的账本优先，其次当前选中账本，再其次第一个账本
+  // 所属账本：当前选中账本优先，其次第一个账本
   const [ledgerId, setLedgerId] = useState('');
-  const effectiveLedgerId = ledgerId || id || selectedIds[0] || ledgers[0]?.id || '';
+  const effectiveLedgerId = ledgerId || selectedIds[0] || ledgers[0]?.id || '';
+  const [manageOpen, setManageOpen] = useState(false);
 
   const { data: categories = [], isLoading: categoriesLoading } = useQuery({
     queryKey: ['categories', effectiveLedgerId],
     queryFn: async () => (await categoryApi.list(effectiveLedgerId)).data as Category[],
-    enabled: !!effectiveLedgerId,
+    enabled: visible && !!effectiveLedgerId,
   });
 
   const typeCategories = useMemo(
@@ -80,9 +99,13 @@ export default function TransactionForm() {
     [categories, type],
   );
 
+  // 当前选中类别的常用备注快捷词
+  const selectedCategoryName = typeCategories.find((c) => c.id === categoryId)?.name;
+  const quickFills = quickFillsForCategory(selectedCategoryName);
+
   // 类别加载或类型切换时，默认选中第一个类别
   useEffect(() => {
-    if (type === 'transfer' || categoriesLoading) return;
+    if (!visible || type === 'transfer' || categoriesLoading) return;
     if (typeCategories.length === 0) {
       setCategoryId('');
       return;
@@ -92,7 +115,7 @@ export default function TransactionForm() {
     if (!exists) {
       setCategoryId(typeCategories[0].id);
     }
-  }, [typeCategories, type, categoryId, categoriesLoading]);
+  }, [visible, typeCategories, type, categoryId, categoriesLoading]);
 
   const handleSubmit = async () => {
     const amount = Number(draft.amount);
@@ -121,24 +144,59 @@ export default function TransactionForm() {
       invalidateFinancialData(queryClient);
       clearDraft();
       Toast.show({ content: '已记账' });
-      navigate(-1);
+      onClose();
     } catch (e: any) {
       Toast.show({ content: e.response?.data?.message ?? '记账失败' });
     }
   };
 
   return (
-    <div className="page" style={{ background: 'var(--card)' }}>
-      <NavBar onBack={() => navigate(-1)}>记一笔</NavBar>
+    <Popup
+      visible={visible}
+      onMaskClick={onClose}
+      afterClose={onClosed}
+      disableBodyScroll={isActive}
+      bodyStyle={{
+        borderTopLeftRadius: 12,
+        borderTopRightRadius: 12,
+        // 弹窗夹在顶部 NavBar 与底部 TabBar 之间：顶部留一小段空隙露出遮罩，底部贴合菜单栏上端，
+        // 收起时下滑到菜单栏上端（藏在 TabBar 之后，TabBar 在 recordOpen 时 z-index 更高）。
+        top: 'calc(45px + env(safe-area-inset-top) + 12px)',
+        bottom: 'calc(50px + env(safe-area-inset-bottom))',
+        maxHeight: 'none',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
+      {/* 标题栏（固定） */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '12px 16px',
+          borderBottom: '1px solid var(--border)',
+          flexShrink: 0,
+        }}
+      >
+        <span style={{ fontWeight: 600, fontSize: 16 }}>记一笔</span>
+        <span
+          onClick={onClose}
+          style={{ fontSize: 24, color: 'var(--text-muted)', cursor: 'pointer', lineHeight: 1 }}
+        >
+          ×
+        </span>
+      </div>
 
-      <div style={{ padding: 16 }}>
+      {/* 表单（可滚动） */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
         <div style={fieldStyle}>
-          <div style={labelStyle}>所属账本</div>
+          <div style={labelStyle}>账本 <span style={{ color: 'var(--expense)' }}>*</span></div>
           <div style={inputWrapStyle}>
-            <PopupChoice
-              title="所属账本"
+            <LedgerPicker
               value={effectiveLedgerId}
-              options={ledgers.map((l) => ({ label: l.name, value: l.id }))}
+              ledgers={ledgers}
               onChange={setLedgerId}
               placeholder="请选择账本"
             />
@@ -174,13 +232,7 @@ export default function TransactionForm() {
             金额 <span style={{ color: 'var(--expense)' }}>*</span>
           </div>
           <div style={inputWrapStyle}>
-            <Input
-              type="number"
-              placeholder="0.00"
-              value={draft.amount}
-              onChange={setAmount}
-              style={{ fontSize: 28, fontWeight: 700 }}
-            />
+            <AmountInput value={draft.amount ?? ''} onChange={setAmount} placeholder="0.00" />
           </div>
         </div>
 
@@ -190,19 +242,19 @@ export default function TransactionForm() {
               类别 <span style={{ color: 'var(--expense)' }}>*</span>
             </div>
             <div style={inputWrapStyle}>
-              <PopupChoice
-                title="类别"
+              <SelectDropdown
                 value={categoryId}
                 options={typeCategories.map((c) => ({ label: c.name, value: c.id }))}
                 onChange={setCategoryId}
                 placeholder="请选择类别"
+                footer={{ label: '管理', onClick: () => setManageOpen(true) }}
               />
             </div>
           </div>
         )}
 
         <div style={fieldStyle}>
-          <div style={labelStyle}>日期时间</div>
+          <div style={labelStyle}>时间 <span style={{ color: 'var(--expense)' }}>*</span></div>
           <div style={inputWrapStyle}>
             <DatePicker
               precision="minute"
@@ -226,23 +278,63 @@ export default function TransactionForm() {
           </div>
         </div>
 
-        <div style={fieldStyle}>
+        <div style={{ ...fieldStyle, alignItems: 'flex-start' }}>
           <div style={labelStyle}>备注</div>
           <div style={inputWrapStyle}>
             <TextArea
               placeholder="备注（可选）"
+              rows={1}
               autoSize={{ minRows: 1, maxRows: 8 }}
               maxLength={191}
               value={draft.note}
               onChange={setNote}
             />
+            {quickFills.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                {quickFills.map((word) => (
+                  <div
+                    key={word}
+                    role="button"
+                    onClick={() => setNote(word)}
+                    style={{
+                      padding: '5px 12px',
+                      borderRadius: 14,
+                      border: `1px solid ${draft.note === word ? 'var(--primary)' : 'var(--border)'}`,
+                      background: draft.note === word ? 'var(--primary-weak)' : 'var(--fill)',
+                      color: draft.note === word ? 'var(--primary)' : 'var(--text-secondary)',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {word}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
+      </div>
 
+      {/* 底部保存（固定） */}
+      <div
+        style={{
+          padding: '12px 16px',
+          paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+          borderTop: '1px solid var(--border)',
+          flexShrink: 0,
+        }}
+      >
         <Button block color="primary" size="large" onClick={handleSubmit}>
           保存
         </Button>
       </div>
-    </div>
+
+      <CategoryManagerPopup
+        visible={manageOpen}
+        ledgerId={effectiveLedgerId}
+        onClose={() => setManageOpen(false)}
+        alignToTabBar
+      />
+    </Popup>
   );
 }

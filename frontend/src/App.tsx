@@ -11,7 +11,6 @@ import { closeTopOverlay } from './lib/overlayStack';
 import Login from './pages/Login';
 import Ledgers from './pages/Ledgers';
 import LedgerDetail from './pages/LedgerDetail';
-import TransactionForm from './pages/TransactionForm';
 import Categories from './pages/Categories';
 import Loans from './pages/Loans';
 import LoanDetail from './pages/LoanDetail';
@@ -112,8 +111,6 @@ export default function App() {
           <Route index element={<Navigate to="/ledgers" replace />} />
           <Route path="ledgers" element={<Ledgers />} />
           <Route path="ledgers/:id" element={<LedgerDetail />} />
-          <Route path="ledgers/:id/record" element={<TransactionForm />} />
-          <Route path="record" element={<TransactionForm />} />
           <Route path="ledgers/:id/categories" element={<Categories />} />
           <Route path="ledgers/:id/members" element={<Members />} />
           <Route path="ledgers/:id/loans" element={<Loans />} />

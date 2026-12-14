@@ -45,7 +45,7 @@ export default function Ledgers() {
 
   usePopupBack(showCreate, () => setShowCreate(false));
 
-  const { data: ledgers = [] } = useQuery({
+  const { data: ledgers = [], isFetched: ledgersFetched } = useQuery({
     queryKey: ['ledgers'],
     queryFn: async () => (await ledgerApi.list()).data as Ledger[],
   });
@@ -99,16 +99,19 @@ export default function Ledgers() {
   const currentSpaceName = effSpaceId ? currentSpace?.name ?? '默认分组' : '默认分组';
   const currentSpaceIcon = effSpaceId ? currentSpace?.icon ?? '🗂️' : '📂';
 
-  // 选中空间的账本集合 → 未勾选 ∪ 不属于空间 → 排除（统计只看当前空间 ∩ 勾选）
+  // 统计排除项：当前空间之外的账本 ∪ 手动取消勾选的账本（统计只看当前空间 ∩ 勾选）
+  const inSpaceIds = new Set(filteredLedgers.map((l) => l.id));
+  const excludeIds = safeLedgers
+    .filter((l) => !inSpaceIds.has(l.id) || statsDeselectedIds.includes(l.id))
+    .map((l) => l.id);
+  const excludeKey = excludeIds.join(',');
   const { data: overview } = useQuery({
-    queryKey: ['stats', 'overview', effSpaceId ?? 'default', statsDeselectedIds.join(',')],
-    queryFn: async () => {
-      const inSpaceIds = new Set(filteredLedgers.map((l) => l.id));
-      const excludeIds = safeLedgers
-        .filter((l) => !inSpaceIds.has(l.id) || statsDeselectedIds.includes(l.id))
-        .map((l) => l.id);
-      return (await statApi.overview(excludeIds)).data as StatOverview;
-    },
+    // queryKey 纳入实际排除项：ledgers 加载前后 / 切换空间 / 勾选变化时，排除项变化必须触发重新请求，
+    // 否则会缓存「账本未加载时统计全部」的旧结果，导致空分组下数字不为 0
+    queryKey: ['stats', 'overview', effSpaceId ?? 'default', excludeKey],
+    queryFn: async () => (await statApi.overview(excludeIds)).data as StatOverview,
+    // 等账本列表加载完再请求，避免用空的排除项误统计全部账本
+    enabled: ledgersFetched,
   });
 
   // 选中的账本排最上方（在当前空间内）

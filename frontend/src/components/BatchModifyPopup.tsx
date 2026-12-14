@@ -6,6 +6,7 @@ import { ledgerApi } from '../api/ledger';
 import { transactionApi } from '../api/transaction';
 import type { Category, Ledger } from '../types';
 import ChoiceButtons from './ChoiceButtons';
+import SelectDropdown from './SelectDropdown';
 import { usePopupBack } from '../hooks/usePopupBack';
 
 interface BatchModifyPopupProps {
@@ -43,6 +44,8 @@ export default function BatchModifyPopup({
   const [targetLedger, setTargetLedger] = useState<Ledger | null>(null);
   const [targetCatId, setTargetCatId] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  // 下划线式 tab：修改类别 / 批量转移 / 修改备注，一次只显示一个区块
+  const [tab, setTab] = useState<'category' | 'transfer' | 'note'>('category');
 
   usePopupBack(visible, onClose);
 
@@ -144,68 +147,92 @@ export default function BatchModifyPopup({
           已选 {txIds.length} 条流水（贷款/支出计划流水不参与）
         </div>
 
-        {/* 修改类别 */}
-        <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8 }}>修改类别</div>
-        <ChoiceButtons
-          options={categoryOptions.map((c) => ({ label: c.name, value: c.id }))}
-          value={selCatId}
-          onChange={(v) => setSelCatId(String(v))}
-        />
-        <Button block color="primary" onClick={applyCategory} disabled={!selCatId} style={{ marginBottom: 16 }}>
-          应用类别
-        </Button>
+        {/* 下划线式 tab：切换「修改类别 / 批量转移 / 修改备注」三个区块 */}
+        <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 16 }}>
+          {[
+            { key: 'category' as const, label: '修改类别' },
+            { key: 'transfer' as const, label: '批量转移' },
+            { key: 'note' as const, label: '修改备注' },
+          ].map((t) => (
+            <div
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              style={{
+                flex: 1,
+                textAlign: 'center',
+                padding: '10px 0',
+                fontSize: 15,
+                cursor: 'pointer',
+                color: tab === t.key ? 'var(--primary)' : 'var(--text-secondary)',
+                fontWeight: tab === t.key ? 600 : 400,
+                borderBottom: tab === t.key ? '2px solid var(--primary)' : '2px solid transparent',
+                marginBottom: -1,
+              }}
+            >
+              {t.label}
+            </div>
+          ))}
+        </div>
 
-        {/* 批量转移 */}
-        <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8 }}>批量转移</div>
-        {available.map((l) => (
-          <div
-            key={l.id}
-            onClick={() => {
-              setTargetLedger(l);
-              setTargetCatId(null);
-            }}
-            style={{
-              padding: '8px 12px',
-              borderRadius: 8,
-              marginBottom: 6,
-              background: targetLedger?.id === l.id ? 'var(--primary-weak)' : 'var(--fill)',
-              color: targetLedger?.id === l.id ? 'var(--primary)' : 'var(--text)',
-              cursor: 'pointer',
-            }}
-          >
-            {l.name}
-          </div>
-        ))}
-        {available.length === 0 && (
-          <div className="text-secondary" style={{ fontSize: 12, marginBottom: 6 }}>
-            暂无可转入的账本
-          </div>
-        )}
-        {targetLedger && (
+        {tab === 'category' && (
           <>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>目标类别（可选，默认未分类）</div>
             <ChoiceButtons
-              options={transferCats.map((c) => ({ label: c.name, value: c.id }))}
-              value={targetCatId ?? ''}
-              onChange={(v) => setTargetCatId(String(v) || null)}
+              options={categoryOptions.map((c) => ({ label: c.name, value: c.id }))}
+              value={selCatId}
+              onChange={(v) => setSelCatId(String(v))}
             />
+            <Button block color="primary" onClick={applyCategory} disabled={!selCatId} style={{ marginTop: 12 }}>
+              应用类别
+            </Button>
           </>
         )}
-        <Button block color="primary" onClick={applyTransfer} disabled={!targetLedger} style={{ marginBottom: 16 }}>
-          批量转移
-        </Button>
 
-        {/* 修改备注（空则不修改，不清空原备注） */}
-        <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8 }}>修改备注</div>
-        <Input
-          placeholder="输入新备注（留空则不修改）"
-          value={note}
-          onChange={setNote}
-          style={{ marginBottom: 8 }}
-        />
-        <Button block color="primary" onClick={applyNote} disabled={!note.trim()}>
-          保存备注
-        </Button>
+        {tab === 'transfer' && (
+          <>
+            <SelectDropdown
+              value={targetLedger?.id ?? ''}
+              options={available.map((l) => ({ label: l.name, value: l.id }))}
+              onChange={(v) => {
+                const l = available.find((x) => x.id === v);
+                setTargetLedger(l ?? null);
+                setTargetCatId(null);
+              }}
+              placeholder="请选择目标账本"
+            />
+            {available.length === 0 && (
+              <div className="text-secondary" style={{ fontSize: 12, marginTop: 6 }}>
+                暂无可转入的账本
+              </div>
+            )}
+            {targetLedger && (
+              <>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 12 }}>目标类别（可选，默认未分类）</div>
+                <ChoiceButtons
+                  options={transferCats.map((c) => ({ label: c.name, value: c.id }))}
+                  value={targetCatId ?? ''}
+                  onChange={(v) => setTargetCatId(String(v) || null)}
+                />
+              </>
+            )}
+            <Button block color="primary" onClick={applyTransfer} disabled={!targetLedger} style={{ marginTop: 12 }}>
+              批量转移
+            </Button>
+          </>
+        )}
+
+        {tab === 'note' && (
+          <>
+            <Input
+              placeholder="输入新备注（留空则不修改）"
+              value={note}
+              onChange={setNote}
+              style={{ marginBottom: 12 }}
+            />
+            <Button block color="primary" onClick={applyNote} disabled={!note.trim()}>
+              保存备注
+            </Button>
+          </>
+        )}
       </div>
     </Popup>
   );

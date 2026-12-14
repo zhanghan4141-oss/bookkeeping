@@ -6,6 +6,7 @@ import ExpandableNote from '../components/ExpandableNote';
 import TransferLedgerPopup from '../components/TransferLedgerPopup';
 import BatchModifyPopup from '../components/BatchModifyPopup';
 import TransactionFormPopup from '../components/TransactionFormPopup';
+import AmountInput from '../components/AmountInput';
 import ChoiceButtons from '../components/ChoiceButtons';
 import { useBusy } from '../hooks/useBusy';
 import { usePopupBack } from '../hooks/usePopupBack';
@@ -14,7 +15,6 @@ import {
   Button,
   DatePicker,
   Dialog,
-  Input,
   TextArea,
   NavBar,
   Popup,
@@ -1086,11 +1086,10 @@ export default function LedgerDetail() {
 
           <div style={{ marginBottom: 12 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>金额</div>
-            <Input
-              type="number"
+            <AmountInput
               value={editForm.amount}
               onChange={(v) => setEditForm((f) => ({ ...f, amount: v }))}
-              style={{ fontSize: 24 }}
+              placeholder="0.00"
             />
           </div>
 
