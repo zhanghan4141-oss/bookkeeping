@@ -20,12 +20,36 @@ const LOAN_CATEGORIES = [
 export class LedgerService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** 我拥有的账本（owner）内名称不可重复 */
+  private async assertNameAvailable(
+    userId: string,
+    name: string,
+    excludeLedgerId?: string,
+  ) {
+    const exists = await this.prisma.ledgerMember.findFirst({
+      where: {
+        userId,
+        role: 'owner',
+        ledger: { name },
+        ...(excludeLedgerId ? { ledgerId: { not: excludeLedgerId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (exists) {
+      throw new BadRequestException('已存在同名账本');
+    }
+  }
+
   async create(userId: string, dto: CreateLedgerDto) {
+    const name = dto.name.trim();
+    if (!name) throw new BadRequestException('账本名称不能为空');
+    await this.assertNameAvailable(userId, name);
+
     // 账本 + 成员 + 内置类别 原子写入，避免账本已创建但类别缺失
     return this.prisma.$transaction(async (tx) => {
       const ledger = await tx.ledger.create({
         data: {
-          name: dto.name,
+          name,
           type: dto.type,
           icon: dto.icon,
           color: dto.color,
@@ -83,9 +107,22 @@ export class LedgerService {
   }
 
   async update(ledgerId: string, dto: UpdateLedgerDto) {
+    const data: Prisma.LedgerUpdateInput = { ...dto };
+    if (dto.name !== undefined) {
+      const name = dto.name.trim();
+      if (!name) throw new BadRequestException('账本名称不能为空');
+      data.name = name;
+      const owner = await this.prisma.ledgerMember.findFirst({
+        where: { ledgerId, role: 'owner' },
+        select: { userId: true },
+      });
+      if (owner) {
+        await this.assertNameAvailable(owner.userId, name, ledgerId);
+      }
+    }
     return this.prisma.ledger.update({
       where: { id: ledgerId },
-      data: dto,
+      data,
     });
   }
 

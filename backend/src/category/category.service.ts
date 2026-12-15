@@ -14,13 +14,45 @@ export class CategoryService {
     });
   }
 
-  create(ledgerId: string, dto: CreateCategoryDto) {
+  /** 同一账本内「同名且同类型」视为重复（收入/支出类别分开），创建或改名前校验 */
+  private async assertNameAvailable(
+    ledgerId: string,
+    name: string,
+    type: string,
+    excludeId?: string,
+  ) {
+    const exists = await this.prisma.category.findFirst({
+      where: {
+        ledgerId,
+        name,
+        type,
+        ...(excludeId ? { NOT: { id: excludeId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (exists) {
+      throw new BadRequestException('已存在同名类别');
+    }
+  }
+
+  async create(ledgerId: string, dto: CreateCategoryDto) {
+    await this.assertNameAvailable(ledgerId, dto.name, dto.type);
     return this.prisma.category.create({
       data: { ...dto, ledgerId },
     });
   }
 
-  update(id: string, dto: UpdateCategoryDto) {
+  async update(id: string, dto: UpdateCategoryDto) {
+    const category = await this.prisma.category.findUnique({ where: { id } });
+    if (!category) throw new NotFoundException('类别不存在');
+    if (dto.name !== undefined || dto.type !== undefined) {
+      await this.assertNameAvailable(
+        category.ledgerId,
+        dto.name ?? category.name,
+        dto.type ?? category.type,
+        id,
+      );
+    }
     return this.prisma.category.update({ where: { id }, data: dto });
   }
 
