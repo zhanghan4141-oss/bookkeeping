@@ -10,6 +10,8 @@ type Props = {
   placeholder?: string;
   /** 下拉菜单底部自定义条目（如「更多」「管理」）；点击后关闭下拉并触发 */
   footer?: { label: string; onClick: () => void };
+  /** 选项末尾追加「+ 新增」条目（用于快速新增，如新增类别） */
+  onAdd?: () => void;
 };
 
 /**
@@ -17,7 +19,7 @@ type Props = {
  * 用透明遮罩点击外部关闭；底部可放一个自定义条目。
  * 触发框靠近屏幕底部时自动翻转到上方展开，避免菜单被视口下沿裁掉。
  */
-export default function SelectDropdown({ value, options, onChange, placeholder = '请选择', footer }: Props) {
+export default function SelectDropdown({ value, options, onChange, placeholder = '请选择', footer, onAdd }: Props) {
   const [open, setOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
@@ -124,6 +126,18 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
               ))}
               {options.length === 0 && (
                 <div style={{ ...rowStyle, color: 'var(--text-muted)', justifyContent: 'center' }}>暂无选项</div>
+              )}
+              {onAdd && (
+                <div
+                  role="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onAdd();
+                  }}
+                  style={{ ...rowStyle, color: 'var(--primary)', borderTop: '1px solid var(--border)', marginTop: 4, paddingTop: 12 }}
+                >
+                  <span>+ 新增类别</span>
+                </div>
               )}
               {footer && (
                 <div

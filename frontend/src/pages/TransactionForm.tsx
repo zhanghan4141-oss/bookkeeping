@@ -1,6 +1,6 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Input, Popup, TextArea, Toast } from 'antd-mobile';
+import { Button, DatePicker, Input, Popup, Toast } from 'antd-mobile';
 import { TabActiveContext } from '../components/KeepAlive';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
@@ -9,6 +9,8 @@ import SelectDropdown from '../components/SelectDropdown';
 import AmountInput from '../components/AmountInput';
 import LedgerPicker from '../components/LedgerPicker';
 import CategoryManagerPopup from '../components/CategoryManagerPopup';
+import QuickAddCategoryPopup from '../components/QuickAddCategoryPopup';
+import ClearableTextArea from '../components/ClearableTextArea';
 import { quickFillsForCategory } from '../lib/noteQuickFills';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { usePopupBack } from '../hooks/usePopupBack';
@@ -87,6 +89,7 @@ export default function TransactionForm({
   const [ledgerId, setLedgerId] = useState('');
   const effectiveLedgerId = ledgerId || selectedIds[0] || ledgers[0]?.id || '';
   const [manageOpen, setManageOpen] = useState(false);
+  const [quickAddType, setQuickAddType] = useState<'expense' | 'income' | null>(null);
 
   const { data: categories = [], isLoading: categoriesLoading } = useQuery({
     queryKey: ['categories', effectiveLedgerId],
@@ -104,15 +107,19 @@ export default function TransactionForm({
   const quickFills = quickFillsForCategory(selectedCategoryName);
 
   // 类别加载或类型切换时，默认选中第一个类别
+  const prevTypeRef = useRef(type);
   useEffect(() => {
+    const typeChanged = prevTypeRef.current !== type;
+    prevTypeRef.current = type;
     if (!visible || type === 'transfer' || categoriesLoading) return;
     if (typeCategories.length === 0) {
       setCategoryId('');
       return;
     }
-    // 若当前选中类别不在新类型列表中，则重置为第一个
+    // 若当前选中类别不在新类型列表中，则重置为第一个；
+    // 但「+ 新增类别」刚设置的新 id 可能尚未出现在（仍在刷新的）列表里，此时不应重置
     const exists = typeCategories.some((c) => c.id === categoryId);
-    if (!exists) {
+    if (!exists && (typeChanged || !categoryId)) {
       setCategoryId(typeCategories[0].id);
     }
   }, [visible, typeCategories, type, categoryId, categoriesLoading]);
@@ -248,6 +255,7 @@ export default function TransactionForm({
                 onChange={setCategoryId}
                 placeholder="请选择类别"
                 footer={{ label: '管理', onClick: () => setManageOpen(true) }}
+                onAdd={() => setQuickAddType(type)}
               />
             </div>
           </div>
@@ -281,7 +289,7 @@ export default function TransactionForm({
         <div style={{ ...fieldStyle, alignItems: 'flex-start' }}>
           <div style={labelStyle}>备注</div>
           <div style={inputWrapStyle}>
-            <TextArea
+            <ClearableTextArea
               placeholder="备注（可选）"
               rows={1}
               autoSize={{ minRows: 1, maxRows: 8 }}
@@ -333,6 +341,15 @@ export default function TransactionForm({
         visible={manageOpen}
         ledgerId={effectiveLedgerId}
         onClose={() => setManageOpen(false)}
+        alignToTabBar
+      />
+
+      <QuickAddCategoryPopup
+        visible={quickAddType !== null}
+        ledgerId={effectiveLedgerId}
+        type={quickAddType ?? 'expense'}
+        onClose={() => setQuickAddType(null)}
+        onCreated={(c) => setCategoryId(c.id)}
         alignToTabBar
       />
     </Popup>

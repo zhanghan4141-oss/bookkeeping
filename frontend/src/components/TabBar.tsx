@@ -14,8 +14,8 @@ import {
 // shift：中间「记一笔」按钮两侧的 tab 向各自外侧偏移，给中间按钮让出间距（避免贴太近）
 const tabs = [
   { key: '/ledgers', title: '账本', icon: <AppOutline />, shift: 0 },
-  { key: '/repayments', title: '还款', icon: <PayCircleOutline />, shift: -10 },
-  { key: '/stats', title: '统计', icon: <HistogramOutline />, shift: 10 },
+  { key: '/repayments', title: '还款', icon: <PayCircleOutline />, shift: -20 },
+  { key: '/stats', title: '统计', icon: <HistogramOutline />, shift: 20 },
   { key: '/settings', title: '我的', icon: <UserOutline />, shift: 0 },
 ];
 

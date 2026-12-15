@@ -751,6 +751,8 @@ export default function Repayments() {
               placeholder="还款金额"
               value={markAmount}
               onChange={setMarkAmount}
+              clearable
+              onlyShowClearWhenFocus={false}
               style={{ fontSize: 24, marginBottom: 12 }}
             />
             <DatePicker precision="day" value={markDate ? new Date(markDate) : new Date()} max={new Date()} onConfirm={(v) => setMarkDate(formatDate(v))}>

@@ -119,7 +119,7 @@ export default function Login() {
       >
         {isRegister && (
           <Form.Item name="nickname" label="昵称" rules={[{ required: true, message: '请输入昵称' }]}>
-            <Input placeholder="你的昵称" />
+            <Input placeholder="你的昵称" clearable onlyShowClearWhenFocus={false} />
           </Form.Item>
         )}
         <Form.Item
@@ -130,10 +130,10 @@ export default function Login() {
             { type: 'email', message: '邮箱格式不正确' },
           ]}
         >
-          <Input placeholder="example@email.com" type="email" />
+          <Input placeholder="example@email.com" type="email" clearable onlyShowClearWhenFocus={false} />
         </Form.Item>
         <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}>
-          <Input placeholder="至少 6 位" type="password" clearable />
+          <Input placeholder="至少 6 位" type="password" clearable onlyShowClearWhenFocus={false} />
         </Form.Item>
       </Form>
 

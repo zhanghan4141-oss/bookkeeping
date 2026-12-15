@@ -730,6 +730,7 @@ export default function LoanDetail() {
                         placeholder="本金"
                         value={p.principal}
                         onChange={(v) => setRow({ principal: v })}
+                        clearable
                         style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                       />
                       <span style={{ fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
@@ -738,6 +739,7 @@ export default function LoanDetail() {
                         placeholder="利息"
                         value={p.interest}
                         onChange={(v) => setRow({ interest: v })}
+                        clearable
                         style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                       />
                       <span onClick={removeRow} style={{ fontSize: 16, color: 'var(--expense)', flexShrink: 0, padding: '0 2px', lineHeight: 1 }}>×</span>
@@ -774,6 +776,7 @@ export default function LoanDetail() {
                       placeholder="本金"
                       value={p.principal}
                       onChange={(v) => setRow({ principal: v })}
+                      clearable
                       style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                     />
                     <span style={{ fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
@@ -782,6 +785,7 @@ export default function LoanDetail() {
                       placeholder="利息"
                       value={p.interest}
                       onChange={(v) => setRow({ interest: v })}
+                      clearable
                       style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                     />
                   </div>
@@ -939,6 +943,8 @@ export default function LoanDetail() {
             placeholder="还款金额"
             value={payAmount}
             onChange={setPayAmount}
+            clearable
+            onlyShowClearWhenFocus={false}
             style={{ fontSize: 24, marginBottom: 16 }}
           />
           <Button block color="primary" onClick={handlePay}>确认还款</Button>
@@ -977,6 +983,8 @@ export default function LoanDetail() {
               placeholder="提前还的本金金额"
               value={prepayAmount}
               onChange={setPrepayAmount}
+              clearable
+              onlyShowClearWhenFocus={false}
               style={{ fontSize: 20 }}
             />
           </div>
@@ -988,6 +996,8 @@ export default function LoanDetail() {
                 placeholder="提前还的利息金额"
                 value={prepayInterest}
                 onChange={setPrepayInterest}
+                clearable
+                onlyShowClearWhenFocus={false}
                 style={{ fontSize: 20 }}
               />
             </div>
@@ -1056,11 +1066,11 @@ export default function LoanDetail() {
           </div>
           <div style={{ marginBottom: 16 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>本金（可留空为 0）</div>
-            <Input type="number" placeholder="额外还的本金" value={addPlanPrincipal} onChange={setAddPlanPrincipal} style={{ fontSize: 20 }} />
+            <Input type="number" placeholder="额外还的本金" value={addPlanPrincipal} onChange={setAddPlanPrincipal} style={{ fontSize: 20 }} clearable onlyShowClearWhenFocus={false} />
           </div>
           <div style={{ marginBottom: 16 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>利息（可留空为 0）</div>
-            <Input type="number" placeholder="额外还的利息" value={addPlanInterest} onChange={setAddPlanInterest} style={{ fontSize: 20 }} />
+            <Input type="number" placeholder="额外还的利息" value={addPlanInterest} onChange={setAddPlanInterest} style={{ fontSize: 20 }} clearable onlyShowClearWhenFocus={false} />
           </div>
           <Button block color="primary" loading={addPlanBusy} onClick={() => runAddPlan(handleAddPlan)}>确认添加</Button>
         </div>
@@ -1094,11 +1104,11 @@ export default function LoanDetail() {
           </div>
           <div style={{ marginBottom: 16 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>本金</div>
-            <Input type="number" placeholder="本金" value={editRowPrincipal} onChange={setEditRowPrincipal} style={{ fontSize: 20 }} />
+            <Input type="number" placeholder="本金" value={editRowPrincipal} onChange={setEditRowPrincipal} style={{ fontSize: 20 }} clearable onlyShowClearWhenFocus={false} />
           </div>
           <div style={{ marginBottom: 16 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>利息</div>
-            <Input type="number" placeholder="利息" value={editRowInterest} onChange={setEditRowInterest} style={{ fontSize: 20 }} />
+            <Input type="number" placeholder="利息" value={editRowInterest} onChange={setEditRowInterest} style={{ fontSize: 20 }} clearable onlyShowClearWhenFocus={false} />
           </div>
           <Button block color="primary" loading={editRowBusy} onClick={() => runEditRow(saveRowEdit)}>保存</Button>
         </div>

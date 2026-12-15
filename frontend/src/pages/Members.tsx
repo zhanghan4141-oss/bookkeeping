@@ -281,6 +281,8 @@ export default function Members() {
               placeholder="家人注册用的邮箱"
               value={inviteEmail}
               onChange={setInviteEmail}
+              clearable
+              onlyShowClearWhenFocus={false}
             />
           </div>
           <div style={{ marginBottom: 16 }}>
@@ -312,6 +314,8 @@ export default function Members() {
             placeholder="输入「转让所有权」确认"
             value={transferText}
             onChange={setTransferText}
+            clearable
+            onlyShowClearWhenFocus={false}
             style={{ marginBottom: 16 }}
           />
           <Button block color="warning" onClick={handleTransfer}>

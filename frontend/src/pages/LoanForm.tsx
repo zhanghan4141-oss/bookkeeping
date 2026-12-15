@@ -265,22 +265,22 @@ export default function LoanForm() {
       <div style={{ padding: 16 }}>
         <div style={fieldWrap}>
           <div style={labelStyle}>贷款名称 <span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input placeholder="如：房贷" value={form.name} onChange={(v) => set('name', v)} />
+          <Input placeholder="如：房贷" value={form.name} onChange={(v) => set('name', v)} clearable onlyShowClearWhenFocus={false} />
         </div>
 
         <div style={fieldWrap}>
           <div style={labelStyle}>本金（元）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="100000" value={form.principal} onChange={(v) => set('principal', v)} disabled={isEditNonCustom} />
+          <Input type="number" placeholder="100000" value={form.principal} onChange={(v) => set('principal', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
         </div>
 
         <div style={fieldWrap}>
           <div style={labelStyle}>年利率（%）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="4.9" value={form.annualRate} onChange={(v) => set('annualRate', v)} disabled={isEditNonCustom} />
+          <Input type="number" placeholder="4.9" value={form.annualRate} onChange={(v) => set('annualRate', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
         </div>
 
         <div style={fieldWrap}>
           <div style={labelStyle}>期数（月）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="12" value={form.termMonths} onChange={(v) => set('termMonths', v)} disabled={isEditNonCustom} />
+          <Input type="number" placeholder="12" value={form.termMonths} onChange={(v) => set('termMonths', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
         </div>
 
         <div style={fieldWrap}>
@@ -331,7 +331,7 @@ export default function LoanForm() {
 
         <div style={fieldWrap}>
           <div style={labelStyle}>备注</div>
-          <Input placeholder="可选" maxLength={191} value={form.note} onChange={(v) => set('note', v)} />
+          <Input placeholder="可选" maxLength={191} value={form.note} onChange={(v) => set('note', v)} clearable onlyShowClearWhenFocus={false} />
         </div>
 
         <Button block type="submit" color="primary" size="large" onClick={onSubmit} style={{ marginTop: 8 }}>

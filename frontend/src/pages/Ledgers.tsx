@@ -341,7 +341,7 @@ export default function Ledgers() {
             }
           >
             <Form.Item name="name" label="账本名称" rules={[{ required: true, message: '请输入名称' }]}>
-              <Input placeholder="如：家庭日常" />
+              <Input placeholder="如：家庭日常" clearable onlyShowClearWhenFocus={false} />
             </Form.Item>
             <Form.Item name="type" label="类型">
               <ChoiceButtons options={[{ label: '日常账本', value: 'daily' }, { label: '贷款账本', value: 'loan' }, { label: '自定义', value: 'custom' }]} />

@@ -386,6 +386,7 @@ export default function ExpensePlanDetail() {
                           prev.map((x) => (x.periodNo === p.periodNo ? { ...x, amount: v } : x)),
                         )
                       }
+                      clearable
                       style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                     />
                   </div>
@@ -505,6 +506,8 @@ export default function ExpensePlanDetail() {
             placeholder="支出金额"
             value={payAmount}
             onChange={setPayAmount}
+            clearable
+            onlyShowClearWhenFocus={false}
             style={{ fontSize: 24, marginBottom: 16 }}
           />
           <Button block color="success" loading={markBusy} onClick={() => runMark(handleMark)}>标记支出</Button>
@@ -537,7 +540,7 @@ export default function ExpensePlanDetail() {
           </div>
           <div style={{ marginBottom: 16 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>金额</div>
-            <Input type="number" placeholder="金额" value={editRowAmount} onChange={setEditRowAmount} style={{ fontSize: 20 }} />
+            <Input type="number" placeholder="金额" value={editRowAmount} onChange={setEditRowAmount} style={{ fontSize: 20 }} clearable onlyShowClearWhenFocus={false} />
           </div>
           <Button block color="primary" loading={editRowBusy} onClick={() => runEditRow(saveRowEdit)}>保存</Button>
         </div>

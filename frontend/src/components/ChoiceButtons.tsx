@@ -11,10 +11,14 @@ type Props = {
   onChange?: (value: string | string[]) => void;
   multiple?: boolean;
   disabled?: boolean;
+  /** 末尾追加一个「+」按钮（用于快速新增，如新增类别） */
+  onAdd?: () => void;
+  /** 单选模式下点击已选中项可取消选择（回传空字符串 ''） */
+  allowDeselect?: boolean;
 };
 
 /** 小选项集使用按钮，避免打开滚轮选择器。等宽网格排布（最后一行不再被拉宽），支持按组标题分组。 */
-export default function ChoiceButtons({ options = [], groups, value, onChange = () => undefined, multiple = false, disabled = false }: Props) {
+export default function ChoiceButtons({ options = [], groups, value, onChange = () => undefined, multiple = false, disabled = false, onAdd, allowDeselect = false }: Props) {
   const selected = new Set(Array.isArray(value) ? value : value ? [value] : []);
   const buttonStyle = (active: boolean): CSSProperties => ({
     padding: '9px 12px',
@@ -50,7 +54,7 @@ export default function ChoiceButtons({ options = [], groups, value, onChange = 
             else next.add(option.value);
             onChange([...next]);
           } else {
-            onChange(option.value);
+            onChange(allowDeselect && active ? '' : option.value);
           }
         }}
         style={buttonStyle(active)}
@@ -73,5 +77,30 @@ export default function ChoiceButtons({ options = [], groups, value, onChange = 
     );
   }
 
-  return <div style={gridStyle}>{options.map(renderButton)}</div>;
+  return (
+    <div style={gridStyle}>
+      {options.map(renderButton)}
+      {onAdd && (
+        <div
+          role="button"
+          onClick={() => {
+            if (disabled) return;
+            onAdd();
+          }}
+          style={{
+            ...buttonStyle(false),
+            borderStyle: 'dashed',
+            color: 'var(--primary)',
+            fontSize: 18,
+            lineHeight: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          +
+        </div>
+      )}
+    </div>
+  );
 }

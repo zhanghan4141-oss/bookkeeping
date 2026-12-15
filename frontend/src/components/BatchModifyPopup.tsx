@@ -7,6 +7,7 @@ import { transactionApi } from '../api/transaction';
 import type { Category, Ledger } from '../types';
 import ChoiceButtons from './ChoiceButtons';
 import SelectDropdown from './SelectDropdown';
+import QuickAddCategoryPopup from './QuickAddCategoryPopup';
 import { usePopupBack } from '../hooks/usePopupBack';
 
 interface BatchModifyPopupProps {
@@ -53,6 +54,8 @@ export default function BatchModifyPopup({
   const [busy, setBusy] = useState(false);
   // 下划线式 tab：修改类别 / 批量转移 / 修改备注，一次只显示一个区块
   const [tab, setTab] = useState<'category' | 'transfer' | 'note'>('category');
+  // 快速新增类别：记录触发位置（决定新类别回填到哪个选择框）+ 目标账本（批量转移时为目标账本）
+  const [quickAdd, setQuickAdd] = useState<{ type: 'income' | 'expense'; ledgerId: string; target: 'incomeCat' | 'expenseCat' | 'transferIncomeCat' | 'transferExpenseCat' } | null>(null);
 
   usePopupBack(visible, onClose);
 
@@ -173,13 +176,14 @@ export default function BatchModifyPopup({
   };
 
   return (
-    <Popup
-      visible={visible}
-      onMaskClick={onClose}
-      getContainer={getContainer}
-      disableBodyScroll={disableBodyScroll}
-      bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
-    >
+    <>
+      <Popup
+        visible={visible}
+        onMaskClick={onClose}
+        getContainer={getContainer}
+        disableBodyScroll={disableBodyScroll}
+        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+      >
       <div style={{ padding: 24 }}>
         <h3 style={{ marginBottom: 8 }}>修改</h3>
         <div className="text-secondary" style={{ fontSize: 13, marginBottom: 12 }}>
@@ -224,6 +228,8 @@ export default function BatchModifyPopup({
                   options={incomeCategoryOptions.map((c) => ({ label: c.name, value: c.id }))}
                   value={incomeCatId}
                   onChange={(v) => setIncomeCatId(String(v))}
+                  onAdd={() => setQuickAdd({ type: 'income', ledgerId, target: 'incomeCat' })}
+                  allowDeselect
                 />
               </div>
             )}
@@ -236,6 +242,8 @@ export default function BatchModifyPopup({
                   options={expenseCategoryOptions.map((c) => ({ label: c.name, value: c.id }))}
                   value={expenseCatId}
                   onChange={(v) => setExpenseCatId(String(v))}
+                  onAdd={() => setQuickAdd({ type: 'expense', ledgerId, target: 'expenseCat' })}
+                  allowDeselect
                 />
               </div>
             )}
@@ -286,6 +294,8 @@ export default function BatchModifyPopup({
                       options={transferIncomeCats.map((c) => ({ label: c.name, value: c.id }))}
                       value={transferIncomeCatId}
                       onChange={(v) => setTransferIncomeCatId(String(v))}
+                      onAdd={() => setQuickAdd({ type: 'income', ledgerId: targetLedger!.id, target: 'transferIncomeCat' })}
+                      allowDeselect
                     />
                   </div>
                 )}
@@ -298,6 +308,8 @@ export default function BatchModifyPopup({
                       options={transferExpenseCats.map((c) => ({ label: c.name, value: c.id }))}
                       value={transferExpenseCatId}
                       onChange={(v) => setTransferExpenseCatId(String(v))}
+                      onAdd={() => setQuickAdd({ type: 'expense', ledgerId: targetLedger!.id, target: 'transferExpenseCat' })}
+                      allowDeselect
                     />
                   </div>
                 )}
@@ -320,6 +332,8 @@ export default function BatchModifyPopup({
               placeholder="输入新备注（留空则不修改）"
               value={note}
               onChange={setNote}
+              clearable
+              onlyShowClearWhenFocus={false}
               style={{ marginBottom: 12 }}
             />
             <Button block color="primary" onClick={applyNote} loading={busy} disabled={!note.trim()}>
@@ -329,5 +343,19 @@ export default function BatchModifyPopup({
         )}
       </div>
     </Popup>
+      <QuickAddCategoryPopup
+        visible={quickAdd !== null}
+        ledgerId={quickAdd?.ledgerId ?? ''}
+        type={quickAdd?.type ?? 'expense'}
+        onClose={() => setQuickAdd(null)}
+        onCreated={(c) => {
+          if (!quickAdd) return;
+          if (quickAdd.target === 'incomeCat') setIncomeCatId(c.id);
+          else if (quickAdd.target === 'expenseCat') setExpenseCatId(c.id);
+          else if (quickAdd.target === 'transferIncomeCat') setTransferIncomeCatId(c.id);
+          else if (quickAdd.target === 'transferExpenseCat') setTransferExpenseCatId(c.id);
+        }}
+      />
+    </>
   );
 }

@@ -206,7 +206,7 @@ export default function ExpensePlanForm() {
       <div style={{ padding: 16 }}>
         <div style={fieldWrap}>
           <div style={labelStyle}>计划名称 <span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input placeholder="如：女儿生活费" value={form.name} onChange={(v) => set('name', v)} />
+          <Input placeholder="如：女儿生活费" value={form.name} onChange={(v) => set('name', v)} clearable onlyShowClearWhenFocus={false} />
         </div>
 
         <div style={fieldWrap}>
@@ -221,7 +221,7 @@ export default function ExpensePlanForm() {
 
         <div style={fieldWrap}>
           <div style={labelStyle}>每期金额（元）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="1200" value={form.periodAmount} onChange={(v) => set('periodAmount', v)} />
+          <Input type="number" placeholder="1200" value={form.periodAmount} onChange={(v) => set('periodAmount', v)} clearable onlyShowClearWhenFocus={false} />
         </div>
 
         <div style={fieldWrap}>
@@ -233,6 +233,8 @@ export default function ExpensePlanForm() {
               value={form.unlimited ? '' : form.termCount}
               onChange={(v) => set('termCount', v)}
               disabled={form.unlimited}
+              clearable
+              onlyShowClearWhenFocus={false}
               style={{ flex: 1 }}
             />
             <Checkbox checked={form.unlimited} onChange={(v) => set('unlimited', v)}>
@@ -285,7 +287,7 @@ export default function ExpensePlanForm() {
 
         <div style={fieldWrap}>
           <div style={labelStyle}>备注</div>
-          <Input placeholder="可选" maxLength={191} value={form.note} onChange={(v) => set('note', v)} />
+          <Input placeholder="可选" maxLength={191} value={form.note} onChange={(v) => set('note', v)} clearable onlyShowClearWhenFocus={false} />
         </div>
 
         <Button block type="submit" color="success" size="large" onClick={onSubmit} style={{ marginTop: 8 }}>

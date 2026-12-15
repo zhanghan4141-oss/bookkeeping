@@ -260,6 +260,8 @@ export default function SpaceDrawer({
             placeholder="如：生活 / 工作 / 父母"
             value={createName}
             onChange={setCreateName}
+            clearable
+            onlyShowClearWhenFocus={false}
             style={{ marginBottom: 16 }}
           />
           <Button block color="primary" onClick={handleCreate}>创建</Button>
@@ -280,6 +282,8 @@ export default function SpaceDrawer({
             placeholder="空间名称"
             value={editName}
             onChange={setEditName}
+            clearable
+            onlyShowClearWhenFocus={false}
             style={{ marginBottom: 16 }}
           />
           <Button block color="primary" onClick={handleUpdate}>保存</Button>

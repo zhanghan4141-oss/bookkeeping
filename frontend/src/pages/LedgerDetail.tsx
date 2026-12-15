@@ -6,8 +6,10 @@ import ExpandableNote from '../components/ExpandableNote';
 import TransferLedgerPopup from '../components/TransferLedgerPopup';
 import BatchModifyPopup from '../components/BatchModifyPopup';
 import TransactionFormPopup from '../components/TransactionFormPopup';
+import QuickAddCategoryPopup from '../components/QuickAddCategoryPopup';
 import AmountInput from '../components/AmountInput';
 import ChoiceButtons from '../components/ChoiceButtons';
+import ClearableTextArea from '../components/ClearableTextArea';
 import { useBusy } from '../hooks/useBusy';
 import { usePopupBack } from '../hooks/usePopupBack';
 import { useStuck } from '../hooks/useStuck';
@@ -15,7 +17,6 @@ import {
   Button,
   DatePicker,
   Dialog,
-  TextArea,
   NavBar,
   Popup,
   SearchBar,
@@ -169,6 +170,7 @@ export default function LedgerDetail() {
     note: '',
     occurredAt: '',
   });
+  const [quickAddType, setQuickAddType] = useState<'expense' | 'income' | null>(null);
 
   const { data: ledger } = useQuery({
     queryKey: ['ledger', id],
@@ -1127,6 +1129,7 @@ export default function LedgerDetail() {
                 options={typeCategories.map((c) => ({ label: c.name, value: c.id }))}
                 value={editForm.categoryId}
                 onChange={(v) => setEditForm((f) => ({ ...f, categoryId: String(v) }))}
+                onAdd={() => setQuickAddType(editForm.type === 'income' ? 'income' : 'expense')}
               />
             </div>
           )}
@@ -1151,7 +1154,7 @@ export default function LedgerDetail() {
 
           <div style={{ marginBottom: 16 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>备注</div>
-            <TextArea
+            <ClearableTextArea
               value={editForm.note}
               onChange={(v) => setEditForm((f) => ({ ...f, note: v }))}
               placeholder="备注"
@@ -1185,6 +1188,14 @@ export default function LedgerDetail() {
           <Button block color="primary" onClick={saveEdit}>保存</Button>
         </div>
       </Popup>
+
+      <QuickAddCategoryPopup
+        visible={quickAddType !== null}
+        ledgerId={id}
+        type={quickAddType ?? 'expense'}
+        onClose={() => setQuickAddType(null)}
+        onCreated={(c) => setEditForm((f) => ({ ...f, categoryId: c.id }))}
+      />
 
       {/* 批量修改弹窗（类别/转移/备注） */}
       <BatchModifyPopup

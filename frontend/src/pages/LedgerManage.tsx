@@ -166,7 +166,7 @@ export default function LedgerManage() {
 
           <div style={{ marginBottom: 16 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>名称</div>
-            <Input value={editName} onChange={setEditName} placeholder="账本名称" />
+            <Input value={editName} onChange={setEditName} placeholder="账本名称" clearable onlyShowClearWhenFocus={false} />
           </div>
 
           <div style={{ marginBottom: 16 }}>
@@ -237,6 +237,8 @@ export default function LedgerManage() {
             placeholder={`输入账本名「${deleting?.name ?? ''}」确认`}
             value={deleteName}
             onChange={setDeleteName}
+            clearable
+            onlyShowClearWhenFocus={false}
             style={{ marginBottom: 16 }}
           />
           <Button block color="danger" onClick={confirmDelete}>

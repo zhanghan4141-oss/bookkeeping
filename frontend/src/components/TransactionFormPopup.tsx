@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Popup, TextArea, Toast } from 'antd-mobile';
+import { Button, DatePicker, Popup, Toast } from 'antd-mobile';
 import ChoiceButtons from './ChoiceButtons';
 import AmountInput from './AmountInput';
 import CategoryManagerPopup from './CategoryManagerPopup';
+import QuickAddCategoryPopup from './QuickAddCategoryPopup';
+import ClearableTextArea from './ClearableTextArea';
 import { quickFillsForCategory } from '../lib/noteQuickFills';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
@@ -38,6 +40,7 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
   const [note, setNote] = useState('');
   const [occurredAt, setOccurredAt] = useState(new Date());
   const [manageOpen, setManageOpen] = useState(false);
+  const [quickAddType, setQuickAddType] = useState<'expense' | 'income' | null>(null);
 
   const { data: categories = [], isLoading } = useQuery({
     queryKey: ['categories', ledgerId],
@@ -61,9 +64,17 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
     setOccurredAt(initial?.occurredAt ? new Date(initial.occurredAt) : new Date());
   }, [visible, initial]);
 
+  const prevTypeRef = useRef(type);
   useEffect(() => {
+    const typeChanged = prevTypeRef.current !== type;
+    prevTypeRef.current = type;
     if (type === 'transfer' || isLoading) return;
-    if (!typeCategories.some((c) => c.id === categoryId)) {
+    if (typeCategories.length === 0) {
+      setCategoryId('');
+      return;
+    }
+    // 「+ 新增类别」刚设置的新 id 可能尚未出现在（仍在刷新的）列表里，此时不应重置
+    if (!typeCategories.some((c) => c.id === categoryId) && (typeChanged || !categoryId)) {
       setCategoryId(typeCategories[0]?.id ?? '');
     }
   }, [typeCategories, type, categoryId, isLoading]);
@@ -126,6 +137,7 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
               options={typeCategories.map((c) => ({ label: c.name, value: c.id }))}
               value={categoryId}
               onChange={(v) => setCategoryId(String(v))}
+              onAdd={() => setQuickAddType(type === 'income' ? 'income' : 'expense')}
             />
           </div>
         )}
@@ -137,7 +149,7 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
         </div>
         <div style={{ marginBottom: 16 }}>
           <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>备注</div>
-          <TextArea placeholder="备注（可选）" rows={1} value={note} onChange={setNote} maxLength={191} autoSize={{ minRows: 1, maxRows: 6 }} />
+          <ClearableTextArea placeholder="备注（可选）" rows={1} value={note} onChange={setNote} maxLength={191} autoSize={{ minRows: 1, maxRows: 6 }} />
           {quickFills.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
               {quickFills.map((word) => (
@@ -167,6 +179,14 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
           visible={manageOpen}
           ledgerId={ledgerId}
           onClose={() => setManageOpen(false)}
+        />
+
+        <QuickAddCategoryPopup
+          visible={quickAddType !== null}
+          ledgerId={ledgerId}
+          type={quickAddType ?? 'expense'}
+          onClose={() => setQuickAddType(null)}
+          onCreated={(c) => setCategoryId(c.id)}
         />
       </div>
     </Popup>

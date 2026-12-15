@@ -190,7 +190,7 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
             }
           >
             <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
-              <Input placeholder="如：餐饮" />
+              <Input placeholder="如：餐饮" clearable onlyShowClearWhenFocus={false} />
             </Form.Item>
             <Form.Item name="type" label="类型">
               <ChoiceButtons
@@ -223,7 +223,7 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
             }
           >
             <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
-              <Input placeholder="如：餐饮" />
+              <Input placeholder="如：餐饮" clearable onlyShowClearWhenFocus={false} />
             </Form.Item>
             {!editing?.isBuiltin && (
               <Form.Item name="type" label="类型">

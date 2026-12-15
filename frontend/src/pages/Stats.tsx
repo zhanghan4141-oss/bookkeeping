@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Dialog, Input, NavBar, Popup, SearchBar, SwipeAction, TextArea, Toast } from 'antd-mobile';
+import { Button, DatePicker, Dialog, Input, NavBar, Popup, SearchBar, SwipeAction, Toast } from 'antd-mobile';
 import { LeftOutline, RightOutline } from 'antd-mobile-icons';
 import { Lunar, LunarMonth, Solar } from 'lunar-javascript';
 import { statApi } from '../api/misc';
@@ -14,6 +14,8 @@ import LedgerSelectPopup, { NONE_LEDGER_MARKER } from '../components/LedgerSelec
 import TransferLedgerPopup from '../components/TransferLedgerPopup';
 import BatchModifyPopup from '../components/BatchModifyPopup';
 import TransactionFormPopup from '../components/TransactionFormPopup';
+import QuickAddCategoryPopup from '../components/QuickAddCategoryPopup';
+import ClearableTextArea from '../components/ClearableTextArea';
 import ChoiceButtons from '../components/ChoiceButtons';
 import { useStatLedgerSelection } from '../stores/statLedgerSelection';
 import { useThemeStore } from '../stores/themeStore';
@@ -478,6 +480,7 @@ export default function Stats() {
 
   usePopupBack(!!editingTx, () => setEditingTx(null));
   const [editForm, setEditForm] = useState({ type: 'expense', amount: '', note: '', categoryId: '', occurredAt: '' });
+  const [quickAddType, setQuickAddType] = useState<'expense' | 'income' | null>(null);
   // 编辑流水的类别选项（取该流水所属账本的类别）
   const { data: editCategories = [] } = useQuery({
     queryKey: ['categories', editingTx?.ledgerId],
@@ -1163,7 +1166,7 @@ export default function Stats() {
         disableBodyScroll={isActive}
         bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
       >
-        <div ref={categoryScrollRef} style={{ padding: 16, maxHeight: '92vh', overflowY: 'auto' }}>
+        <div ref={categoryScrollRef} style={{ padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))', maxHeight: '85vh', overflowY: 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <span style={{ fontWeight: 600, fontSize: 16 }}>
               {activeCategory?.icon} {activeCategory?.name} 流水
@@ -1487,12 +1490,13 @@ export default function Stats() {
                 options={editCategories.filter((c) => c.type === editForm.type).map((c) => ({ label: c.name, value: c.id }))}
                 value={editForm.categoryId}
                 onChange={(v) => setEditForm((f) => ({ ...f, categoryId: String(v) }))}
+                onAdd={() => setQuickAddType(editForm.type === 'income' ? 'income' : 'expense')}
               />
             </div>
           )}
           <div style={{ marginBottom: 12 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>金额</div>
-            <Input type="number" value={editForm.amount} onChange={(v) => setEditForm((f) => ({ ...f, amount: v }))} style={{ fontSize: 24 }} />
+            <Input type="number" value={editForm.amount} onChange={(v) => setEditForm((f) => ({ ...f, amount: v }))} style={{ fontSize: 24 }} clearable onlyShowClearWhenFocus={false} />
           </div>
           <div style={{ marginBottom: 12 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>日期时间</div>
@@ -1510,7 +1514,7 @@ export default function Stats() {
           </div>
           <div style={{ marginBottom: 12 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>备注</div>
-            <TextArea placeholder="可选" value={editForm.note} onChange={(v) => setEditForm((f) => ({ ...f, note: v }))} maxLength={191} autoSize={{ minRows: 2 }} />
+            <ClearableTextArea placeholder="可选" value={editForm.note} onChange={(v) => setEditForm((f) => ({ ...f, note: v }))} maxLength={191} autoSize={{ minRows: 2 }} />
             {noteQuickFills.length > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
                 {noteQuickFills.map((word) => (
@@ -1537,6 +1541,13 @@ export default function Stats() {
           <Button block color="primary" onClick={saveEditTx}>保存</Button>
         </div>
       </Popup>
+      <QuickAddCategoryPopup
+        visible={quickAddType !== null}
+        ledgerId={editingTx?.ledgerId ?? ''}
+        type={quickAddType ?? 'expense'}
+        onClose={() => setQuickAddType(null)}
+        onCreated={(c) => setEditForm((f) => ({ ...f, categoryId: c.id }))}
+      />
     </div>
   );
 }
