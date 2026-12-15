@@ -493,6 +493,11 @@ export default function Stats() {
   // 批量修改（类别/转移/备注，仅单账本显示入口）
   const [batchModifyOpen, setBatchModifyOpen] = useState(false);
   const [batchModifyTxIds, setBatchModifyTxIds] = useState<string[]>([]);
+  const [batchModifyTxIdsByType, setBatchModifyTxIdsByType] = useState<{
+    income: string[];
+    expense: string[];
+    transfer: string[];
+  }>({ income: [], expense: [], transfer: [] });
 
   // 类别流水分组跨度跟随柱状图切换（auto 用后端推断的周期）
   const detailPeriod = trendMode === 'auto' ? summary?.period ?? 'day' : trendMode;
@@ -645,6 +650,11 @@ export default function Stats() {
       return;
     }
     setBatchModifyTxIds(targets.map((t) => t.id));
+    setBatchModifyTxIdsByType({
+      income: targets.filter((t) => t.type === 'income').map((t) => t.id),
+      expense: targets.filter((t) => t.type === 'expense').map((t) => t.id),
+      transfer: targets.filter((t) => t.type === 'transfer').map((t) => t.id),
+    });
     setBatchModifyOpen(true);
   };
 
@@ -1391,7 +1401,7 @@ export default function Stats() {
         onClose={() => setBatchModifyOpen(false)}
         ledgerId={selectedIds.length === 1 ? selectedIds[0] : ''}
         txIds={batchModifyTxIds}
-        txType={(activeCategory?.type as 'expense' | 'income' | 'transfer' | null | undefined) ?? null}
+        txIdsByType={batchModifyTxIdsByType}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
         onChanged={() => {

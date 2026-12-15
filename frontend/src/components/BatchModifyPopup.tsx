@@ -16,8 +16,8 @@ interface BatchModifyPopupProps {
   ledgerId: string;
   /** 选中流水 ids（已排除贷款/支出计划流水） */
   txIds: string[];
-  /** 流水类型（转移目标类别/类别列表按此过滤；不传/传 transfer 则列出全部可选类别） */
-  txType?: 'expense' | 'income' | 'transfer' | null;
+  /** 选中流水按类型分组（「修改类别」按类型分开选目标类别，转账不参与） */
+  txIdsByType?: { income: string[]; expense: string[]; transfer: string[] };
   getContainer?: () => HTMLElement;
   /** keep-alive 页面隐藏时关闭 body 滚动锁（对齐现有弹窗惯例） */
   disableBodyScroll?: boolean;
@@ -35,14 +35,16 @@ export default function BatchModifyPopup({
   onClose,
   ledgerId,
   txIds,
-  txType,
+  txIdsByType,
   getContainer,
   disableBodyScroll,
   onChanged,
 }: BatchModifyPopupProps) {
-  const [selCatId, setSelCatId] = useState('');
+  const [incomeCatId, setIncomeCatId] = useState('');
+  const [expenseCatId, setExpenseCatId] = useState('');
   const [targetLedger, setTargetLedger] = useState<Ledger | null>(null);
-  const [targetCatId, setTargetCatId] = useState<string | null>(null);
+  const [transferIncomeCatId, setTransferIncomeCatId] = useState('');
+  const [transferExpenseCatId, setTransferExpenseCatId] = useState('');
   const [note, setNote] = useState('');
   // 下划线式 tab：修改类别 / 批量转移 / 修改备注，一次只显示一个区块
   const [tab, setTab] = useState<'category' | 'transfer' | 'note'>('category');
@@ -55,8 +57,13 @@ export default function BatchModifyPopup({
     queryFn: async () => (await categoryApi.list(ledgerId)).data as Category[],
   });
   const catsData = Array.isArray(cats) ? cats : [];
-  const categoryOptions =
-    txType && txType !== 'transfer' ? catsData.filter((c) => c.type === txType) : catsData;
+  const incomeCategoryOptions = catsData.filter((c) => c.type === 'income');
+  const expenseCategoryOptions = catsData.filter((c) => c.type === 'expense');
+  // 选中流水按类型分组（转账不参与类别修改）
+  const groups = txIdsByType ?? { income: [], expense: [], transfer: [] };
+  const hasIncome = groups.income.length > 0;
+  const hasExpense = groups.expense.length > 0;
+  const hasTransfer = groups.transfer.length > 0;
 
   // 批量转移：目标账本（排除当前账本与 viewer）与其类别
   const { data: ledgers = [] } = useQuery({
@@ -72,23 +79,31 @@ export default function BatchModifyPopup({
     enabled: !!targetLedger,
   });
   const targetCatsData = Array.isArray(targetCats) ? targetCats : [];
-  const transferCats =
-    txType && txType !== 'transfer'
-      ? targetCatsData.filter((c) => c.type === txType)
-      : targetCatsData;
+  const transferIncomeCats = targetCatsData.filter((c) => c.type === 'income');
+  const transferExpenseCats = targetCatsData.filter((c) => c.type === 'expense');
 
-  const applyCategory = () => {
-    if (!selCatId) {
-      Toast.show({ content: '请选择类别' });
+  const applyCategory = async () => {
+    if (hasIncome && !incomeCatId) {
+      Toast.show({ content: '请选择收入目标类别' });
+      return;
+    }
+    if (hasExpense && !expenseCatId) {
+      Toast.show({ content: '请选择支出目标类别' });
+      return;
+    }
+    const jobs: Promise<unknown>[] = [];
+    if (hasIncome) jobs.push(transactionApi.updateCategoryMany(ledgerId, groups.income, incomeCatId));
+    if (hasExpense) jobs.push(transactionApi.updateCategoryMany(ledgerId, groups.expense, expenseCatId));
+    if (!jobs.length) {
+      Toast.show({ content: '没有可修改类别的流水' });
       return;
     }
     try {
-      transactionApi.updateCategoryMany(ledgerId, txIds, selCatId).then(() => {
-        Toast.show({ content: '已修改类别' });
-        onChanged();
-      });
+      await Promise.all(jobs);
+      Toast.show({ content: '已修改类别' });
+      onChanged();
     } catch (e: any) {
-      Toast.show({ content: e.response?.data?.message ?? '修改失败' });
+      Toast.show({ content: e?.response?.data?.message ?? '修改失败' });
     }
   };
 
@@ -98,16 +113,19 @@ export default function BatchModifyPopup({
       return;
     }
     const failed: string[] = [];
-    for (const id of txIds) {
-      try {
-        await transactionApi.transfer(id, {
-          ledgerId: targetLedger.id,
-          categoryId: targetCatId,
-        });
-      } catch {
-        failed.push(id);
+    const run = async (ids: string[], categoryId: string | null) => {
+      for (const id of ids) {
+        try {
+          await transactionApi.transfer(id, { ledgerId: targetLedger.id, categoryId });
+        } catch {
+          failed.push(id);
+        }
       }
-    }
+    };
+    // 按类型分组转移：收入/支出各自用对应类型的目标类别，转账流水目标归未分类
+    if (hasIncome) await run(groups.income, transferIncomeCatId || null);
+    if (hasExpense) await run(groups.expense, transferExpenseCatId || null);
+    if (hasTransfer) await run(groups.transfer, null);
     if (failed.length === 0) Toast.show({ content: `已转移 ${txIds.length} 条流水` });
     else if (failed.length === txIds.length) Toast.show({ content: '转移失败' });
     else Toast.show({ content: `部分转移失败（${failed.length}/${txIds.length}）` });
@@ -176,12 +194,38 @@ export default function BatchModifyPopup({
 
         {tab === 'category' && (
           <>
-            <ChoiceButtons
-              options={categoryOptions.map((c) => ({ label: c.name, value: c.id }))}
-              value={selCatId}
-              onChange={(v) => setSelCatId(String(v))}
-            />
-            <Button block color="primary" onClick={applyCategory} disabled={!selCatId} style={{ marginTop: 12 }}>
+            {hasIncome && (
+              <div style={{ marginBottom: 12 }}>
+                <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>收入流水 → 目标收入类别</div>
+                <ChoiceButtons
+                  options={incomeCategoryOptions.map((c) => ({ label: c.name, value: c.id }))}
+                  value={incomeCatId}
+                  onChange={(v) => setIncomeCatId(String(v))}
+                />
+              </div>
+            )}
+            {hasExpense && (
+              <div style={{ marginBottom: 12 }}>
+                <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>支出流水 → 目标支出类别</div>
+                <ChoiceButtons
+                  options={expenseCategoryOptions.map((c) => ({ label: c.name, value: c.id }))}
+                  value={expenseCatId}
+                  onChange={(v) => setExpenseCatId(String(v))}
+                />
+              </div>
+            )}
+            {hasTransfer && (
+              <div className="text-secondary" style={{ fontSize: 12, marginBottom: 12 }}>
+                转账流水不参与修改类别
+              </div>
+            )}
+            <Button
+              block
+              color="primary"
+              onClick={applyCategory}
+              disabled={!(hasIncome || hasExpense) || (hasIncome && !incomeCatId) || (hasExpense && !expenseCatId)}
+              style={{ marginTop: 12 }}
+            >
               应用类别
             </Button>
           </>
@@ -195,7 +239,8 @@ export default function BatchModifyPopup({
               onChange={(v) => {
                 const l = available.find((x) => x.id === v);
                 setTargetLedger(l ?? null);
-                setTargetCatId(null);
+                setTransferIncomeCatId('');
+                setTransferExpenseCatId('');
               }}
               placeholder="请选择目标账本"
             />
@@ -206,12 +251,31 @@ export default function BatchModifyPopup({
             )}
             {targetLedger && (
               <>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 12 }}>目标类别（可选，默认未分类）</div>
-                <ChoiceButtons
-                  options={transferCats.map((c) => ({ label: c.name, value: c.id }))}
-                  value={targetCatId ?? ''}
-                  onChange={(v) => setTargetCatId(String(v) || null)}
-                />
+                {hasIncome && (
+                  <div style={{ marginTop: 12 }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>收入流水 → 目标收入类别（可选，默认未分类）</div>
+                    <ChoiceButtons
+                      options={transferIncomeCats.map((c) => ({ label: c.name, value: c.id }))}
+                      value={transferIncomeCatId}
+                      onChange={(v) => setTransferIncomeCatId(String(v))}
+                    />
+                  </div>
+                )}
+                {hasExpense && (
+                  <div style={{ marginTop: 12 }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>支出流水 → 目标支出类别（可选，默认未分类）</div>
+                    <ChoiceButtons
+                      options={transferExpenseCats.map((c) => ({ label: c.name, value: c.id }))}
+                      value={transferExpenseCatId}
+                      onChange={(v) => setTransferExpenseCatId(String(v))}
+                    />
+                  </div>
+                )}
+                {hasTransfer && (
+                  <div className="text-secondary" style={{ fontSize: 12, marginTop: 12 }}>
+                    转账流水转移后归未分类
+                  </div>
+                )}
               </>
             )}
             <Button block color="primary" onClick={applyTransfer} disabled={!targetLedger} style={{ marginTop: 12 }}>

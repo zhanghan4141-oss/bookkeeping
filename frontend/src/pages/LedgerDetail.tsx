@@ -142,6 +142,11 @@ export default function LedgerDetail() {
   // 批量修改（类别/转移/备注）
   const [batchModifyOpen, setBatchModifyOpen] = useState(false);
   const [batchModifyTxIds, setBatchModifyTxIds] = useState<string[]>([]);
+  const [batchModifyTxIdsByType, setBatchModifyTxIdsByType] = useState<{
+    income: string[];
+    expense: string[];
+    transfer: string[];
+  }>({ income: [], expense: [], transfer: [] });
   const [showImport, setShowImport] = useState(false);
   const [importResult, setImportResult] = useState<{
     successCount: number;
@@ -487,17 +492,22 @@ export default function LedgerDetail() {
     }
   };
 
-  // 批量修改（类别/转移/备注）——打开时计算目标流水
+  // 批量修改（类别/转移/备注）——打开时计算目标流水，并按类型分组（修改类别按类型分开选目标类别）
   const openBatchModify = () => {
     if (selectedIds.size === 0) return;
-    const targetIds = filtered
-      .filter((t) => selectedIds.has(t.id) && !t.loanId && !t.expensePlanId)
-      .map((t) => t.id);
-    if (!targetIds.length) {
+    const targets = filtered.filter(
+      (t) => selectedIds.has(t.id) && !t.loanId && !t.expensePlanId,
+    );
+    if (!targets.length) {
       Toast.show({ content: '所选流水不支持修改（贷款/支出计划流水除外）' });
       return;
     }
-    setBatchModifyTxIds(targetIds);
+    setBatchModifyTxIds(targets.map((t) => t.id));
+    setBatchModifyTxIdsByType({
+      income: targets.filter((t) => t.type === 'income').map((t) => t.id),
+      expense: targets.filter((t) => t.type === 'expense').map((t) => t.id),
+      transfer: targets.filter((t) => t.type === 'transfer').map((t) => t.id),
+    });
     setBatchModifyOpen(true);
   };
 
@@ -1169,6 +1179,7 @@ export default function LedgerDetail() {
         onClose={() => setBatchModifyOpen(false)}
         ledgerId={id}
         txIds={batchModifyTxIds}
+        txIdsByType={batchModifyTxIdsByType}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
         onChanged={() => {

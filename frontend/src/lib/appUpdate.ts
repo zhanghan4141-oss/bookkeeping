@@ -73,7 +73,7 @@ async function installUpdate(url: string, fileName: string) {
         // 静默
       }
     }, 8000);
-  } catch (e: any) {
+  } catch {
     // 下载/打开失败：回退浏览器下载，保证功能可用
     useAppUpdateStore.getState().finishDownload();
     await Browser.open({ url });
