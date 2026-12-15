@@ -49,6 +49,8 @@ export default function BatchModifyPopup({
   const [transferIncomeCatId, setTransferIncomeCatId] = useState('');
   const [transferExpenseCatId, setTransferExpenseCatId] = useState('');
   const [note, setNote] = useState('');
+  // 提交中（修改类别/批量转移/修改备注共用）：按钮显示 loading 并阻止重复点击
+  const [busy, setBusy] = useState(false);
   // 下划线式 tab：修改类别 / 批量转移 / 修改备注，一次只显示一个区块
   const [tab, setTab] = useState<'category' | 'transfer' | 'note'>('category');
 
@@ -101,12 +103,16 @@ export default function BatchModifyPopup({
       Toast.show({ content: '没有可修改类别的流水' });
       return;
     }
+    if (busy) return;
+    setBusy(true);
     try {
       await Promise.all(jobs);
       Toast.show({ content: '已修改类别' });
       onChanged();
     } catch (e: any) {
       Toast.show({ content: e?.response?.data?.message ?? '修改失败' });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -115,24 +121,30 @@ export default function BatchModifyPopup({
       Toast.show({ content: '请选择目标账本' });
       return;
     }
-    const failed: string[] = [];
-    const run = async (ids: string[], categoryId: string | null, autoCategorize: boolean) => {
-      for (const id of ids) {
-        try {
-          await transactionApi.transfer(id, { ledgerId: targetLedger.id, categoryId, autoCategorize });
-        } catch {
-          failed.push(id);
+    if (busy) return;
+    setBusy(true);
+    try {
+      const failed: string[] = [];
+      const run = async (ids: string[], categoryId: string | null, autoCategorize: boolean) => {
+        for (const id of ids) {
+          try {
+            await transactionApi.transfer(id, { ledgerId: targetLedger.id, categoryId, autoCategorize });
+          } catch {
+            failed.push(id);
+          }
         }
-      }
-    };
-    // 按类型分组转移：收入/支出各自用对应类型目标类别；未选类别则按源类别自动建类；转账归未分类
-    if (hasIncome) await run(groups.income, transferIncomeCatId || null, !transferIncomeCatId);
-    if (hasExpense) await run(groups.expense, transferExpenseCatId || null, !transferExpenseCatId);
-    if (hasTransfer) await run(groups.transfer, null, false);
-    if (failed.length === 0) Toast.show({ content: `已转移 ${txIds.length} 条流水` });
-    else if (failed.length === txIds.length) Toast.show({ content: '转移失败' });
-    else Toast.show({ content: `部分转移失败（${failed.length}/${txIds.length}）` });
-    onChanged();
+      };
+      // 按类型分组转移：收入/支出各自用对应类型目标类别；未选类别则按源类别自动建类；转账归未分类
+      if (hasIncome) await run(groups.income, transferIncomeCatId || null, !transferIncomeCatId);
+      if (hasExpense) await run(groups.expense, transferExpenseCatId || null, !transferExpenseCatId);
+      if (hasTransfer) await run(groups.transfer, null, false);
+      if (failed.length === 0) Toast.show({ content: `已转移 ${txIds.length} 条流水` });
+      else if (failed.length === txIds.length) Toast.show({ content: '转移失败' });
+      else Toast.show({ content: `部分转移失败（${failed.length}/${txIds.length}）` });
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
   };
 
   const applyNote = async () => {
@@ -140,18 +152,24 @@ export default function BatchModifyPopup({
       Toast.show({ content: '备注为空，未修改（不清空原备注）' });
       return;
     }
-    const failed: string[] = [];
-    for (const id of txIds) {
-      try {
-        await transactionApi.update(id, { note: note.trim() });
-      } catch {
-        failed.push(id);
+    if (busy) return;
+    setBusy(true);
+    try {
+      const failed: string[] = [];
+      for (const id of txIds) {
+        try {
+          await transactionApi.update(id, { note: note.trim() });
+        } catch {
+          failed.push(id);
+        }
       }
+      if (failed.length === 0) Toast.show({ content: '已更新备注' });
+      else if (failed.length === txIds.length) Toast.show({ content: '备注更新失败' });
+      else Toast.show({ content: `部分备注更新失败（${failed.length}/${txIds.length}）` });
+      onChanged();
+    } finally {
+      setBusy(false);
     }
-    if (failed.length === 0) Toast.show({ content: '已更新备注' });
-    else if (failed.length === txIds.length) Toast.show({ content: '备注更新失败' });
-    else Toast.show({ content: `部分备注更新失败（${failed.length}/${txIds.length}）` });
-    onChanged();
   };
 
   return (
@@ -230,6 +248,7 @@ export default function BatchModifyPopup({
               block
               color="primary"
               onClick={applyCategory}
+              loading={busy}
               disabled={!(hasIncome || hasExpense) || (hasIncome && !incomeCatId) || (hasExpense && !expenseCatId)}
               style={{ marginTop: 12 }}
             >
@@ -289,7 +308,7 @@ export default function BatchModifyPopup({
                 )}
               </>
             )}
-            <Button block color="primary" onClick={applyTransfer} disabled={!targetLedger} style={{ marginTop: 12 }}>
+            <Button block color="primary" onClick={applyTransfer} loading={busy} disabled={!targetLedger} style={{ marginTop: 12 }}>
               批量转移
             </Button>
           </>
@@ -303,7 +322,7 @@ export default function BatchModifyPopup({
               onChange={setNote}
               style={{ marginBottom: 12 }}
             />
-            <Button block color="primary" onClick={applyNote} disabled={!note.trim()}>
+            <Button block color="primary" onClick={applyNote} loading={busy} disabled={!note.trim()}>
               保存备注
             </Button>
           </>
