@@ -497,8 +497,8 @@ export default function Repayments() {
         >
           {[
             { label: '合计', value: (data?.totalAmount ?? 0) + (pendingExpense?.totalAmount ?? 0), color: 'var(--income)', main: true },
-            { label: '待还款', value: data?.totalAmount ?? 0, color: 'var(--expense)', main: false },
-            { label: '待支出', value: pendingExpense?.totalAmount ?? 0, color: 'var(--expense)', main: false },
+            { label: '待还款', value: data?.totalAmount ?? 0, color: 'var(--warning)', main: false },
+            { label: '待支出', value: pendingExpense?.totalAmount ?? 0, color: 'var(--purple)', main: false },
             { label: '本金', value: (data as any)?.totalPrincipal ?? 0, color: 'var(--text-muted)', main: false },
             { label: '利息', value: (data as any)?.totalInterest ?? 0, color: 'var(--text-muted)', main: false },
           ].map((s) => (
@@ -568,9 +568,9 @@ export default function Repayments() {
                     {it.loanName}
                   </span>{' '}
                   {it.kind === 'prepay' ? (it.status === 'pending' ? '额外还款' : '提前还款') : `第${it.periodNo}期`} · 剩余{' '}
-                  <span style={{ color: 'var(--expense)' }}>¥{formatMoney(it.remainingPrincipal)}</span>
+                  <span style={{ color: 'var(--primary)' }}>¥{formatMoney(it.remainingPrincipal)}</span>
                   /{it.remainingPeriods}期、本期{' '}
-                  <span style={{ color: 'var(--income)' }}>¥{formatMoney(it.totalAmount)}</span>
+                  <span style={{ color: 'var(--warning)', fontSize: 15, fontWeight: 600 }}>¥{formatMoney(it.totalAmount)}</span>
                   <span style={{ marginLeft: 6, color: it.status === 'overdue' ? 'var(--expense)' : 'var(--text-muted)' }}>
                     {it.status === 'overdue' ? '逾期' : it.status === 'partial' ? '部分还' : '待还'}
                   </span>
@@ -645,7 +645,7 @@ export default function Repayments() {
                         {it.expensePlanName}
                       </span>{' '}
                       第{it.expensePeriodNo}期 ·{' '}
-                      <span style={{ color: 'var(--income)' }}>¥{formatMoney(it.amount)}</span>
+                      <span style={{ color: 'var(--purple)', fontSize: 15, fontWeight: 600 }}>¥{formatMoney(it.amount)}</span>
                       <span style={{ marginLeft: 6, color: 'var(--text-muted)' }}>待支出</span>
                       <Button size="mini" color="success" fill="outline" style={{ marginLeft: 8 }} onClick={() => handleMarkClick(it, it.dueDate)}>
                         支出
@@ -653,7 +653,7 @@ export default function Repayments() {
                     </>
                   ) : (
                     <>
-                      {it.categoryIcon || '💸'} {it.categoryName} · <span style={{ color: 'var(--income)' }}>¥{formatMoney(it.amount)}</span>
+                      {it.categoryIcon || '💸'} {it.categoryName} · <span style={{ color: 'var(--purple)', fontSize: 15, fontWeight: 600 }}>¥{formatMoney(it.amount)}</span>
                       {it.note && <ExpandableNote text={it.note} />}
                     </>
                   )}

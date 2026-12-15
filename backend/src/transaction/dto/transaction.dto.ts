@@ -62,7 +62,7 @@ export class UpdateTransactionDto {
   occurredAt?: string;
 }
 
-/** 转移流水到其它账本（categoryId 可省略/空 = 未分类） */
+/** 转移流水到其它账本（categoryId 可省略/空 = 未分类；autoCategorize 时按源类别在目标账本 find-or-create） */
 export class TransferTransactionDto {
   @IsString()
   @IsNotEmpty({ message: '目标账本不能为空' })
@@ -71,6 +71,9 @@ export class TransferTransactionDto {
   @IsOptional()
   @IsString()
   categoryId?: string | null;
+
+  @IsOptional()
+  autoCategorize?: boolean;
 }
 
 export class QueryTransactionDto {

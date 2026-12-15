@@ -18,6 +18,8 @@ interface BatchModifyPopupProps {
   txIds: string[];
   /** 选中流水按类型分组（「修改类别」按类型分开选目标类别，转账不参与） */
   txIdsByType?: { income: string[]; expense: string[]; transfer: string[] };
+  /** 选中流水按收入/支出分类的构成（如「工资 2 条 · 奖金 1 条」），用于各类型区块说明 */
+  txSummary?: { income: string; expense: string };
   getContainer?: () => HTMLElement;
   /** keep-alive 页面隐藏时关闭 body 滚动锁（对齐现有弹窗惯例） */
   disableBodyScroll?: boolean;
@@ -36,6 +38,7 @@ export default function BatchModifyPopup({
   ledgerId,
   txIds,
   txIdsByType,
+  txSummary,
   getContainer,
   disableBodyScroll,
   onChanged,
@@ -113,19 +116,19 @@ export default function BatchModifyPopup({
       return;
     }
     const failed: string[] = [];
-    const run = async (ids: string[], categoryId: string | null) => {
+    const run = async (ids: string[], categoryId: string | null, autoCategorize: boolean) => {
       for (const id of ids) {
         try {
-          await transactionApi.transfer(id, { ledgerId: targetLedger.id, categoryId });
+          await transactionApi.transfer(id, { ledgerId: targetLedger.id, categoryId, autoCategorize });
         } catch {
           failed.push(id);
         }
       }
     };
-    // 按类型分组转移：收入/支出各自用对应类型的目标类别，转账流水目标归未分类
-    if (hasIncome) await run(groups.income, transferIncomeCatId || null);
-    if (hasExpense) await run(groups.expense, transferExpenseCatId || null);
-    if (hasTransfer) await run(groups.transfer, null);
+    // 按类型分组转移：收入/支出各自用对应类型目标类别；未选类别则按源类别自动建类；转账归未分类
+    if (hasIncome) await run(groups.income, transferIncomeCatId || null, !transferIncomeCatId);
+    if (hasExpense) await run(groups.expense, transferExpenseCatId || null, !transferExpenseCatId);
+    if (hasTransfer) await run(groups.transfer, null, false);
     if (failed.length === 0) Toast.show({ content: `已转移 ${txIds.length} 条流水` });
     else if (failed.length === txIds.length) Toast.show({ content: '转移失败' });
     else Toast.show({ content: `部分转移失败（${failed.length}/${txIds.length}）` });
@@ -196,7 +199,9 @@ export default function BatchModifyPopup({
           <>
             {hasIncome && (
               <div style={{ marginBottom: 12 }}>
-                <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>收入流水 → 目标收入类别</div>
+                <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>
+                  收入流水{txSummary?.income ? `（${txSummary.income}）` : ''} → 目标收入类别
+                </div>
                 <ChoiceButtons
                   options={incomeCategoryOptions.map((c) => ({ label: c.name, value: c.id }))}
                   value={incomeCatId}
@@ -206,7 +211,9 @@ export default function BatchModifyPopup({
             )}
             {hasExpense && (
               <div style={{ marginBottom: 12 }}>
-                <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>支出流水 → 目标支出类别</div>
+                <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>
+                  支出流水{txSummary?.expense ? `（${txSummary.expense}）` : ''} → 目标支出类别
+                </div>
                 <ChoiceButtons
                   options={expenseCategoryOptions.map((c) => ({ label: c.name, value: c.id }))}
                   value={expenseCatId}
@@ -216,7 +223,7 @@ export default function BatchModifyPopup({
             )}
             {hasTransfer && (
               <div className="text-secondary" style={{ fontSize: 12, marginBottom: 12 }}>
-                转账流水不参与修改类别
+                转账流水（{groups.transfer.length} 条）不参与修改类别
               </div>
             )}
             <Button
@@ -253,7 +260,9 @@ export default function BatchModifyPopup({
               <>
                 {hasIncome && (
                   <div style={{ marginTop: 12 }}>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>收入流水 → 目标收入类别（可选，默认未分类）</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>
+                      收入流水{txSummary?.income ? `（${txSummary.income}）` : ''} → 目标收入类别（未选则按原类别自动建类）
+                    </div>
                     <ChoiceButtons
                       options={transferIncomeCats.map((c) => ({ label: c.name, value: c.id }))}
                       value={transferIncomeCatId}
@@ -263,7 +272,9 @@ export default function BatchModifyPopup({
                 )}
                 {hasExpense && (
                   <div style={{ marginTop: 12 }}>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>支出流水 → 目标支出类别（可选，默认未分类）</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>
+                      支出流水{txSummary?.expense ? `（${txSummary.expense}）` : ''} → 目标支出类别（未选则按原类别自动建类）
+                    </div>
                     <ChoiceButtons
                       options={transferExpenseCats.map((c) => ({ label: c.name, value: c.id }))}
                       value={transferExpenseCatId}
@@ -273,7 +284,7 @@ export default function BatchModifyPopup({
                 )}
                 {hasTransfer && (
                   <div className="text-secondary" style={{ fontSize: 12, marginTop: 12 }}>
-                    转账流水转移后归未分类
+                    转账流水（{groups.transfer.length} 条）转移后归未分类
                   </div>
                 )}
               </>

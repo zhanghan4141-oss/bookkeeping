@@ -14,7 +14,7 @@ export const transactionApi = {
   update: (id: string, data: Record<string, unknown>) =>
     api.patch(`/transactions/${id}`, data),
   remove: (id: string) => api.delete(`/transactions/${id}`),
-  transfer: (id: string, data: { ledgerId: string; categoryId?: string | null }) =>
+  transfer: (id: string, data: { ledgerId: string; categoryId?: string | null; autoCategorize?: boolean }) =>
     api.patch(`/transactions/${id}/transfer`, data),
   removeMany: (ids: string[]) => api.delete('/transactions', { data: { ids } }),
   updateCategoryMany: (ledgerId: string, ids: string[], categoryId: string) =>

@@ -498,6 +498,7 @@ export default function Stats() {
     expense: string[];
     transfer: string[];
   }>({ income: [], expense: [], transfer: [] });
+  const [batchModifyTxSummary, setBatchModifyTxSummary] = useState<{ income: string; expense: string }>({ income: '', expense: '' });
 
   // 类别流水分组跨度跟随柱状图切换（auto 用后端推断的周期）
   const detailPeriod = trendMode === 'auto' ? summary?.period ?? 'day' : trendMode;
@@ -654,6 +655,18 @@ export default function Stats() {
       income: targets.filter((t) => t.type === 'income').map((t) => t.id),
       expense: targets.filter((t) => t.type === 'expense').map((t) => t.id),
       transfer: targets.filter((t) => t.type === 'transfer').map((t) => t.id),
+    });
+    const breakdown = (ts: Transaction[]) => {
+      const map = new Map<string, number>();
+      for (const t of ts) {
+        const label = t.category?.name ?? '未分类';
+        map.set(label, (map.get(label) ?? 0) + 1);
+      }
+      return [...map.entries()].map(([name, count]) => `${name} ${count} 条`).join(' · ');
+    };
+    setBatchModifyTxSummary({
+      income: breakdown(targets.filter((t) => t.type === 'income')),
+      expense: breakdown(targets.filter((t) => t.type === 'expense')),
     });
     setBatchModifyOpen(true);
   };
@@ -1402,6 +1415,7 @@ export default function Stats() {
         ledgerId={selectedIds.length === 1 ? selectedIds[0] : ''}
         txIds={batchModifyTxIds}
         txIdsByType={batchModifyTxIdsByType}
+        txSummary={batchModifyTxSummary}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
         onChanged={() => {

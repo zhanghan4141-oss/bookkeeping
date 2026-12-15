@@ -102,7 +102,7 @@ export class TransactionService {
     return { success: true };
   }
 
-  /** 转移流水到其它账本：校验贷款流水不可转、目标账本非当前、分类归属与类型一致 */
+  /** 转移流水到其它账本：校验贷款流水不可转、目标账本非当前、分类归属与类型一致；autoCategorize 时按源类别在目标账本 find-or-create */
   async transfer(id: string, dto: TransferTransactionDto) {
     const tx = await this.prisma.transaction.findUnique({ where: { id } });
     if (!tx) throw new NotFoundException('流水不存在');
@@ -110,6 +110,7 @@ export class TransactionService {
     if (dto.ledgerId === tx.ledgerId) {
       throw new BadRequestException('目标账本不能是当前账本');
     }
+    let targetCategoryId: string | null = null;
     if (dto.categoryId) {
       const cat = await this.prisma.category.findFirst({
         where: { id: dto.categoryId, ledgerId: dto.ledgerId },
@@ -118,14 +119,34 @@ export class TransactionService {
       if (cat.type !== tx.type) {
         throw new BadRequestException('流水类型与目标分类类型不一致');
       }
+      targetCategoryId = dto.categoryId;
+    } else if (dto.autoCategorize && tx.categoryId && tx.type !== 'transfer') {
+      const src = await this.prisma.category.findUnique({ where: { id: tx.categoryId } });
+      if (src) {
+        let target = await this.prisma.category.findFirst({
+          where: { ledgerId: dto.ledgerId, name: src.name, type: src.type },
+        });
+        if (!target) {
+          target = await this.prisma.category.create({
+            data: {
+              ledgerId: dto.ledgerId,
+              name: src.name,
+              type: src.type,
+              icon: src.icon,
+              color: src.color,
+            },
+          });
+        }
+        targetCategoryId = target.id;
+      }
     }
 
     return this.prisma.transaction.update({
       where: { id },
       data: {
         ledger: { connect: { id: dto.ledgerId } },
-        category: dto.categoryId
-          ? { connect: { id: dto.categoryId } }
+        category: targetCategoryId
+          ? { connect: { id: targetCategoryId } }
           : { disconnect: true },
       },
       include: {

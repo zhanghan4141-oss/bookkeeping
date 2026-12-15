@@ -14,6 +14,7 @@
   --income: #52c41a;
   --expense: #ff4d4f;
   --purple: #a855f7;
+  --warning: #ff8f1f;
 
   /* antd-mobile 主题映射（浅色） */
   --adm-color-primary: var(--primary);
@@ -45,6 +46,7 @@
   --income: #73d13d;
   --expense: #ff6b6d;
   --purple: #c084fc;
+  --warning: #ffa940;
 
   --adm-color-primary: var(--primary);
   --adm-color-success: var(--income);

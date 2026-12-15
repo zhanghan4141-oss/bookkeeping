@@ -147,6 +147,7 @@ export default function LedgerDetail() {
     expense: string[];
     transfer: string[];
   }>({ income: [], expense: [], transfer: [] });
+  const [batchModifyTxSummary, setBatchModifyTxSummary] = useState<{ income: string; expense: string }>({ income: '', expense: '' });
   const [showImport, setShowImport] = useState(false);
   const [importResult, setImportResult] = useState<{
     successCount: number;
@@ -507,6 +508,18 @@ export default function LedgerDetail() {
       income: targets.filter((t) => t.type === 'income').map((t) => t.id),
       expense: targets.filter((t) => t.type === 'expense').map((t) => t.id),
       transfer: targets.filter((t) => t.type === 'transfer').map((t) => t.id),
+    });
+    const breakdown = (ts: Transaction[]) => {
+      const map = new Map<string, number>();
+      for (const t of ts) {
+        const label = t.category?.name ?? '未分类';
+        map.set(label, (map.get(label) ?? 0) + 1);
+      }
+      return [...map.entries()].map(([name, count]) => `${name} ${count} 条`).join(' · ');
+    };
+    setBatchModifyTxSummary({
+      income: breakdown(targets.filter((t) => t.type === 'income')),
+      expense: breakdown(targets.filter((t) => t.type === 'expense')),
     });
     setBatchModifyOpen(true);
   };
@@ -1180,6 +1193,7 @@ export default function LedgerDetail() {
         ledgerId={id}
         txIds={batchModifyTxIds}
         txIdsByType={batchModifyTxIdsByType}
+        txSummary={batchModifyTxSummary}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
         onChanged={() => {
