@@ -232,7 +232,7 @@ export default function TransactionForm({
             金额 <span style={{ color: 'var(--expense)' }}>*</span>
           </div>
           <div style={inputWrapStyle}>
-            <AmountInput value={draft.amount ?? ''} onChange={setAmount} placeholder="0.00" />
+            <AmountInput value={draft.amount ?? ''} onChange={setAmount} placeholder="0.00" alignToTabBar />
           </div>
         </div>
 

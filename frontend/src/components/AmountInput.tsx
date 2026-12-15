@@ -9,6 +9,8 @@ interface AmountInputProps {
   placeholder?: string;
   /** 弹窗标题，默认「金额」 */
   title?: string;
+  /** 记账弹窗（TabBar 抬起菜单栏）内使用时置 true，计算键盘贴合菜单栏上端，避免底部被菜单栏遮挡 */
+  alignToTabBar?: boolean;
 }
 
 /** 严格白名单求值：只允许数字、小数点、四则运算符、括号、空格（字符集受限，无注入风险） */
@@ -65,7 +67,7 @@ const keyBase: React.CSSProperties = {
  * 金额输入：点击显示只读金额，弹出内置计算键盘（替代系统输入法），
  * 支持对已填金额做 + − × ÷ 连续计算，确定后回填结果（保留两位小数）。
  */
-export default function AmountInput({ value, onChange, placeholder, title = '金额' }: AmountInputProps) {
+export default function AmountInput({ value, onChange, placeholder, title = '金额', alignToTabBar }: AmountInputProps) {
   const isActive = useContext(TabActiveContext);
   const [open, setOpen] = useState(false);
   const [expr, setExpr] = useState('');
@@ -129,9 +131,13 @@ export default function AmountInput({ value, onChange, placeholder, title = '金
         onMaskClick={() => setOpen(false)}
         getContainer={() => document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{
+          borderTopLeftRadius: 12,
+          borderTopRightRadius: 12,
+          ...(alignToTabBar ? { bottom: 'calc(50px + env(safe-area-inset-bottom))' } : undefined),
+        }}
       >
-        <div style={{ padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
+        <div style={{ padding: 16, paddingBottom: alignToTabBar ? 16 : 'max(16px, env(safe-area-inset-bottom))' }}>
           <div
             style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}
           >

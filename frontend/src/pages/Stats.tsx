@@ -23,6 +23,7 @@ import { formatMoney } from '../lib/format';
 import { usePopupBack } from '../hooks/usePopupBack';
 import { useStuck } from '../hooks/useStuck';
 import { invalidateFinancialData } from '../lib/invalidate';
+import { quickFillsForCategory } from '../lib/noteQuickFills';
 
 /** 读取 CSS 变量（ECharts option 不解析 var()，需 JS 取当前值） */
 function cssVar(name: string): string {
@@ -483,6 +484,9 @@ export default function Stats() {
     queryFn: async () => (await categoryApi.list(editingTx!.ledgerId)).data as Category[],
     enabled: !!editingTx?.ledgerId,
   });
+  // 编辑流水备注快捷词：按当前选中类别名匹配
+  const editCategoryName = editCategories.find((c) => c.id === editForm.categoryId)?.name;
+  const noteQuickFills = quickFillsForCategory(editCategoryName);
   const [expandedCategoryDates, setExpandedCategoryDates] = useState<Set<string>>(new Set());
   // 转移流水
   const [transferTx, setTransferTx] = useState<Transaction | null>(null);
@@ -1483,6 +1487,28 @@ export default function Stats() {
           <div style={{ marginBottom: 12 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>备注</div>
             <TextArea placeholder="可选" value={editForm.note} onChange={(v) => setEditForm((f) => ({ ...f, note: v }))} maxLength={191} autoSize={{ minRows: 2 }} />
+            {noteQuickFills.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                {noteQuickFills.map((word) => (
+                  <div
+                    key={word}
+                    role="button"
+                    onClick={() => setEditForm((f) => ({ ...f, note: word }))}
+                    style={{
+                      padding: '5px 12px',
+                      borderRadius: 14,
+                      border: `1px solid ${editForm.note === word ? 'var(--primary)' : 'var(--border)'}`,
+                      background: editForm.note === word ? 'var(--primary-weak)' : 'var(--fill)',
+                      color: editForm.note === word ? 'var(--primary)' : 'var(--text-secondary)',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {word}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           <Button block color="primary" onClick={saveEditTx}>保存</Button>
         </div>

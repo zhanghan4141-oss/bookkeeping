@@ -27,6 +27,7 @@ import ExpensePlanDetail from './pages/ExpensePlanDetail';
 import ExpensePlanForm from './pages/ExpensePlanForm';
 import TabBar from './components/TabBar';
 import GlobalLoading from './components/GlobalLoading';
+import AppUpdateOverlay from './components/AppUpdateOverlay';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { accessToken } = useAuthStore();
@@ -132,6 +133,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <GlobalLoading />
+      <AppUpdateOverlay />
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import KeepAlive from './KeepAlive';
 import TransactionForm from '../pages/TransactionForm';
@@ -26,6 +26,13 @@ export default function TabBar() {
   const [recordOpen, setRecordOpen] = useState(false);
   // 弹窗「打开或正在收起」期间都保持高 z-index：收起动画下滑时才不会盖住菜单栏
   const [recordActive, setRecordActive] = useState(false);
+
+  // 记一笔打开期间在 body 上打标记，供 CSS 把其中的日期/时间选择器贴合到菜单栏上端
+  // （Picker 弹层默认 portal 到 body，无法用弹窗内选择器定位）
+  useEffect(() => {
+    document.body.classList.toggle('record-open', recordActive);
+    return () => document.body.classList.remove('record-open');
+  }, [recordActive]);
 
   const toggleRecord = () => {
     if (recordOpen) {

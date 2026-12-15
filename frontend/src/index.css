@@ -146,6 +146,14 @@ body {
   margin-right: auto;
 }
 
+/* 记一笔弹窗打开时底部菜单栏抬高（z-index 1100）到各弹窗之上；
+   此时 antd-mobile 日期/时间选择器（Picker）的底部弹层默认贴屏幕底部，会被菜单栏盖住，
+   改为贴合菜单栏上端（与计算器/分类管理一致）。菜单栏关闭动画期间类名仍在，保持一致 */
+body.record-open .adm-picker-popup .adm-popup-body {
+  bottom: calc(50px + env(safe-area-inset-bottom));
+  max-height: none;
+}
+
 .amount-income {
   color: var(--income);
 }

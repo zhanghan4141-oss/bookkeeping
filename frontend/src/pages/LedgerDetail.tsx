@@ -29,6 +29,7 @@ import { transactionApi } from '../api/transaction';
 import api from '../api/client';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { formatDate, formatMoney } from '../lib/format';
+import { quickFillsForCategory } from '../lib/noteQuickFills';
 import type { Category, Transaction } from '../types';
 
 function groupByDate(list: Transaction[]) {
@@ -538,6 +539,9 @@ export default function LedgerDetail() {
   const typeCategories = categories.filter(
     (c) => c.type === (editForm.type === 'income' ? 'income' : 'expense'),
   );
+  // 编辑弹窗备注快捷词：按当前选中类别名匹配
+  const editCategoryName = typeCategories.find((c) => c.id === editForm.categoryId)?.name;
+  const noteQuickFills = quickFillsForCategory(editCategoryName);
 
   return (
     <div className="page" ref={pageRef}>
@@ -1131,6 +1135,28 @@ export default function LedgerDetail() {
               maxLength={191}
               autoSize={{ minRows: 2, maxRows: 6 }}
             />
+            {noteQuickFills.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                {noteQuickFills.map((word) => (
+                  <div
+                    key={word}
+                    role="button"
+                    onClick={() => setEditForm((f) => ({ ...f, note: word }))}
+                    style={{
+                      padding: '5px 12px',
+                      borderRadius: 14,
+                      border: `1px solid ${editForm.note === word ? 'var(--primary)' : 'var(--border)'}`,
+                      background: editForm.note === word ? 'var(--primary-weak)' : 'var(--fill)',
+                      color: editForm.note === word ? 'var(--primary)' : 'var(--text-secondary)',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {word}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <Button block color="primary" onClick={saveEdit}>保存</Button>

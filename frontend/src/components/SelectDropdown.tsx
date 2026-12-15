@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 
 export type SelectOption = { label: string; value: string };
@@ -15,11 +15,13 @@ type Props = {
 /**
  * 通用「选择框下拉」：点击触发框，菜单在框正下方展开（锚定、等宽），非顶部/底部弹窗。
  * 用透明遮罩点击外部关闭；底部可放一个自定义条目。
+ * 触发框靠近屏幕底部时自动翻转到上方展开，避免菜单被视口下沿裁掉。
  */
 export default function SelectDropdown({ value, options, onChange, placeholder = '请选择', footer }: Props) {
   const [open, setOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const current = options.find((o) => o.value === value);
 
   const openDropdown = () => {
@@ -27,6 +29,25 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
     if (rect) setMenuPos({ top: rect.bottom + 4, left: rect.left, width: rect.width });
     setOpen(true);
   };
+
+  // 打开后测量菜单实际高度（useLayoutEffect 在绘制前执行，翻转无闪烁）：
+  // 触发框下方空间不足时，把菜单改到上方展开。
+  useLayoutEffect(() => {
+    if (!open) return;
+    const trigger = triggerRef.current;
+    const menu = menuRef.current;
+    if (!trigger || !menu) return;
+    const tRect = trigger.getBoundingClientRect();
+    const viewportH = window.innerHeight;
+    const spaceBelow = viewportH - tRect.bottom - 4;
+    if (menu.offsetHeight > spaceBelow) {
+      setMenuPos({
+        top: Math.max(4, tRect.top - menu.offsetHeight - 4),
+        left: tRect.left,
+        width: tRect.width,
+      });
+    }
+  }, [open]);
 
   const rowStyle: CSSProperties = {
     padding: '11px 14px',
@@ -67,6 +88,7 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
             <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 1200 }} />
             {/* 下拉菜单：锚定在触发框正下方；portal 到 body，避免被弹窗的 transform 变成相对定位而错位 */}
             <div
+              ref={menuRef}
               style={{
                 position: 'fixed',
                 top: menuPos?.top ?? 0,

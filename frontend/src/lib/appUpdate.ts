@@ -4,6 +4,7 @@ import { Browser } from '@capacitor/browser';
 import { FileOpener } from '@capacitor-community/file-opener';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Dialog, Toast } from 'antd-mobile';
+import { useAppUpdateStore } from '../stores/appUpdateStore';
 
 const DEFAULT_ORIGIN = 'https://bookkeeping.zhangyuning.xyz';
 
@@ -24,15 +25,27 @@ export interface CheckAppUpdateOptions {
 
 /** 在 App 内下载 APK → 调系统安装器 → 安装后清理安装包（失败时回退浏览器打开） */
 async function installUpdate(url: string, fileName: string) {
+  const store = useAppUpdateStore.getState();
+  store.startDownload();
+  let progressHandle: { remove: () => Promise<void> } | undefined;
   try {
-    Toast.show({ content: '正在下载更新包…' });
+    // 监听下载进度（Capacitor Filesystem progress 事件，Android/iOS 约 100ms 节流）
+    progressHandle = await Filesystem.addListener('progress', (p) => {
+      if (p.contentLength > 0) {
+        useAppUpdateStore.getState().setProgress(Math.min(1, p.bytes / p.contentLength));
+      }
+    });
+
     // 1. 下载到应用缓存（FileProvider 已暴露 cache 目录，无需外部存储权限）
     await Filesystem.downloadFile({
       url,
       path: fileName,
       directory: Directory.Cache,
+      progress: true,
+      recursive: true,
     });
-    Toast.show({ content: '下载完成，正在打开安装器…' });
+    useAppUpdateStore.getState().setProgress(1);
+    useAppUpdateStore.getState().setStatus('下载完成，正在打开安装器…');
 
     // 2. 打开系统安装器（Android 首次会引导「允许安装未知应用」）
     try {
@@ -43,23 +56,31 @@ async function installUpdate(url: string, fileName: string) {
       });
     } catch {
       // FileOpener 打开失败时回退浏览器
+      useAppUpdateStore.getState().finishDownload();
       await Browser.open({ url });
       return;
     }
+
+    // 安装器已打开，隐藏下载遮罩
+    useAppUpdateStore.getState().finishDownload();
 
     // 3. 安装器通常会短暂读取 APK，稍作延迟再清理缓存安装包；
     //    删除失败静默（缓存目录本身会被系统自动回收）
     setTimeout(async () => {
       try {
         await Filesystem.deleteFile({ path: fileName, directory: Directory.Cache });
-        Toast.show({ content: '安装包已清理' });
       } catch {
         // 静默
       }
     }, 8000);
   } catch (e: any) {
     // 下载/打开失败：回退浏览器下载，保证功能可用
+    useAppUpdateStore.getState().finishDownload();
     await Browser.open({ url });
+  } finally {
+    if (progressHandle) {
+      await progressHandle.remove();
+    }
   }
 }
 
