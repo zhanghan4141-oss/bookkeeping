@@ -116,6 +116,11 @@ function groupByScale(
   return Array.from(map.values());
 }
 
+/** 中文星期（周一～周日） */
+function weekdayZh(d: Date): string {
+  return '周' + ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
+}
+
 export default function Repayments() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -557,29 +562,34 @@ export default function Repayments() {
                 <span style={{ fontWeight: 700, color: 'var(--text-muted)' }}>¥{formatMoney(d.total)}</span>
               </div>
               {isExpanded && d.items.map((it: any) => (
-                <div key={it.repaymentId} style={{ fontSize: 13, color: 'var(--text-secondary)', padding: '8px 12px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {repayScale !== 'day' && (
-                    <span style={{ color: '#ff8f1f', marginRight: 6, whiteSpace: 'nowrap' }}>{it.dueDate}</span>
-                  )}
-                  <span
-                    style={{ color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
-                    onClick={() => it.loanId && navigate(`/loans/${it.loanId}`)}
-                  >
-                    {it.loanName}
-                  </span>
-                  <span style={{ whiteSpace: 'nowrap' }}>
-                    {' '}{it.kind === 'prepay' ? (it.status === 'pending' ? '额外还款' : '提前还款') : `第${it.periodNo}期`} · 剩余{' '}
-                    <span style={{ color: 'var(--primary)' }}>¥{formatMoney(it.remainingPrincipal)}</span>
-                    /{it.remainingPeriods}期
-                  </span>
-                  <span style={{ whiteSpace: 'nowrap' }}>
-                    、本期{' '}
+                <div key={it.repaymentId} style={{ fontSize: 13, color: 'var(--text-secondary)', padding: '8px 12px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center' }}>
+                  <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={{ color: '#ff8f1f', fontSize: 12, whiteSpace: 'nowrap' }}>{it.dueDate}</span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: 12, whiteSpace: 'nowrap', marginLeft: 4, marginRight: 6 }}>
+                      「{weekdayZh(new Date(it.dueDate + 'T00:00:00'))}」
+                    </span>
+                    <span
+                      style={{ color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                      onClick={() => it.loanId && navigate(`/loans/${it.loanId}`)}
+                    >
+                      {it.loanName}
+                    </span>
+                    <span style={{ whiteSpace: 'nowrap' }}>
+                      {' '}{it.kind === 'prepay' ? (it.status === 'pending' ? '额外还款' : '提前还款') : <>第<span style={{ color: 'var(--primary)' }}>{it.periodNo}</span>期</>} · 剩余{' '}
+                      <span style={{ color: 'var(--primary)' }}>¥{formatMoney(it.remainingPrincipal)}</span>
+                      /{it.remainingPeriods}期
+                    </span>
+                    {(it.status === 'overdue' || it.status === 'partial') && (
+                      <span style={{ marginLeft: 6, whiteSpace: 'nowrap', color: it.status === 'overdue' ? 'var(--expense)' : 'var(--text-muted)' }}>
+                        {it.status === 'overdue' ? '逾期' : '部分还'}
+                      </span>
+                    )}
+                  </div>
+                  <span style={{ whiteSpace: 'nowrap', flexShrink: 0, marginLeft: 8 }}>
+                    本期{' '}
                     <span style={{ color: 'var(--warning)', fontSize: 15, fontWeight: 600 }}>¥{formatMoney(it.totalAmount)}</span>
                   </span>
-                  <span style={{ marginLeft: 6, whiteSpace: 'nowrap', color: it.status === 'overdue' ? 'var(--expense)' : 'var(--text-muted)' }}>
-                    {it.status === 'overdue' ? '逾期' : it.status === 'partial' ? '部分还' : '待还'}
-                  </span>
-                  <Button size="mini" color="primary" fill="outline" style={{ marginLeft: 8 }} onClick={() => handleMarkClick(it, it.dueDate)}>
+                  <Button size="mini" color="primary" fill="outline" style={{ flexShrink: 0, marginLeft: 8 }} onClick={() => handleMarkClick(it, it.dueDate)}>
                     标记已还
                   </Button>
                 </div>
@@ -637,33 +647,41 @@ export default function Repayments() {
                 <span style={{ fontWeight: 700, color: 'var(--text-muted)' }}>¥{formatMoney(d.total)}</span>
               </div>
               {isExpanded && d.items.map((it: any) => (
-                <div key={it.transactionId} style={{ fontSize: 13, color: 'var(--text-secondary)', padding: '8px 12px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {repayScale !== 'day' && (
-                    <span style={{ color: '#ff8f1f', marginRight: 6, whiteSpace: 'nowrap' }}>{it.dueDate}</span>
-                  )}
-                  {it.expensePlanId ? (
+                <div key={it.transactionId} style={{ fontSize: 13, color: 'var(--text-secondary)', padding: '8px 12px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center' }}>
+                  <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={{ color: '#ff8f1f', fontSize: 12, whiteSpace: 'nowrap' }}>{it.dueDate}</span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: 12, whiteSpace: 'nowrap', marginLeft: 4, marginRight: 6 }}>
+                      「{weekdayZh(new Date(it.dueDate + 'T00:00:00'))}」
+                    </span>
+                    {it.expensePlanId ? (
+                      <>
+                        <span
+                          style={{ color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                          onClick={() => it.expensePlanId && navigate(`/expense-plans/${it.expensePlanId}`)}
+                        >
+                          {it.expensePlanName}
+                        </span>
+                        <span style={{ whiteSpace: 'nowrap' }}>
+                          {' '}第<span style={{ color: 'var(--primary)' }}>{it.expensePeriodNo}</span>期
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span style={{ whiteSpace: 'nowrap' }}>
+                          {it.categoryIcon || '💸'} {it.categoryName} · <span style={{ color: 'var(--purple)', fontSize: 15, fontWeight: 600 }}>¥{formatMoney(it.amount)}</span>
+                        </span>
+                        {it.note && <ExpandableNote text={it.note} />}
+                      </>
+                    )}
+                  </div>
+                  {it.expensePlanId && (
                     <>
-                      <span
-                        style={{ color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
-                        onClick={() => it.expensePlanId && navigate(`/expense-plans/${it.expensePlanId}`)}
-                      >
-                        {it.expensePlanName}
-                      </span>
-                      <span style={{ whiteSpace: 'nowrap' }}>
-                        {' '}第{it.expensePeriodNo}期 ·{' '}
+                      <span style={{ whiteSpace: 'nowrap', flexShrink: 0, marginLeft: 8 }}>
                         <span style={{ color: 'var(--purple)', fontSize: 15, fontWeight: 600 }}>¥{formatMoney(it.amount)}</span>
                       </span>
-                      <span style={{ marginLeft: 6, whiteSpace: 'nowrap', color: 'var(--text-muted)' }}>待支出</span>
-                      <Button size="mini" color="success" fill="outline" style={{ marginLeft: 8 }} onClick={() => handleMarkClick(it, it.dueDate)}>
-                        支出
+                      <Button size="mini" color="primary" fill="outline" style={{ flexShrink: 0, marginLeft: 8 }} onClick={() => handleMarkClick(it, it.dueDate)}>
+                        标记已支
                       </Button>
-                    </>
-                  ) : (
-                    <>
-                      <span style={{ whiteSpace: 'nowrap' }}>
-                        {it.categoryIcon || '💸'} {it.categoryName} · <span style={{ color: 'var(--purple)', fontSize: 15, fontWeight: 600 }}>¥{formatMoney(it.amount)}</span>
-                      </span>
-                      {it.note && <ExpandableNote text={it.note} />}
                     </>
                   )}
                 </div>

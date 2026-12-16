@@ -69,6 +69,10 @@ export default function ExpensePlans() {
     (b.startDate ?? '').localeCompare(a.startDate ?? ''),
   );
 
+  // 是否显示已结清（已完成/已关闭）的计划：默认隐藏，仅显示进行中
+  const [showSettled, setShowSettled] = useState(false);
+  const visiblePlans = showSettled ? sortedPlans : sortedPlans.filter((p) => p.status === 'active');
+
   const totals = computeTotals(plans.filter((p) => selectedSet.has(p.id)));
 
   return (
@@ -122,12 +126,17 @@ export default function ExpensePlans() {
           <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             统计 <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{selectedSet.size}</span>/{plans.length} 个计划
           </span>
-          <Button size="mini" color="success" onClick={() => navigate(`/ledgers/${id}/expense-plans/new`)}>
-            <AddOutline /> 添加支出计划
-          </Button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Button size="mini" fill="outline" color={showSettled ? 'primary' : 'default'} onClick={() => setShowSettled((v) => !v)}>
+              {showSettled ? '隐藏结清' : '显示结清'}
+            </Button>
+            <Button size="mini" color="success" onClick={() => navigate(`/ledgers/${id}/expense-plans/new`)}>
+              <AddOutline /> 添加支出计划
+            </Button>
+          </div>
         </div>
 
-        {sortedPlans.map((plan) => {
+        {visiblePlans.map((plan) => {
           const p = progress(plan);
           const termText = plan.termCount > 0 ? `${plan.termCount} 期` : '不限';
           return (
@@ -178,7 +187,7 @@ export default function ExpensePlans() {
             </div>
           );
         })}
-        {plans.length === 0 && (
+        {visiblePlans.length === 0 && (
           <div
             style={{
               textAlign: 'center',
@@ -188,7 +197,7 @@ export default function ExpensePlans() {
               background: 'var(--card)',
             }}
           >
-            点击右上角添加第一个支出计划
+            {plans.length === 0 ? '点击右上角添加第一个支出计划' : '已隐藏全部已结清计划，点击「显示结清」查看'}
           </div>
         )}
       </div>

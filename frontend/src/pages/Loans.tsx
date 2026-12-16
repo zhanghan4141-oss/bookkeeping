@@ -155,6 +155,13 @@ export default function Loans() {
   };
   const sortedLoans = useMemo(() => sortLoans(loans, sort), [loans, sort]);
 
+  // 是否显示已结清（已还清/已关闭）的贷款：默认隐藏，仅显示进行中
+  const [showSettled, setShowSettled] = useState(false);
+  const visibleLoans = useMemo(
+    () => (showSettled ? sortedLoans : sortedLoans.filter((l) => l.status === 'active')),
+    [sortedLoans, showSettled],
+  );
+
   const totals = computeTotals(loans.filter((l) => selectedSet.has(l.id)));
 
   return (
@@ -227,13 +234,16 @@ export default function Loans() {
             统计 <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{selectedSet.size}</span>/{loans.length} 笔贷款
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Button size="mini" fill="outline" color={showSettled ? 'primary' : 'default'} onClick={() => setShowSettled((v) => !v)}>
+              {showSettled ? '隐藏结清' : '显示结清'}
+            </Button>
             <Button size="mini" fill="outline" color="primary" onClick={cycleSort}>
               {currentSort.short}
             </Button>
           </div>
         </div>
 
-        {sortedLoans.map((loan) => {
+        {visibleLoans.map((loan) => {
           const p = progress(loan);
           const statusColor =
             loan.status === 'paid_off'
@@ -316,7 +326,7 @@ export default function Loans() {
             </div>
           );
         })}
-        {loans.length === 0 && (
+        {visibleLoans.length === 0 && (
           <div
             style={{
               textAlign: 'center',
@@ -326,7 +336,7 @@ export default function Loans() {
               background: 'var(--card)',
             }}
           >
-            {isMulti ? '所选账本暂无贷款' : '点击右上角添加第一笔贷款'}
+            {loans.length === 0 ? (isMulti ? '所选账本暂无贷款' : '点击右上角添加第一笔贷款') : '已隐藏全部已结清贷款，点击「显示结清」查看'}
           </div>
         )}
       </div>
