@@ -307,8 +307,8 @@ export default function ExpensePlanDetail() {
             </div>
             <div>
               <div className="text-secondary" style={{ fontSize: 12 }}>已支出</div>
-              <div style={{ fontSize: 18, fontWeight: 700 }}>
-                {plan.paidCount}/{plan.totalCount} 期 · ¥{formatMoney(plan.totalPaid)}
+              <div style={{ fontSize: 18, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                ¥{formatMoney(plan.totalPaid)}
               </div>
             </div>
             <div>
@@ -319,8 +319,11 @@ export default function ExpensePlanDetail() {
             </div>
           </div>
           <div className="text-secondary" style={{ fontSize: 13 }}>
-            开始日期 {plan.startDate.slice(0, 10)} · 类别 {plan.category?.name ?? '—'} ·{' '}
-            {plan.status === 'completed' ? '已完成' : plan.status === 'closed' ? '已关闭' : '进行中'}
+            <span style={{ whiteSpace: 'nowrap' }}>开始日期 {plan.startDate.slice(0, 10)}</span>
+            {' · '}
+            <span style={{ whiteSpace: 'nowrap' }}>类别 {plan.category?.name ?? '—'}</span>
+            {' · '}
+            <span style={{ whiteSpace: 'nowrap' }}>{plan.status === 'completed' ? '已完成' : plan.status === 'closed' ? '已关闭' : '进行中'}</span>
           </div>
           {plan.note && (
             <div className="text-secondary" style={{ fontSize: 13, marginTop: 4, color: '#722ed1' }}>
@@ -341,7 +344,12 @@ export default function ExpensePlanDetail() {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <span style={{ fontWeight: 600 }}>支出计划</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+            <span style={{ fontWeight: 600 }}>支出计划</span>
+            <span style={{ marginLeft: 6, fontSize: 13, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+              （<span style={{ color: 'var(--primary)', fontWeight: 600 }}>{plan.paidCount}</span>/{plan.totalCount}期）
+            </span>
+          </span>
           {!isViewer && plan.status !== 'closed' && plan.pendingCount > 0 && !editingPlan && (
             <Button size="mini" color="primary" fill="outline" onClick={startEditPlan}>
               编辑计划

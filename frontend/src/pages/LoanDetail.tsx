@@ -601,6 +601,7 @@ export default function LoanDetail() {
   const isCustom = loan.repaymentMethod === 'custom';
   const remainingPrincipal = Number(loan.remainingPrincipal ?? 0);
   const remainingInterest = Number(loan.remainingInterest ?? 0);
+  const paidPeriodCount = loan.repayments.filter((r) => r.kind !== 'prepay' && r.status === 'paid').length;
 
   return (
     <div className="page" ref={pageRef}>
@@ -644,8 +645,11 @@ export default function LoanDetail() {
             </div>
           </div>
           <div className="text-secondary" style={{ fontSize: 13 }}>
-            贷款日期 {loan.startDate.slice(0, 10)} · 每月 {loan.repaymentDay} 号还款 ·{' '}
-            {loan.repaymentMethod === 'equal_installment' ? '等额本息' : loan.repaymentMethod === 'equal_principal' ? '等额本金' : loan.repaymentMethod === 'interest_first' ? '先息后本' : '自定义'}
+            <span style={{ whiteSpace: 'nowrap' }}>贷款日期 <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{loan.startDate.slice(0, 10)}</span></span>
+            {' · '}
+            <span style={{ whiteSpace: 'nowrap' }}>每月 <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{loan.repaymentDay}</span> 号还款</span>
+            {' · '}
+            <span style={{ whiteSpace: 'nowrap' }}>{loan.repaymentMethod === 'equal_installment' ? '等额本息' : loan.repaymentMethod === 'equal_principal' ? '等额本金' : loan.repaymentMethod === 'interest_first' ? '先息后本' : '自定义'}</span>
           </div>
           <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {/* 已提前结清后不再提供提前还款 */}
@@ -667,7 +671,12 @@ export default function LoanDetail() {
 
         {/* 还款计划标题 + 编辑计划按钮（仅自定义） */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <span style={{ fontWeight: 600 }}>还款计划</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+            <span style={{ fontWeight: 600 }}>还款计划</span>
+            <span style={{ marginLeft: 6, fontSize: 13, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+              （<span style={{ color: 'var(--primary)', fontWeight: 600 }}>{paidPeriodCount}</span>/{loan.termMonths}期）
+            </span>
+          </span>
           {isCustom && !editingPlan && !isViewer && (
             <Button size="mini" color="primary" fill="outline" onClick={startEditPlan}>编辑计划</Button>
           )}
@@ -827,8 +836,8 @@ export default function LoanDetail() {
                     description={
                       <>
                         <div style={{ fontSize: 12, marginTop: 2, color: 'var(--text-muted)' }}>
-                          <span style={{ color: '#ff8f1f' }}>{r.dueDate.slice(0, 10)}</span>
-                          <span style={{ marginLeft: 8 }}>
+                          <span style={{ color: '#ff8f1f', whiteSpace: 'nowrap' }}>{r.dueDate.slice(0, 10)}</span>
+                          <span style={{ marginLeft: 8, whiteSpace: 'nowrap' }}>
                             本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.principalAmount))}</span>
                             {Number(r.interestAmount) > 0 && <> · 利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.interestAmount))}</span></>}
                           </span>
@@ -836,7 +845,7 @@ export default function LoanDetail() {
                         {Number(r.paidAmount) > 0 &&
                         (Math.abs(Number(r.paidAmount) - Number(r.totalAmount)) > 0.005 ||
                           (r.paidDate && r.paidDate.slice(0, 10) !== r.dueDate.slice(0, 10))) && (
-                          <div style={{ fontSize: 11, color: 'var(--purple)', marginTop: 2 }}>
+                          <div style={{ fontSize: 11, color: 'var(--purple)', marginTop: 2, whiteSpace: 'nowrap' }}>
                             实际{Number(r.paidAmount) > 0 && Math.abs(Number(r.paidAmount) - Number(r.totalAmount)) > 0.005 ? ` ¥${formatMoney(Number(r.paidAmount))}` : ''}
                             {r.paidDate && r.paidDate.slice(0, 10) !== r.dueDate.slice(0, 10) ? ` @ ${r.paidDate.slice(0, 10)}` : ''}
                           </div>
@@ -877,8 +886,8 @@ export default function LoanDetail() {
                   description={
                     <>
                       <div style={{ fontSize: 12, marginTop: 2, color: 'var(--text-muted)' }}>
-                        <span style={{ color: '#ff8f1f' }}>{r.dueDate.slice(0, 10)}</span>
-                        <span style={{ marginLeft: 8 }}>
+                        <span style={{ color: '#ff8f1f', whiteSpace: 'nowrap' }}>{r.dueDate.slice(0, 10)}</span>
+                        <span style={{ marginLeft: 8, whiteSpace: 'nowrap' }}>
                           {isMerged
                             ? <>合计 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.totalAmount))}</span></>
                             : <>本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.principalAmount))}</span> · 利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.interestAmount))}</span></>}
@@ -887,7 +896,7 @@ export default function LoanDetail() {
                       {Number(r.paidAmount) > 0 &&
                       (Math.abs(Number(r.paidAmount) - Number(r.totalAmount)) > 0.005 ||
                         (r.paidDate && r.paidDate.slice(0, 10) !== r.dueDate.slice(0, 10))) && (
-                        <div style={{ fontSize: 11, color: 'var(--purple)', marginTop: 2 }}>
+                        <div style={{ fontSize: 11, color: 'var(--purple)', marginTop: 2, whiteSpace: 'nowrap' }}>
                           实际{Number(r.paidAmount) > 0 && Math.abs(Number(r.paidAmount) - Number(r.totalAmount)) > 0.005 ? ` ¥${formatMoney(Number(r.paidAmount))}` : ''}
                           {r.paidDate && r.paidDate.slice(0, 10) !== r.dueDate.slice(0, 10) ? ` @ ${r.paidDate.slice(0, 10)}` : ''}
                         </div>

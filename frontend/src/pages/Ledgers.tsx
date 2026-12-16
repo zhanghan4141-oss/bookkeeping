@@ -71,7 +71,7 @@ export default function Ledgers() {
   const selectedSpaceId = useSpaceSelection((s) => s.selectedSpaceId);
   const setSpace = useSpaceSelection((s) => s.setSpace);
 
-  const { data: spaces = [] } = useQuery({
+  const { data: spaces = [], isFetched: spacesFetched } = useQuery({
     queryKey: ['spaces'],
     queryFn: async () => (await spaceApi.list()).data as UserSpace[],
   });
@@ -111,7 +111,7 @@ export default function Ledgers() {
     queryKey: ['stats', 'overview', effSpaceId ?? 'default', excludeKey],
     queryFn: async () => (await statApi.overview(excludeIds)).data as StatOverview,
     // 等账本列表加载完再请求，避免用空的排除项误统计全部账本
-    enabled: ledgersFetched,
+    enabled: ledgersFetched && spacesFetched && safeLedgers.length > 0,
   });
 
   // 选中的账本排最上方（在当前空间内）
@@ -282,11 +282,16 @@ export default function Ledgers() {
                       {l.type === 'loan' ? '贷款账本' : l.type === 'daily' ? '日常账本' : '自定义'} · {l.currency}
                     </div>
                     <div style={{ fontSize: 12, marginTop: 2 }}>
-                      收 <span style={{ color: 'var(--income)' }}>¥{formatMoney(s?.income ?? 0)}</span>
-                      {'  '}支 <span style={{ color: 'var(--expense)' }}>¥{formatMoney(s?.expense ?? 0)}</span>
-                      {'  '}结余{' '}
-                      <span style={{ color: 'var(--primary)' }}>
-                        ¥{formatMoney(s?.surplus ?? 0)}
+                      <span style={{ whiteSpace: 'nowrap' }}>
+                        收 <span style={{ color: 'var(--income)' }}>¥{formatMoney(s?.income ?? 0)}</span>
+                      </span>
+                      {'  '}
+                      <span style={{ whiteSpace: 'nowrap' }}>
+                        支 <span style={{ color: 'var(--expense)' }}>¥{formatMoney(s?.expense ?? 0)}</span>
+                      </span>
+                      {'  '}
+                      <span style={{ whiteSpace: 'nowrap' }}>
+                        结余 <span style={{ color: 'var(--primary)' }}>¥{formatMoney(s?.surplus ?? 0)}</span>
                       </span>
                     </div>
                   </div>

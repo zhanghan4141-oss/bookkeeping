@@ -793,7 +793,7 @@ export default function LedgerDetail() {
                       <span style={{ color: 'var(--text-muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
                         「{weekdayZh(new Date(t.occurredAt))}」
                       </span>
-                      <span style={{ fontSize: 15 }}>
+                      <span style={{ fontSize: 15, whiteSpace: 'nowrap' }}>
                         {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
                       </span>
                     </div>
@@ -802,7 +802,7 @@ export default function LedgerDetail() {
                       {isLoanTx && (
                         <span
                           onClick={(e) => { e.stopPropagation(); navigate(`/loans/${t.loanId}`); }}
-                          style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer' }}
+                          style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
                         >
                           〔{t.loan?.name ?? '贷款'}〕
                         </span>
@@ -810,7 +810,7 @@ export default function LedgerDetail() {
                       {!!t.expensePlanId && (
                         <span
                           onClick={(e) => { e.stopPropagation(); navigate(`/expense-plans/${t.expensePlanId}`); }}
-                          style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer' }}
+                          style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
                         >
                           〔{t.expensePlan?.name ?? '支出计划'}〕
                         </span>

@@ -296,7 +296,7 @@ export default function ExpensePlanForm() {
 
         {preview && (
           <div style={{ background: 'var(--fill)', borderRadius: 12, padding: 16, marginTop: 16 }}>
-            <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8 }}>
+            <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8, whiteSpace: 'nowrap' }}>
               计划预览（共 {preview.total}，每期 ¥{formatMoney(Number(form.periodAmount))}）
             </div>
             <div style={{ maxHeight: 360, overflowY: 'auto' }}>

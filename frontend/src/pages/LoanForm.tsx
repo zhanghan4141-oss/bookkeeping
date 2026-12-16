@@ -368,9 +368,9 @@ export default function LoanForm() {
                     <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>金额待填写</div>
                   ) : (
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginTop: 2, color: 'var(--text-secondary)' }}>
-                      <span>本金 ¥{formatMoney(p.principal)}</span>
-                      <span>利息 ¥{formatMoney(p.interest)}</span>
-                      <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(p.total)}</span>
+                      <span style={{ whiteSpace: 'nowrap' }}>本金 ¥{formatMoney(p.principal)}</span>
+                      <span style={{ whiteSpace: 'nowrap' }}>利息 ¥{formatMoney(p.interest)}</span>
+                      <span style={{ fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap' }}>¥{formatMoney(p.total)}</span>
                     </div>
                   )}
                 </div>

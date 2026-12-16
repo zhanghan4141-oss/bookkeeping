@@ -153,16 +153,22 @@ export default function ExpensePlans() {
               />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>
-                  <span style={{ color: 'var(--primary)' }}>{plan.name}</span>
-                  <span style={{ fontSize: 12, color: '#ff8f1f', marginLeft: 8 }}>
+                  <span style={{ color: 'var(--primary)', whiteSpace: 'nowrap' }}>{plan.name}</span>
+                  <span style={{ fontSize: 12, color: '#ff8f1f', marginLeft: 8, whiteSpace: 'nowrap' }}>
                     （{plan.startDate?.slice(0, 10)}）
                   </span>
                 </div>
                 <div className="text-secondary" style={{ fontSize: 12 }}>
-                  每期 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(plan.periodAmount))}</span> · {FREQUENCY_LABEL[plan.frequency]} · <span style={{ fontWeight: 600, color: 'var(--text)' }}>{termText}</span>
+                  <span style={{ whiteSpace: 'nowrap' }}>每期 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(plan.periodAmount))}</span></span>
+                  {' · '}
+                  <span style={{ whiteSpace: 'nowrap' }}>{FREQUENCY_LABEL[plan.frequency]}</span>
+                  {' · '}
+                  <span style={{ whiteSpace: 'nowrap' }}><span style={{ fontWeight: 600, color: 'var(--text)' }}>{termText}</span></span>
                 </div>
                 <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>
-                  已支出 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(plan.totalPaid)}</span> · 待支出 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(plan.totalRemaining)}</span>
+                  <span style={{ whiteSpace: 'nowrap' }}>已支出 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(plan.totalPaid)}</span></span>
+                  {' · '}
+                  <span style={{ whiteSpace: 'nowrap' }}>待支出 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(plan.totalRemaining)}</span></span>
                 </div>
                 <ProgressBar percent={p} style={{ '--track-width': '4px', marginTop: 6 }} />
               </div>

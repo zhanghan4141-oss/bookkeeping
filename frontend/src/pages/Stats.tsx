@@ -1353,7 +1353,7 @@ export default function Stats() {
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 15 }}>{t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}</div>
                             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                              <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d' }}>{formatDateTime(new Date(t.occurredAt))}</span>
+                              <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d', whiteSpace: 'nowrap' }}>{formatDateTime(new Date(t.occurredAt))}</span>
                               {t.note && <ExpandableNote text={t.note} />}
                               {isLoanTx && (
                                 <span
@@ -1361,7 +1361,7 @@ export default function Stats() {
                                     e.stopPropagation();
                                     navigate(`/loans/${t.loanId}`);
                                   }}
-                                  style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer' }}
+                                  style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
                                 >
                                   〔{t.loan?.name ?? '贷款'}〕
                                 </span>
@@ -1372,12 +1372,12 @@ export default function Stats() {
                                     e.stopPropagation();
                                     navigate(`/expense-plans/${t.expensePlanId}`);
                                   }}
-                                  style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer' }}
+                                  style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
                                 >
                                   〔{t.expensePlan?.name ?? '支出计划'}〕
                                 </span>
                               )}
-                              {showLedgerName && t.ledger?.name && <span style={{ marginLeft: 6, color: '#ff8f1f' }}>〔{t.ledger.name}〕</span>}
+                              {showLedgerName && t.ledger?.name && <span style={{ marginLeft: 6, color: '#ff8f1f', whiteSpace: 'nowrap' }}>〔{t.ledger.name}〕</span>}
                             </div>
                           </div>
                           <span style={{ fontSize: 14, fontWeight: 600, color: t.type === 'income' ? 'var(--income)' : 'var(--expense)' }}>{t.type === 'income' ? '+' : '-'}¥{formatMoney(t.amount)}</span>

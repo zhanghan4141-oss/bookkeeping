@@ -159,7 +159,17 @@ export default function Loans() {
 
   return (
     <div className="page" ref={pageRef}>
-      <NavBar onBack={() => navigate(-1)} style={{ background: 'var(--card)' }}>
+      <NavBar
+        onBack={() => navigate(-1)}
+        style={{ background: 'var(--card)' }}
+        right={
+          !isMulti ? (
+            <Button size="mini" color="primary" onClick={() => navigate(`/ledgers/${id}/loans/new`)}>
+              <AddOutline /> 添加贷款
+            </Button>
+          ) : undefined
+        }
+      >
         贷款管理
       </NavBar>
 
@@ -220,11 +230,6 @@ export default function Loans() {
             <Button size="mini" fill="outline" color="primary" onClick={cycleSort}>
               {currentSort.short}
             </Button>
-            {!isMulti && (
-              <Button size="mini" color="primary" onClick={() => navigate(`/ledgers/${id}/loans/new`)}>
-                <AddOutline /> 添加贷款
-              </Button>
-            )}
           </div>
         </div>
 
@@ -295,10 +300,16 @@ export default function Loans() {
                   )}
                 </div>
                 <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>
-                  本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(loan.principal))}</span> · 年利率 <span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.annualRate}%</span> · <span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.termMonths}</span>期
+                  <span style={{ whiteSpace: 'nowrap' }}>本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(loan.principal))}</span></span>
+                  {' · '}
+                  <span style={{ whiteSpace: 'nowrap' }}>年利率 <span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.annualRate}%</span></span>
+                  {' · '}
+                  <span style={{ whiteSpace: 'nowrap' }}><span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.termMonths}</span>期</span>
                 </div>
                 <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>
-                  剩余本金 <span style={{ fontWeight: 600, color: activeSortKey === 'remainingPrincipal' ? '#ff8f1f' : 'var(--text)' }}>¥{formatMoney(loan.remainingPrincipal ?? 0)}</span> · 剩余利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(loan.remainingInterest ?? 0)}</span>
+                  <span style={{ whiteSpace: 'nowrap' }}>剩余本金 <span style={{ fontWeight: 600, color: activeSortKey === 'remainingPrincipal' ? '#ff8f1f' : 'var(--text)' }}>¥{formatMoney(loan.remainingPrincipal ?? 0)}</span></span>
+                  {' · '}
+                  <span style={{ whiteSpace: 'nowrap' }}>剩余利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(loan.remainingInterest ?? 0)}</span></span>
                 </div>
                 <ProgressBar percent={p} style={{ '--track-width': '4px', marginTop: 6 }} />
               </div>
