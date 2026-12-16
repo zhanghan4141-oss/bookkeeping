@@ -49,12 +49,14 @@ export class RepaymentService {
     // 计算每个贷款的剩余未还本金与剩余未还期数（按期还款、未还清部分）
     const loanIds = [...new Set(repayments.map((r) => r.loanId))];
     const remainingByLoan = new Map<string, { principal: number; periods: number }>();
+    // 先为每个出现在窗口的贷款建条目，避免「仅有未来提前还款、无未结清分期」的贷款落到 0/0 兜底
+    for (const id of loanIds) remainingByLoan.set(id, { principal: 0, periods: 0 });
     if (loanIds.length > 0) {
       const outstanding = await this.prisma.loanRepayment.findMany({
         where: {
           loanId: { in: loanIds },
           kind: 'period',
-          status: { in: ['pending', 'partial'] },
+          status: { not: 'paid' },
         },
         select: {
           loanId: true,

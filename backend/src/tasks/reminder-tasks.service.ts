@@ -12,11 +12,18 @@ export class ReminderTasksService {
     private readonly mailService: MailService,
   ) {}
 
-  /** 每日 08:00 扫描 */
+  /** 每日 00:00 自动结清「还款日已过」的期 */
+  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  async settleExpiredJob() {
+    this.logger.log('开始自动结清过期还款期');
+    await this.settleExpired();
+    this.logger.log('过期还款期结清完成');
+  }
+
+  /** 每日 08:00 发送还款提醒 */
   @Cron(CronExpression.EVERY_DAY_AT_8AM)
   async handleDailyReminder() {
     this.logger.log('开始执行每日还款提醒');
-    await this.settleExpired();
     await this.sendReminders();
     this.logger.log('每日还款提醒完成');
   }

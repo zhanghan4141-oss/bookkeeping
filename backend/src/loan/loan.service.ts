@@ -1184,8 +1184,6 @@ export class LoanService {
   }
 
   async findAll(ledgerId: string) {
-    // 先把到期的期自动标记为已还
-    await this.autoSettleExpiredByLedger(ledgerId);
     const loans = await this.prisma.loan.findMany({
       where: { ledgerId },
       include: {
@@ -1199,40 +1197,12 @@ export class LoanService {
   }
 
   async findOne(id: string) {
-    // 先把到期的期自动标记为已还
-    await this.autoSettleExpired(id);
     const loan = await this.prisma.loan.findUnique({
       where: { id },
       include: { repayments: { orderBy: [{ dueDate: 'asc' }, { periodNo: 'asc' }] } },
     });
     if (!loan) throw new NotFoundException('贷款不存在');
     return this.withDerived(loan);
-  }
-
-  /** 自动把「还款日已过」的期标记为已还（到期自动已还） */
-  private async autoSettleExpired(loanId: string) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    await this.prisma.$executeRaw`
-      UPDATE \`LoanRepayment\`
-      SET \`status\` = 'paid', \`paidAmount\` = \`totalAmount\`, \`paidDate\` = \`dueDate\`
-      WHERE \`loanId\` = ${loanId}
-        AND \`dueDate\` < ${today}
-        AND \`status\` IN ('pending', 'partial', 'overdue')
-    `;
-  }
-
-  private async autoSettleExpiredByLedger(ledgerId: string) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    await this.prisma.$executeRaw`
-      UPDATE \`LoanRepayment\` r
-      JOIN \`Loan\` l ON l.\`id\` = r.\`loanId\`
-      SET r.\`status\` = 'paid', r.\`paidAmount\` = r.\`totalAmount\`, r.\`paidDate\` = r.\`dueDate\`
-      WHERE l.\`ledgerId\` = ${ledgerId}
-        AND r.\`dueDate\` < ${today}
-        AND r.\`status\` IN ('pending', 'partial', 'overdue')
-    `;
   }
 
   /** 附加实际年利率（XIRR）与剩余未还本金/利息 */
