@@ -20,12 +20,14 @@ export default function Login() {
   const [isIOS, setIsIOS] = useState(false);
   const [form] = Form.useForm();
   const [emailFocused, setEmailFocused] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  /** 点后缀：无 @ 则补全；已有 @ 则替换域名部分 */
+  /** 点后缀：无 @ 则补全；已有 @ 则替换域名部分；选完收起下拉 */
   const applyEmailSuffix = (suffix: string) => {
     const cur = (form.getFieldValue('email') as string) || '';
     const at = cur.indexOf('@');
     form.setFieldValue('email', at >= 0 ? cur.slice(0, at) + suffix : cur + suffix);
+    setEmailFocused(false);
   };
 
   useEffect(() => {
@@ -66,6 +68,15 @@ export default function Login() {
   };
 
   const onFinish = async (values: { email: string; password: string; nickname?: string }) => {
+    if (!values.email || !values.email.trim()) {
+      setFormError('请输入邮箱');
+      return;
+    }
+    if (!values.password || !values.password.trim()) {
+      setFormError('请输入密码');
+      return;
+    }
+    setFormError(null);
     setLoading(true);
     try {
       const res = isRegister
@@ -106,94 +117,100 @@ export default function Login() {
   };
 
   return (
-    <div
-      style={{
-        maxWidth: 520,
-        margin: '0 auto',
-        minHeight: '100vh',
-        background: 'var(--card)',
-        padding: '40px 24px',
-      }}
-    >
-      <h1 style={{ fontSize: 28, marginBottom: 8 }}>记账本</h1>
-      <p className="text-secondary" style={{ marginBottom: 32 }}>
-        {isRegister ? '创建账号，和家人一起记账' : '欢迎回来'}
-      </p>
-
-      <Form
-        form={form}
-        layout="vertical"
-        onFinish={onFinish}
-        footer={
-          <Button block type="submit" color="primary" size="large" loading={loading}>
-            {isRegister ? '注册' : '登录'}
-          </Button>
-        }
-      >
-        {isRegister && (
-          <Form.Item name="nickname" label="昵称" rules={[{ required: true, message: '请输入昵称' }]}>
-            <Input placeholder="你的昵称" clearable onlyShowClearWhenFocus={false} />
-          </Form.Item>
-        )}
-        <Form.Item
-          name="email"
-          label="邮箱"
-          rules={[
-            { required: true, message: '请输入邮箱' },
-            { type: 'email', message: '邮箱格式不正确' },
-          ]}
-        >
-          <Input
-            placeholder="example@email.com"
-            type="email"
-            clearable
-            onlyShowClearWhenFocus={false}
-            onFocus={() => setEmailFocused(true)}
-            onBlur={() => setTimeout(() => setEmailFocused(false), 120)}
-          />
-        </Form.Item>
-        {emailFocused && (
-          <div style={{ marginTop: -6, marginBottom: 12, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {EMAIL_SUFFIXES.map((s) => (
-              <span
-                key={s}
-                data-suffix={s}
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => applyEmailSuffix(s)}
-                style={{
-                  padding: '4px 12px',
-                  borderRadius: 14,
-                  background: 'var(--fill)',
-                  color: 'var(--text-secondary)',
-                  fontSize: 13,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {s}
-              </span>
-            ))}
+    <div className="login-page">
+      <div className="login-inner">
+        <header className="login-hero">
+          <div className="login-emblem" aria-hidden="true">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
+              <rect x="4" y="3" width="16" height="18" rx="3" stroke="#fff" strokeWidth="1.8" />
+              <path d="M8 9h8M8 13h8M8 17h5" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
           </div>
-        )}
-        <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}>
-          <Input placeholder="至少 6 位" type="password" clearable onlyShowClearWhenFocus={false} />
-        </Form.Item>
-      </Form>
+          <h1 className="login-title">记账本</h1>
+        </header>
 
-      <div style={{ textAlign: 'center', marginTop: 16 }}>
-        <a onClick={() => setIsRegister(!isRegister)} style={{ color: 'var(--primary)' }}>
-          {isRegister ? '已有账号？去登录' : '没有账号？去注册'}
-        </a>
-      </div>
+        <div className="login-card">
+          <Form
+            form={form}
+            layout="horizontal"
+            onFinish={onFinish}
+            onFieldsChange={(_, allFields) => {
+              const err = allFields.find((f) => f.errors && f.errors.length)?.errors?.[0];
+              setFormError(err ? String(err) : null);
+            }}
+            footer={
+              <Button block type="submit" color="primary" size="large" loading={loading}>
+                {isRegister ? '注册' : '登录'}
+              </Button>
+            }
+          >
+            {isRegister && (
+              <Form.Item name="nickname" label="昵称" rules={[{ required: true, message: '请输入昵称' }]}>
+                <Input placeholder="你的昵称" clearable onlyShowClearWhenFocus={false} />
+              </Form.Item>
+            )}
+            <div className="login-email-field">
+              <Form.Item
+                name="email"
+                label="邮箱"
+                validateTrigger="onBlur"
+                rules={[
+                  {
+                    validator: (_: any, value: any) => {
+                      const v = typeof value === 'string' ? value.trim() : '';
+                      if (!v) return Promise.resolve(); // 空值：失焦不校验（提交时在 onFinish 另行拦截）
+                      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
+                        return Promise.reject(new Error('邮箱格式不正确'));
+                      }
+                      return Promise.resolve();
+                    },
+                  },
+                ]}
+              >
+                <Input
+                  placeholder="example@email.com"
+                  type="email"
+                  clearable
+                  onlyShowClearWhenFocus={false}
+                  onFocus={() => setEmailFocused(true)}
+                  onBlur={() => setTimeout(() => setEmailFocused(false), 120)}
+                />
+              </Form.Item>
+              {emailFocused && (
+                <div className="login-chips">
+                  {EMAIL_SUFFIXES.map((s) => (
+                    <span
+                      key={s}
+                      data-suffix={s}
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={() => applyEmailSuffix(s)}
+                      className="login-chip"
+                    >
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <Form.Item name="password" label="密码">
+              <Input placeholder="至少 6 位" type="password" clearable onlyShowClearWhenFocus={false} />
+            </Form.Item>
+          </Form>
 
-      {/* 下载 App / PWA 入口（App 内不显示） */}
-      {!Capacitor.isNativePlatform() && (
-        <div style={{ marginTop: 28, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
-          <Button block fill="outline" onClick={downloadApp}>
-            下载 Android App
-          </Button>
-          {deferredPrompt && (
-            <div style={{ marginTop: 12 }}>
+          {formError && <div className="login-form-error">{formError}</div>}
+
+          <div className="login-switch">
+            <a onClick={() => setIsRegister(!isRegister)}>{isRegister ? '已有账号？去登录' : '没有账号？去注册'}</a>
+          </div>
+        </div>
+
+        {/* 下载 App / PWA 入口（App 内不显示） */}
+        {!Capacitor.isNativePlatform() && (
+          <div className="login-download">
+            <Button block fill="outline" onClick={downloadApp}>
+              下载 Android App
+            </Button>
+            {deferredPrompt && (
               <Button block fill="none" disabled={installState !== 'idle'} onClick={installPwa}>
                 {installState === 'installing'
                   ? 'PWA正在安装...'
@@ -201,15 +218,11 @@ export default function Login() {
                     ? 'PWA已经安装，请等待弹窗添加到桌面'
                     : '安装到桌面（PWA）'}
               </Button>
-            </div>
-          )}
-          {isIOS && (
-            <div className="text-secondary" style={{ fontSize: 12, textAlign: 'center', marginTop: 12 }}>
-              iOS 添加到主屏幕：Safari 点「分享」→「添加到主屏幕」
-            </div>
-          )}
-        </div>
-      )}
+            )}
+            {isIOS && <div className="login-ios-tip">iOS 添加到主屏幕：Safari 点「分享」→「添加到主屏幕」</div>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

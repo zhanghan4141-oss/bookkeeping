@@ -180,3 +180,227 @@ body.record-open .adm-picker-popup .adm-popup-body {
 .hide-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* ============ 登录页 ============ */
+.login-page {
+  position: relative;
+  min-height: 100vh;
+  max-width: 520px;
+  margin: 0 auto;
+  background:
+    radial-gradient(140% 55% at 50% -10%, #dbe7ff 0%, rgba(219, 231, 255, 0) 62%),
+    linear-gradient(180deg, #f7f9fc 0%, #f2f5fa 100%);
+  color: #1a1a1a;
+  display: flex;
+  flex-direction: column;
+}
+
+.login-inner {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: calc(64px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom));
+}
+
+/* 品牌区：居中 */
+.login-hero {
+  text-align: center;
+  margin-bottom: 28px;
+  animation: login-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.login-emblem {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 22px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #1677ff 0%, #00b4d8 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 14px 30px rgba(22, 119, 255, 0.28);
+}
+.login-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  line-height: 1.2;
+  color: #1a1a1a;
+}
+
+/* 表单卡片 */
+.login-card {
+  background: #ffffff;
+  color: #1a1a1a;
+  border: 1px solid #eef0f4;
+  border-radius: 20px;
+  padding: 28px 22px 20px;
+  box-shadow: 0 12px 40px rgba(17, 24, 39, 0.06);
+  animation: login-rise 0.5s 0.06s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  --adm-color-text: #1a1a1a;
+  --adm-color-text-secondary: #666666;
+  --adm-color-weak: #999999;
+  --adm-color-border: #e6e8eb;
+  --adm-color-background: #ffffff;
+  --adm-color-box: #f5f6f8;
+  --adm-color-primary: #1677ff;
+}
+
+.login-card .adm-form-item-label {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: #333;
+}
+.login-card .adm-input {
+  background: #ffffff;
+  border: 1.5px solid #eef0f4;
+  border-radius: 12px;
+  padding: 2px 12px;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+.login-card .adm-input:focus-within {
+  border-color: #1677ff;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(22, 119, 255, 0.1);
+}
+.login-card .adm-input-element {
+  font-size: 16px;
+  padding: 12px 0;
+  color: #1a1a1a;
+}
+.login-card .adm-input-element::placeholder {
+  color: #b0b7c0;
+}
+
+.login-email-field {
+  position: relative;
+}
+/* 水平表单：标签位于输入框左侧并垂直居中，去掉 antd 默认的左右缩进以便下拉对齐输入框 */
+.login-card .adm-form-item-horizontal {
+  padding-left: 0;
+}
+.login-card .adm-form-item-horizontal .adm-list-item-content {
+  align-items: center;
+  padding-right: 0;
+}
+.login-card .adm-form-item-horizontal .adm-list-item-content-main {
+  padding: 0;
+}
+.login-card .adm-form-item-horizontal .adm-list-item-content-prefix {
+  width: auto;
+  flex: none;
+  padding: 0;
+  margin-right: 8px;
+}
+.login-card .adm-form-item-horizontal .adm-form-item-label {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+
+/* 让邮箱后缀下拉不被 List 的 overflow:hidden 裁剪 */
+.login-card .adm-list-body {
+  overflow: visible;
+}
+/* 隐藏字段内联错误，统一在登录按钮下方提示 */
+.login-card .adm-form-item-feedback-error {
+  display: none;
+}
+.login-form-error {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(255, 77, 79, 0.08);
+  color: #ff4d4f;
+  font-size: 14px;
+  text-align: center;
+}
+.login-chips {
+  position: absolute;
+  top: 100%;
+  left: 48px; /* 与输入框左缘对齐（标签宽度 48px） */
+  right: 0;
+  margin-top: 6px;
+  z-index: 10;
+  background: #ffffff;
+  border: 1px solid #eef0f4;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(17, 24, 39, 0.12);
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.login-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #1677ff;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+.login-chip:active {
+  background: #dce9ff;
+  transform: scale(0.94);
+}
+
+/* 主按钮 */
+.login-card .adm-button-primary {
+  background: #1677ff;
+  border: none;
+  border-radius: 12px;
+  height: 50px;
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: 0 10px 22px rgba(22, 119, 255, 0.24);
+}
+.login-card .adm-button-primary:active {
+  background: #0f66e0;
+}
+
+.login-switch {
+  text-align: center;
+  margin-top: 4px;
+}
+.login-switch a {
+  color: #1677ff;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* 下载入口 */
+.login-download {
+  margin-top: 22px;
+  padding: 0 4px;
+}
+.login-download .adm-button {
+  margin-top: 10px;
+  color: #1677ff;
+  border-color: #bcd8ff;
+}
+.login-download .adm-button-fill-none {
+  color: #5a6472;
+  border-color: transparent;
+  background: transparent;
+}
+.login-ios-tip {
+  font-size: 12px;
+  text-align: center;
+  margin-top: 12px;
+  color: #8a919c;
+}
+
+@keyframes login-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-hero, .login-card { animation: none; }
+}
