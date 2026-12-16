@@ -19,6 +19,7 @@ export default function Categories() {
   const isActive = useContext(TabActiveContext);
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
+  const [addForm] = Form.useForm();
   // 删除类别：目标类别选择（空 = 未分类）
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [deleteTarget, setDeleteTarget] = useState('');
@@ -48,6 +49,7 @@ export default function Categories() {
       });
       Toast.show({ content: '添加成功' });
       setShowAdd(false);
+      addForm.resetFields();
       refetch();
       invalidateFinancialData(queryClient);
     } catch (e: any) {
@@ -183,6 +185,7 @@ export default function Categories() {
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>添加分类</h3>
           <Form
+            form={addForm}
             layout="vertical"
             onFinish={handleAdd}
             initialValues={{ type: 'expense' }}

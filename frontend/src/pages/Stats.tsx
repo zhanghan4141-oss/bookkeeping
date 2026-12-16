@@ -6,6 +6,7 @@ import { LeftOutline, RightOutline } from 'antd-mobile-icons';
 import { Lunar, LunarMonth, Solar } from 'lunar-javascript';
 import { statApi } from '../api/misc';
 import { ledgerApi } from '../api/ledger';
+import { spaceApi } from '../api/space';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
 import Chart from '../components/Chart';
@@ -18,9 +19,10 @@ import QuickAddCategoryPopup from '../components/QuickAddCategoryPopup';
 import ClearableTextArea from '../components/ClearableTextArea';
 import ChoiceButtons from '../components/ChoiceButtons';
 import { useStatLedgerSelection } from '../stores/statLedgerSelection';
+import { useSpaceSelection } from '../stores/spaceSelection';
 import { useThemeStore } from '../stores/themeStore';
 import { TabActiveContext } from '../components/KeepAlive';
-import type { Category, Ledger, StatSummary, Transaction } from '../types';
+import type { Category, Ledger, StatSummary, Transaction, UserSpace } from '../types';
 import { formatMoney } from '../lib/format';
 import { usePopupBack } from '../hooks/usePopupBack';
 import { useStuck } from '../hooks/useStuck';
@@ -326,8 +328,9 @@ export default function Stats() {
   } | null>(null);
   const selectedIds = useStatLedgerSelection((s) => s.selectedIds);
   const deselectedIds = useStatLedgerSelection((s) => s.deselectedIds);
-  const selectOne = useStatLedgerSelection((s) => s.selectOne);
   const setSelected = useStatLedgerSelection((s) => s.setSelected);
+  // 账本页当前所选空间：用于账本多选弹窗「仅当前空间默认展开」
+  const currentSpaceId = useSpaceSelection((s) => s.selectedSpaceId);
 
   // 统计日期范围（默认当前公历月）
   const [range, setRange] = useState(() => monthRangeOf(new Date(), 'solar'));
@@ -340,12 +343,38 @@ export default function Stats() {
     queryFn: async () => (await ledgerApi.list()).data as Ledger[],
   });
 
-  // 账本选中切换（「空=全部」模型 + 哨兵「0个」）：
-  // 全部→排除该项；0个→只选该项；部分→切换（移除后为空则 0 个）
+  const { data: spaces = [] } = useQuery({
+    queryKey: ['spaces'],
+    queryFn: async () => (await spaceApi.list()).data as UserSpace[],
+  });
+
+  // 当前空间（账本页所选空间）下的账本 id；null = 默认分组
+  const currentSpaceLedgerIds = useMemo(() => {
+    const spaceById = new Map(spaces.map((s) => [s.id, s] as const));
+    return ledgers
+      .filter((l) => {
+        const sid = l.role === 'owner' && l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
+        return sid === null ? currentSpaceId == null : sid === currentSpaceId;
+      })
+      .map((l) => l.id);
+  }, [ledgers, spaces, currentSpaceId]);
+
+  // 有效选中：空 = 默认选中当前空间全部账本（空间为空则 0 个）；__none__ = 0 个；否则按显式列表
+  const effectiveSelectedIds = useMemo(() => {
+    if (selectedIds.length === 0) {
+      return currentSpaceLedgerIds.length ? currentSpaceLedgerIds : [NONE_LEDGER_MARKER];
+    }
+    return selectedIds;
+  }, [selectedIds, currentSpaceLedgerIds]);
+
+  // 账本选中切换（「空=当前空间全部」模型 + 哨兵「0个」）：
+  // 空（当前空间全选）→ 排除该项（其他空间则加入）；0个→只选该项；部分→切换
   const handleToggle = (id: string) => {
     if (selectedIds.length === 0) {
-      const rest = ledgers.map((l) => l.id).filter((x) => x !== id);
-      setSelected(rest.length ? rest : [NONE_LEDGER_MARKER]);
+      const next = currentSpaceLedgerIds.includes(id)
+        ? currentSpaceLedgerIds.filter((x) => x !== id)
+        : [...currentSpaceLedgerIds, id];
+      setSelected(next.length ? next : [NONE_LEDGER_MARKER]);
     } else if (selectedIds[0] === NONE_LEDGER_MARKER) {
       setSelected([id]);
     } else if (selectedIds.includes(id)) {
@@ -356,28 +385,28 @@ export default function Stats() {
     }
   };
 
-  // 若没有选中任何账本，默认选中最近编辑的账本
-  const latestLedger = useMemo(() => {
-    if (ledgers.length === 0) return null;
-    return [...ledgers].sort((a, b) => {
-      const ta = a.updatedAt ?? a.createdAt ?? '';
-      const tb = b.updatedAt ?? b.createdAt ?? '';
-      return tb.localeCompare(ta);
-    })[0];
-  }, [ledgers]);
-
-  // 仅首次（无持久化选择时）默认选中最近编辑的账本；之后允许空选（空选=统计全部账本）
-  const initializedRef = useRef(false);
-  useEffect(() => {
-    if (initializedRef.current || !latestLedger) return;
-    if (selectedIds.length === 0) {
-      selectOne(latestLedger.id);
+  // 空间整体切换：该空间已全选 → 取消该空间全部；否则 → 选中该空间全部
+  const handleToggleSpace = (spaceIds: string[]) => {
+    const spaceSet = new Set(spaceIds);
+    const currentSet =
+      selectedIds.length === 0
+        ? new Set(currentSpaceLedgerIds)
+        : selectedIds[0] === NONE_LEDGER_MARKER
+          ? new Set<string>()
+          : new Set(selectedIds);
+    const spaceAllSelected = spaceIds.every((id) => currentSet.has(id));
+    let next: string[];
+    if (spaceAllSelected) {
+      next = [...currentSet].filter((id) => !spaceSet.has(id));
+    } else {
+      next = [...currentSet];
+      for (const id of spaceIds) if (!currentSet.has(id)) next.push(id);
     }
-    initializedRef.current = true;
-  }, [latestLedger, selectedIds.length, selectOne]);
+    setSelected(next.length === ledgers.length ? ledgers.map((l) => l.id) : next.length === 0 ? [NONE_LEDGER_MARKER] : next);
+  };
 
   const { data: summary } = useQuery({
-    queryKey: ['stats', 'summary', selectedIds, calendar, range.start, range.end, trendMode],
+    queryKey: ['stats', 'summary', effectiveSelectedIds, calendar, range.start, range.end, trendMode],
     queryFn: async () => {
       const params: Record<string, string> = {
         calendar,
@@ -386,7 +415,7 @@ export default function Stats() {
       };
       // 手动切换日/月/年 → 强制趋势粒度（后端 forcePeriod）
       if (trendMode !== 'auto') params.forcePeriod = trendMode;
-      if (selectedIds.length) params.ledgerIds = selectedIds.join(',');
+      if (effectiveSelectedIds.length) params.ledgerIds = effectiveSelectedIds.join(',');
       return (await statApi.summary(params)).data as StatSummary;
     },
   });
@@ -403,7 +432,7 @@ export default function Stats() {
   } | null>(null);
 
   const { data: categoryTxList = EMPTY_TX } = useQuery({
-    queryKey: ['stats', 'category-transactions', activeCategory?.categoryId, range.start, range.end, selectedIds],
+    queryKey: ['stats', 'category-transactions', activeCategory?.categoryId, range.start, range.end, effectiveSelectedIds],
     queryFn: async () => {
       if (!activeCategory) return [];
       const params: Record<string, string> = {
@@ -411,7 +440,7 @@ export default function Stats() {
         startDate: range.start,
         endDate: range.end,
       };
-      if (selectedIds.length) params.ledgerIds = selectedIds.join(',');
+      if (effectiveSelectedIds.length) params.ledgerIds = effectiveSelectedIds.join(',');
       return (await statApi.categoryTransactions(params)).data as Transaction[];
     },
     enabled: !!activeCategory,
@@ -441,7 +470,7 @@ export default function Stats() {
   );
 
   const queryClient = useQueryClient();
-  const showLedgerName = selectedIds.length !== 1;
+  const showLedgerName = effectiveSelectedIds.length !== 1;
 
   // 类别详情：批量选择 + 编辑 + 转移 + 批量改类别
   const [selectedTxIds, setSelectedTxIds] = useState<Set<string>>(new Set());
@@ -856,11 +885,11 @@ export default function Stats() {
         seen.add(id);
       }
     };
-    selectedIds.forEach(push);
+    effectiveSelectedIds.forEach(push);
     deselectedIds.forEach(push);
     ledgers.forEach((l) => push(l.id));
     return result;
-  }, [ledgers, selectedIds, deselectedIds]);
+  }, [ledgers, effectiveSelectedIds, deselectedIds]);
 
   const pieOption = useMemo(() => {
     const expenseCats = (summary?.byCategory ?? []).filter((c) => c.type === 'expense');
@@ -980,7 +1009,7 @@ export default function Stats() {
           <div className="hide-scrollbar" style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1 }}>
             <span className="text-secondary" style={{ fontSize: 13, flexShrink: 0 }}>账本</span>
             {orderedLedgers.map((l) => {
-              const selected = selectedIds.length === 0 || selectedIds.includes(l.id);
+              const selected = effectiveSelectedIds.includes(l.id);
               return (
                 <span
                   key={l.id}
@@ -1151,11 +1180,14 @@ export default function Stats() {
         visible={showLedgerPicker}
         onClose={() => setShowLedgerPicker(false)}
         ledgers={ledgers}
-        selectedIds={selectedIds}
+        spaces={spaces}
+        selectedIds={effectiveSelectedIds}
         onToggle={handleToggle}
-        onSelectAll={() => setSelected([])}
+        onToggleSpace={handleToggleSpace}
+        onSelectAll={() => setSelected(ledgers.map((l) => l.id))}
         onSelectNone={() => setSelected([NONE_LEDGER_MARKER])}
         getContainer={() => pageRef.current ?? document.body}
+        currentSpaceId={currentSpaceId}
       />
 
       {/* 类别流水弹窗 */}
@@ -1207,7 +1239,7 @@ export default function Stats() {
                   <Button size="mini" fill="outline" onClick={toggleSelectAllTx}>
                     {selectedTxIds.size === deletableCategoryTx.length ? '取消全选' : '全选'}
                   </Button>
-                  {selectedIds.length === 1 && (
+                  {effectiveSelectedIds.length === 1 && (
                     <Button size="mini" fill="outline" onClick={openBatchModifyTx} disabled={selectedTxIds.size === 0}>
                       修改
                     </Button>
@@ -1297,7 +1329,7 @@ export default function Stats() {
                     <Button size="mini" fill="outline" onClick={toggleSelectAllTx}>
                       {selectedTxIds.size === deletableCategoryTx.length ? '取消全选' : '全选'}
                     </Button>
-                    {selectedIds.length === 1 && (
+                    {effectiveSelectedIds.length === 1 && (
                       <Button size="mini" fill="outline" onClick={openBatchModifyTx} disabled={selectedTxIds.size === 0}>修改</Button>
                     )}
                     <Button size="mini" color="danger" onClick={handleBatchDeleteTx} disabled={selectedTxIds.size === 0}>删除选中</Button>
@@ -1415,7 +1447,7 @@ export default function Stats() {
       <BatchModifyPopup
         visible={batchModifyOpen}
         onClose={() => setBatchModifyOpen(false)}
-        ledgerId={selectedIds.length === 1 ? selectedIds[0] : ''}
+        ledgerId={effectiveSelectedIds.length === 1 ? selectedIds[0] : ''}
         txIds={batchModifyTxIds}
         txIdsByType={batchModifyTxIdsByType}
         txSummary={batchModifyTxSummary}

@@ -129,6 +129,12 @@ body {
   color: var(--text);
 }
 
+/* 无标题的 NavBar：折叠居中的标题槽，让左右内容（空间选择 / 新建账本）各占两侧，消除中间空白 */
+.adm-nav-bar.nav-no-title .adm-nav-bar-title {
+  flex: none;
+  padding: 0;
+}
+
 /* 弹窗内容超出屏幕时可滚动，避免超出部分看不到；留出顶部遮罩可点关闭 */
 .adm-popup-body {
   max-height: 85vh;

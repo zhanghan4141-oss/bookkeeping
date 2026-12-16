@@ -30,6 +30,7 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
   const isActive = useContext(TabActiveContext);
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
+  const [addForm] = Form.useForm();
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [deleteTarget, setDeleteTarget] = useState('');
 
@@ -68,6 +69,7 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
       });
       Toast.show({ content: '添加成功' });
       setShowAdd(false);
+      addForm.resetFields();
       refresh();
     } catch (e: any) {
       Toast.show({ content: e.response?.data?.message ?? '添加失败' });
@@ -180,6 +182,7 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>添加分类</h3>
           <Form
+            form={addForm}
             layout="vertical"
             onFinish={handleAdd}
             initialValues={{ type: 'expense' }}

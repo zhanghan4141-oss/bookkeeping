@@ -6,13 +6,15 @@ import { repaymentApi } from '../api/misc';
 import { loanApi } from '../api/loan';
 import { expensePlanApi } from '../api/expense';
 import { ledgerApi } from '../api/ledger';
+import { spaceApi } from '../api/space';
 import { useRepaymentLedgerSelection } from '../stores/repaymentLedgerSelection';
+import { useSpaceSelection } from '../stores/spaceSelection';
 import LedgerSelectPopup, { NONE_LEDGER_MARKER } from '../components/LedgerSelectPopup';
 import ExpandableNote from '../components/ExpandableNote';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useBusy } from '../hooks/useBusy';
 import { usePopupBack } from '../hooks/usePopupBack';
-import type { Ledger } from '../types';
+import type { Ledger, UserSpace } from '../types';
 import { formatDate, formatMoney } from '../lib/format';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { Lunar, LunarMonth, Solar } from 'lunar-javascript';
@@ -127,6 +129,8 @@ export default function Repayments() {
   const selectedIds = useRepaymentLedgerSelection((s) => s.selectedIds);
   const deselectedIds = useRepaymentLedgerSelection((s) => s.deselectedIds);
   const setSelected = useRepaymentLedgerSelection((s) => s.setSelected);
+  // 账本页当前所选空间：用于账本多选弹窗「仅当前空间默认展开」
+  const currentSpaceId = useSpaceSelection((s) => s.selectedSpaceId);
   const [showPicker, setShowPicker] = useState(false);
   const pageRef = useRef<HTMLDivElement>(null);
   // 截止日期选择弹窗
@@ -153,12 +157,38 @@ export default function Repayments() {
     queryFn: async () => (await ledgerApi.list()).data as Ledger[],
   });
 
-  // 账本选中切换（「空=全部」模型 + 哨兵「0个」）：
-  // 全部→排除该项；0个→只选该项；部分→切换（移除后为空则 0 个）
+  const { data: spaces = [] } = useQuery({
+    queryKey: ['spaces'],
+    queryFn: async () => (await spaceApi.list()).data as UserSpace[],
+  });
+
+  // 当前空间（账本页所选空间）下的账本 id；null = 默认分组
+  const currentSpaceLedgerIds = useMemo(() => {
+    const spaceById = new Map(spaces.map((s) => [s.id, s] as const));
+    return ledgers
+      .filter((l) => {
+        const sid = l.role === 'owner' && l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
+        return sid === null ? currentSpaceId == null : sid === currentSpaceId;
+      })
+      .map((l) => l.id);
+  }, [ledgers, spaces, currentSpaceId]);
+
+  // 有效选中：空 = 默认选中当前空间全部账本（空间为空则 0 个）；__none__ = 0 个；否则按显式列表
+  const effectiveSelectedIds = useMemo(() => {
+    if (selectedIds.length === 0) {
+      return currentSpaceLedgerIds.length ? currentSpaceLedgerIds : [NONE_LEDGER_MARKER];
+    }
+    return selectedIds;
+  }, [selectedIds, currentSpaceLedgerIds]);
+
+  // 账本选中切换（「空=当前空间全部」模型 + 哨兵「0个」）：
+  // 空（当前空间全选）→ 排除该项（其他空间则加入）；0个→只选该项；部分→切换
   const handleToggle = (id: string) => {
     if (selectedIds.length === 0) {
-      const rest = ledgers.map((l) => l.id).filter((x) => x !== id);
-      setSelected(rest.length ? rest : [NONE_LEDGER_MARKER]);
+      const next = currentSpaceLedgerIds.includes(id)
+        ? currentSpaceLedgerIds.filter((x) => x !== id)
+        : [...currentSpaceLedgerIds, id];
+      setSelected(next.length ? next : [NONE_LEDGER_MARKER]);
     } else if (selectedIds[0] === NONE_LEDGER_MARKER) {
       setSelected([id]);
     } else if (selectedIds.includes(id)) {
@@ -169,12 +199,30 @@ export default function Repayments() {
     }
   };
 
-  // 「贷款」入口：把选中账本（空=全部 / __none__=零个 / 多个）解析成具体账本 id
+  // 空间整体切换：该空间已全选 → 取消该空间全部；否则 → 选中该空间全部
+  const handleToggleSpace = (spaceIds: string[]) => {
+    const spaceSet = new Set(spaceIds);
+    const currentSet =
+      selectedIds.length === 0
+        ? new Set(currentSpaceLedgerIds)
+        : selectedIds[0] === NONE_LEDGER_MARKER
+          ? new Set<string>()
+          : new Set(selectedIds);
+    const spaceAllSelected = spaceIds.every((id) => currentSet.has(id));
+    let next: string[];
+    if (spaceAllSelected) {
+      next = [...currentSet].filter((id) => !spaceSet.has(id));
+    } else {
+      next = [...currentSet];
+      for (const id of spaceIds) if (!currentSet.has(id)) next.push(id);
+    }
+    setSelected(next.length === ledgers.length ? ledgers.map((l) => l.id) : next.length === 0 ? [NONE_LEDGER_MARKER] : next);
+  };
+
+  // 「贷款」入口：把有效选中解析成真实账本 id（0 个 = 空数组，按钮置灰）
   const loanLedgerIds = useMemo(() => {
-    if (selectedIds.length === 0) return ledgers.map((l) => l.id);
-    if (selectedIds[0] === NONE_LEDGER_MARKER) return [];
-    return selectedIds;
-  }, [selectedIds, ledgers]);
+    return effectiveSelectedIds[0] === NONE_LEDGER_MARKER ? [] : effectiveSelectedIds;
+  }, [effectiveSelectedIds]);
 
   const goToLoans = () => {
     if (loanLedgerIds.length === 0) return;
@@ -253,8 +301,8 @@ export default function Repayments() {
   };
 
   const { data, refetch } = useQuery({
-    queryKey: ['repayments', 'upcoming', days, selectedIds],
-    queryFn: async () => (await repaymentApi.upcoming(days, selectedIds)).data,
+    queryKey: ['repayments', 'upcoming', days, effectiveSelectedIds],
+    queryFn: async () => (await repaymentApi.upcoming(days, effectiveSelectedIds)).data,
   });
 
   // ===== 手动标记已还 =====
@@ -346,11 +394,11 @@ export default function Repayments() {
         seen.add(id);
       }
     };
-    selectedIds.forEach(push);
+    effectiveSelectedIds.forEach(push);
     deselectedIds.forEach(push);
     ledgers.forEach((l) => push(l.id));
     return result;
-  }, [ledgers, selectedIds, deselectedIds]);
+  }, [ledgers, effectiveSelectedIds, deselectedIds]);
 
   const pendingExpense = data?.pendingExpense;
 
@@ -461,7 +509,7 @@ export default function Repayments() {
           <div className="hide-scrollbar" style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1 }}>
             <span className="text-secondary" style={{ fontSize: 13, flexShrink: 0 }}>账本</span>
             {orderedLedgers.map((l) => {
-              const selected = selectedIds.length === 0 || selectedIds.includes(l.id);
+              const selected = effectiveSelectedIds.includes(l.id);
               return (
                 <span
                   key={l.id}
@@ -699,10 +747,13 @@ export default function Repayments() {
         getContainer={() => pageRef.current ?? document.body}
         onClose={() => setShowPicker(false)}
         ledgers={ledgers}
-        selectedIds={selectedIds}
+        spaces={spaces}
+        selectedIds={effectiveSelectedIds}
         onToggle={handleToggle}
-        onSelectAll={() => setSelected([])}
+        onToggleSpace={handleToggleSpace}
+        onSelectAll={() => setSelected(ledgers.map((l) => l.id))}
         onSelectNone={() => setSelected([NONE_LEDGER_MARKER])}
+        currentSpaceId={currentSpaceId}
       />
 
       {/* 统计截止时间选择弹窗 */}

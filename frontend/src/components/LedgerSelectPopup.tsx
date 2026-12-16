@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { Checkbox, Popup } from 'antd-mobile';
-import type { Ledger } from '../types';
+import type { Ledger, UserSpace } from '../types';
 import { TabActiveContext } from './KeepAlive';
 import { usePopupBack } from '../hooks/usePopupBack';
 
@@ -8,63 +8,102 @@ interface Props {
   visible: boolean;
   onClose: () => void;
   ledgers: Ledger[];
+  spaces: UserSpace[];
   selectedIds: string[];
   onToggle: (id: string) => void;
+  /** 空间整体切换：全选/全不选该空间的账本 */
+  onToggleSpace: (spaceIds: string[]) => void;
   /** 全选（所有账本参与统计） */
   onSelectAll: () => void;
   /** 全不选（0 个账本参与统计） */
   onSelectNone: () => void;
   /** 弹窗渲染容器（keep-alive 下渲染回页面内，避免 display:none 藏不住 portal） */
   getContainer?: () => HTMLElement;
+  /** 当前所在空间（账本页所选空间）；打开弹窗时该空间默认展开，其余折叠。null = 默认分组 */
+  currentSpaceId?: string | null;
 }
 
 /** 表示「0 个账本」的哨兵 id：后端按 id 过滤时天然匹配不到任何账本 */
 export const NONE_LEDGER_MARKER = '__none__';
 
+type Group = { space: UserSpace | null; ledgers: Ledger[] };
+
 /**
  * 账本多选弹窗：用于还款/统计页面选择参与统计的账本。
- * 选中状态由调用方传入（还款页和统计页各用自己的 store）。
+ * 按空间分组展示（默认分组 + 各命名空间），组内选中置顶；选中状态由调用方传入。
  */
 export default function LedgerSelectPopup({
   visible,
   onClose,
   ledgers,
+  spaces,
   selectedIds,
   onToggle,
+  onToggleSpace,
   onSelectAll,
   onSelectNone,
   getContainer,
+  currentSpaceId,
 }: Props) {
-  // 打开弹窗时冻结一次顺序（选中置顶）；打开期间勾选不再重排
-  const [sortedIds, setSortedIds] = useState<string[]>([]);
+  // 打开弹窗时冻结一次分组顺序；打开期间勾选不再重排
+  const [frozenGroups, setFrozenGroups] = useState<Group[]>([]);
+  // 折叠的空间 key（默认分组 = __default__）；打开时重置为「仅当前空间展开」
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   usePopupBack(visible, onClose);
 
-  const safeLedgers = Array.isArray(ledgers) ? ledgers : [];
-  useEffect(() => {
-    if (visible) {
-      setSortedIds(
-        [...safeLedgers]
-          .sort((a, b) => {
-            const aSel = selectedIds.includes(a.id) ? 1 : 0;
-            const bSel = selectedIds.includes(b.id) ? 1 : 0;
-            return bSel - aSel;
-          })
-          .map((l) => l.id),
-      );
-    }
-  }, [visible, safeLedgers]);
+  const safeLedgers = useMemo(() => (Array.isArray(ledgers) ? ledgers : []), [ledgers]);
+  const safeSpaces = useMemo(() => (Array.isArray(spaces) ? spaces : []), [spaces]);
 
-  const sorted = useMemo(() => {
-    const byId = new Map(safeLedgers.map((l) => [l.id, l] as const));
-    return sortedIds
-      .map((id) => byId.get(id))
-      .filter((l): l is Ledger => !!l);
-  }, [safeLedgers, sortedIds]);
+  useEffect(() => {
+    if (!visible) return;
+    const spaceById = new Map(safeSpaces.map((s) => [s.id, s] as const));
+    const defaultLedgers: Ledger[] = [];
+    const bySpace = new Map<string, Ledger[]>();
+    for (const l of safeLedgers) {
+      const sid = l.role === 'owner' && l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
+      if (sid === null) defaultLedgers.push(l);
+      else {
+        const arr = bySpace.get(sid) ?? [];
+        arr.push(l);
+        bySpace.set(sid, arr);
+      }
+    }
+    const sortSel = (a: Ledger, b: Ledger) => {
+      const aSel = selectedIds.includes(a.id) ? 1 : 0;
+      const bSel = selectedIds.includes(b.id) ? 1 : 0;
+      return bSel - aSel;
+    };
+    const groups: Group[] = [];
+    if (defaultLedgers.length) groups.push({ space: null, ledgers: defaultLedgers.slice().sort(sortSel) });
+    for (const s of safeSpaces) {
+      const arr = bySpace.get(s.id);
+      if (arr && arr.length) groups.push({ space: s, ledgers: arr.slice().sort(sortSel) });
+    }
+    setFrozenGroups(groups);
+    // 打开时重置折叠：仅当前空间展开，其余折叠
+    const nextCollapsed = new Set<string>();
+    for (const g of groups) {
+      const key = g.space?.id ?? '__default__';
+      const isCurrent = g.space ? g.space.id === currentSpaceId : currentSpaceId == null;
+      if (!isCurrent) nextCollapsed.add(key);
+    }
+    setCollapsed(nextCollapsed);
+  }, [visible, safeLedgers, safeSpaces, currentSpaceId]);
 
   const isActive = useContext(TabActiveContext);
-  // selectedIds 空 = 全部账本；否则为部分/0 个
-  const allSelected = selectedIds.length === 0;
+  // selectedIds 传入的是「有效选中」平铺列表：调用方已把「空=全部」解析为「空=当前空间账本」
+  const allSelected = safeLedgers.length > 0 && safeLedgers.every((l) => selectedIds.includes(l.id));
+  const isSpaceAllSelected = (g: Group) => g.ledgers.every((l) => selectedIds.includes(l.id));
+
+  const toggleCollapse = (key: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   return (
     <Popup
@@ -85,22 +124,86 @@ export default function LedgerSelectPopup({
           </span>
         </div>
         <div style={{ maxHeight: '50vh', overflowY: 'auto' }}>
-          {sorted.map((l) => (
-            <div
-              key={l.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '10px 4px',
-                borderBottom: '1px solid var(--border)',
-              }}
-              onClick={() => onToggle(l.id)}
-            >
-              <span style={{ fontSize: 14 }}>{l.name}</span>
-              <Checkbox checked={selectedIds.length === 0 || selectedIds.includes(l.id)} />
-            </div>
-          ))}
+          {frozenGroups.map((g) => {
+            const gkey = g.space?.id ?? '__default__';
+            const isCollapsed = collapsed.has(gkey);
+            const isCurrent = g.space ? g.space.id === currentSpaceId : currentSpaceId == null;
+            return (
+              <div key={gkey}>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: 'var(--text-muted)',
+                    fontWeight: 600,
+                    padding: '10px 4px 4px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => toggleCollapse(gkey)}
+                >
+                  <span
+                    style={{
+                      color: '#bbb',
+                      fontSize: 12,
+                      transition: 'transform 0.2s',
+                      transform: isCollapsed ? 'none' : 'rotate(90deg)',
+                      display: 'inline-block',
+                      width: 12,
+                    }}
+                  >
+                    ▶
+                  </span>
+                  <span>{g.space ? (g.space.icon || '🗂️') : '📂'}</span>
+                  <span>{g.space ? g.space.name : '默认分组'}</span>
+                  {isCurrent && (
+                    <span
+                      style={{
+                        fontSize: 10,
+                        lineHeight: 1.4,
+                        color: 'var(--primary)',
+                        background: 'var(--primary-weak)',
+                        borderRadius: 4,
+                        padding: '0 5px',
+                        fontWeight: 400,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      当前
+                    </span>
+                  )}
+                  <span style={{ fontWeight: 400 }}>({g.ledgers.length})</span>
+                  <span
+                    style={{ marginLeft: 'auto', color: 'var(--primary)', fontWeight: 400, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleSpace(g.ledgers.map((l) => l.id));
+                    }}
+                  >
+                    {isSpaceAllSelected(g) ? '全不选' : '全选'}
+                  </span>
+                </div>
+                {!isCollapsed &&
+                  g.ledgers.map((l) => (
+                    <div
+                      key={l.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '10px 4px',
+                        borderBottom: '1px solid var(--border)',
+                      }}
+                      onClick={() => onToggle(l.id)}
+                    >
+                      <span style={{ fontSize: 14 }}>{l.name}</span>
+                      <Checkbox checked={selectedIds.includes(l.id)} />
+                    </div>
+                  ))}
+              </div>
+            );
+          })}
           {safeLedgers.length === 0 && (
             <div className="text-secondary" style={{ padding: 20, textAlign: 'center' }}>暂无账本</div>
           )}
@@ -109,4 +212,3 @@ export default function LedgerSelectPopup({
     </Popup>
   );
 }
-

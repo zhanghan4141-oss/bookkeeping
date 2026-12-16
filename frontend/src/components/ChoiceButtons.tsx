@@ -19,7 +19,8 @@ type Props = {
 
 /** 小选项集使用按钮，避免打开滚轮选择器。等宽网格排布（最后一行不再被拉宽），支持按组标题分组。 */
 export default function ChoiceButtons({ options = [], groups, value, onChange = () => undefined, multiple = false, disabled = false, onAdd, allowDeselect = false }: Props) {
-  const selected = new Set(Array.isArray(value) ? value : value ? [value] : []);
+  // '' 是合法的「未分类/默认分组」选项值，须与 undefined/null（未选择）区分开
+  const selected = new Set(Array.isArray(value) ? value : value == null ? [] : [value]);
   const buttonStyle = (active: boolean): CSSProperties => ({
     padding: '9px 12px',
     borderRadius: 8,

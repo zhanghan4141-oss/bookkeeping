@@ -7,6 +7,9 @@ import { useAuthStore } from '../stores/auth';
 import { downloadApk } from '../lib/downloadApk';
 import { resetUserSession } from '../lib/resetSession';
 
+/** 常用邮箱后缀：聚焦邮箱输入框时提供快捷补全 */
+const EMAIL_SUFFIXES = ['@qq.com', '@163.com', '@126.com', '@gmail.com', '@outlook.com', '@icloud.com', '@foxmail.com'];
+
 export default function Login() {
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
@@ -15,6 +18,15 @@ export default function Login() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [installState, setInstallState] = useState<'idle' | 'installing' | 'installed'>('idle');
   const [isIOS, setIsIOS] = useState(false);
+  const [form] = Form.useForm();
+  const [emailFocused, setEmailFocused] = useState(false);
+
+  /** 点后缀：无 @ 则补全；已有 @ 则替换域名部分 */
+  const applyEmailSuffix = (suffix: string) => {
+    const cur = (form.getFieldValue('email') as string) || '';
+    const at = cur.indexOf('@');
+    form.setFieldValue('email', at >= 0 ? cur.slice(0, at) + suffix : cur + suffix);
+  };
 
   useEffect(() => {
     // iOS 检测（用于「添加到主屏幕」引导）
@@ -109,6 +121,7 @@ export default function Login() {
       </p>
 
       <Form
+        form={form}
         layout="vertical"
         onFinish={onFinish}
         footer={
@@ -130,8 +143,38 @@ export default function Login() {
             { type: 'email', message: '邮箱格式不正确' },
           ]}
         >
-          <Input placeholder="example@email.com" type="email" clearable onlyShowClearWhenFocus={false} />
+          <Input
+            placeholder="example@email.com"
+            type="email"
+            clearable
+            onlyShowClearWhenFocus={false}
+            onFocus={() => setEmailFocused(true)}
+            onBlur={() => setTimeout(() => setEmailFocused(false), 120)}
+          />
         </Form.Item>
+        {emailFocused && (
+          <div style={{ marginTop: -6, marginBottom: 12, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {EMAIL_SUFFIXES.map((s) => (
+              <span
+                key={s}
+                data-suffix={s}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => applyEmailSuffix(s)}
+                style={{
+                  padding: '4px 12px',
+                  borderRadius: 14,
+                  background: 'var(--fill)',
+                  color: 'var(--text-secondary)',
+                  fontSize: 13,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+        )}
         <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}>
           <Input placeholder="至少 6 位" type="password" clearable onlyShowClearWhenFocus={false} />
         </Form.Item>

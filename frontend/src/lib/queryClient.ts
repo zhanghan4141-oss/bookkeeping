@@ -4,7 +4,13 @@ import { QueryClient } from '@tanstack/react-query';
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      // 网络错误 / 5xx（如后端未就绪返回 502）自动重试，指数退避；4xx（401/404/400 等）不重试
+      retry: (failureCount, error) => {
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        if (typeof status === 'number' && status >= 400 && status < 500) return false;
+        return failureCount < 5;
+      },
+      retryDelay: (failureCount) => Math.min(1000 * 2 ** failureCount, 10000),
       refetchOnWindowFocus: false,
       staleTime: 30_000,
     },

@@ -38,6 +38,7 @@ export default function Ledgers() {
   const isActive = useContext(TabActiveContext);
   const [showCreate, setShowCreate] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [createForm] = Form.useForm();
   const period = useLedgerPeriodStore((s) => s.period);
   const setPeriod = useLedgerPeriodStore((s) => s.setPeriod);
   const selectedIds = useLedgerSelectionStore((s) => s.selectedIds);
@@ -86,6 +87,12 @@ export default function Ledgers() {
       setSpace(null);
     }
   }, [selectedSpaceId, safeSpaces, spaceIdSet]);
+
+  // 打开新建账本弹窗时，把「空间」同步为当前选中空间（initialValues 只在首次挂载生效，切换空间后不会自动更新）
+  useEffect(() => {
+    if (!showCreate) return;
+    createForm.setFieldsValue({ spaceId: effSpaceId ? [effSpaceId] : undefined });
+  }, [showCreate, effSpaceId, createForm]);
 
   const spaceMatches = (l: Ledger, spaceId: string | null): boolean => {
     const owned = l.role === 'owner';
@@ -136,6 +143,7 @@ export default function Ledgers() {
       });
       Toast.show({ content: '创建成功' });
       setShowCreate(false);
+      createForm.resetFields();
       // 失效账本列表与空间（抽屉计数/归属）缓存，立即显示新建账本
       queryClient.invalidateQueries({ queryKey: ['ledgers'] });
       queryClient.invalidateQueries({ queryKey: ['spaces'] });
@@ -154,6 +162,7 @@ export default function Ledgers() {
     <div className="page" ref={pageRef}>
       <NavBar
         back={null}
+        className="nav-no-title"
         style={{ background: 'var(--card)' }}
         left={
           <div
@@ -165,8 +174,17 @@ export default function Ledgers() {
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>▾</span>
           </div>
         }
+        right={
+          <Button
+            size="mini"
+            color="primary"
+            fill="outline"
+            onClick={() => setShowCreate(true)}
+          >
+            <AddCircleOutline /> 新建账本
+          </Button>
+        }
       >
-        记账本
       </NavBar>
 
       <div style={{ padding: '16px' }}>
@@ -215,25 +233,6 @@ export default function Ledgers() {
               })}
             </div>
           </div>
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 8,
-          }}
-        >
-          <span style={{ fontWeight: 600, fontSize: 16 }}>我的账本</span>
-          <Button
-            size="mini"
-            color="primary"
-            fill="outline"
-            onClick={() => setShowCreate(true)}
-          >
-            <AddCircleOutline /> 新建
-          </Button>
         </div>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
@@ -336,6 +335,7 @@ export default function Ledgers() {
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>新建账本</h3>
           <Form
+            form={createForm}
             layout="vertical"
             onFinish={handleCreate}
             initialValues={{ type: ['daily'], spaceId: effSpaceId ? [effSpaceId] : undefined }}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Popup, Toast } from 'antd-mobile';
 import { ledgerApi } from '../api/ledger';
@@ -36,6 +36,14 @@ export default function TransferLedgerPopup({
   const [categoryId, setCategoryId] = useState<string | null>(null);
 
   usePopupBack(visible, onClose);
+
+  // 每次打开都重置选择，避免上一次转移的目标账本/分类残留到下次
+  useEffect(() => {
+    if (visible) {
+      setTargetLedger(null);
+      setCategoryId(null);
+    }
+  }, [visible]);
 
   const { data: ledgers = [] } = useQuery({
     queryKey: ['ledgers'],
