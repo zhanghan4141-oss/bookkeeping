@@ -400,6 +400,44 @@ body.record-open .adm-picker-popup .adm-popup-body {
   color: #5a6472;
 }
 
+/* 记住密码勾选框 */
+.login-card .adm-form-footer {
+  padding-top: 0;
+}
+.login-remember {
+  margin: 8px 0 14px;
+  text-align: center;
+}
+.login-remember .adm-checkbox {
+  --font-size: 14px;
+  color: #5a6472;
+}
+
+/* 密码可见性切换 */
+.login-password-field {
+  position: relative;
+}
+.login-password-field .adm-input {
+  padding-right: 44px;
+}
+.login-password-eye {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  padding: 6px;
+  border: none;
+  background: none;
+  color: #b0b7c0;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.login-password-eye.active {
+  color: #1677ff;
+}
+
 /* 主按钮 */
 .login-card .adm-button-primary {
   background: #1677ff;
@@ -444,6 +482,16 @@ body.record-open .adm-picker-popup .adm-popup-body {
   text-align: center;
   margin-top: 12px;
   color: #8a919c;
+}
+
+/* 顶部右上角「下载 App」小按钮 */
+.login-download-app {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  right: 16px;
+  z-index: 10;
+  color: #1677ff;
+  border-color: #bcd8ff;
 }
 
 @keyframes login-rise {

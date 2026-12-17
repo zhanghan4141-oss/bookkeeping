@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Form, Input, Toast } from 'antd-mobile';
+import { Button, Checkbox, Form, Input, Toast } from 'antd-mobile';
 import { Capacitor } from '@capacitor/core';
 import { authApi } from '../api/auth';
 import { useAuthStore } from '../stores/auth';
 import { downloadApk } from '../lib/downloadApk';
 import { resetUserSession } from '../lib/resetSession';
+import { usePersistedState } from '../hooks/usePersistedState';
 
 /** 常用邮箱后缀：聚焦邮箱输入框时提供快捷补全 */
 const EMAIL_SUFFIXES = ['@qq.com', '@163.com', '@126.com', '@gmail.com', '@outlook.com', '@icloud.com', '@foxmail.com'];
@@ -46,6 +47,55 @@ function clearRecentEmails() {
   }
 }
 
+/** 记住的密码（勾选「记住密码」后保存，本地明文存储，键为邮箱） */
+const SAVED_PASSWORDS_KEY = 'bookkeeping-remembered-passwords';
+
+function loadSavedPasswords(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(SAVED_PASSWORDS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePassword(email: string, password: string): Record<string, string> {
+  const map = loadSavedPasswords();
+  const e = email.trim();
+  if (e) map[e] = password;
+  try {
+    localStorage.setItem(SAVED_PASSWORDS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+  return map;
+}
+
+function clearSavedPasswords() {
+  try {
+    localStorage.removeItem(SAVED_PASSWORDS_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/** 密码可见性图标（睁眼/闭眼） */
+const EyeIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+    <circle cx="12" cy="12" r="3"></circle>
+  </svg>
+);
+
+const EyeOffIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+    <line x1="1" y1="1" x2="23" y2="23"></line>
+  </svg>
+);
+
 export default function Login() {
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
@@ -59,6 +109,9 @@ export default function Login() {
   const [formError, setFormError] = useState<string | null>(null);
   const [recentEmails, setRecentEmails] = useState<string[]>(loadRecentEmails);
   const [emailValue, setEmailValue] = useState('');
+  const [rememberPassword, setRememberPassword] = usePersistedState<boolean>('bookkeeping-remember-password', false);
+  const [savedPasswords, setSavedPasswords] = useState<Record<string, string>>(loadSavedPasswords);
+  const [showPassword, setShowPassword] = useState(false);
 
   /** 点后缀：无 @ 则补全；已有 @ 则替换域名部分；选完收起下拉 */
   const applyEmailSuffix = (suffix: string) => {
@@ -72,13 +125,19 @@ export default function Login() {
   const pickRecentEmail = (email: string) => {
     form.setFieldValue('email', email);
     setEmailValue(email);
+    // 勾选「记住密码」且存有该账号密码时，自动回填密码
+    if (rememberPassword && savedPasswords[email]) {
+      form.setFieldValue('password', savedPasswords[email]);
+    }
     setEmailFocused(false);
   };
 
   /** 清空最近登录记录 */
   const clearRecent = () => {
     clearRecentEmails();
+    clearSavedPasswords();
     setRecentEmails([]);
+    setSavedPasswords({});
     setEmailFocused(false);
   };
 
@@ -160,6 +219,9 @@ export default function Login() {
       // 登录新账号：清空上一个账号的 query 缓存与选择状态，避免短暂显示旧数据
       resetUserSession();
       setRecentEmails(rememberEmail(values.email));
+      if (rememberPassword) {
+        setSavedPasswords(savePassword(values.email, values.password));
+      }
       Toast.show({ content: isRegister ? '注册成功' : '登录成功' });
       navigate('/ledgers', { replace: true });
     } catch (e: any) {
@@ -171,6 +233,11 @@ export default function Login() {
 
   return (
     <div className="login-page">
+      {!Capacitor.isNativePlatform() && (
+        <Button className="login-download-app" size="small" fill="outline" onClick={downloadApp}>
+          下载 App
+        </Button>
+      )}
       <div className="login-inner">
         <header className="login-hero">
           <div className="login-emblem" aria-hidden="true">
@@ -194,9 +261,16 @@ export default function Login() {
               if (emailField) setEmailValue(typeof emailField.value === 'string' ? emailField.value : '');
             }}
             footer={
-              <Button block type="submit" color="primary" size="large" loading={loading}>
-                {isRegister ? '注册' : '登录'}
-              </Button>
+              <>
+                <div className="login-remember">
+                  <Checkbox checked={rememberPassword} onChange={(checked) => setRememberPassword(checked)}>
+                    记住密码
+                  </Checkbox>
+                </div>
+                <Button block type="submit" color="primary" size="large" loading={loading}>
+                  {isRegister ? '注册' : '登录'}
+                </Button>
+              </>
             }
           >
             {isRegister && (
@@ -270,9 +344,25 @@ export default function Login() {
                   </div>
                 ))}
             </div>
-            <Form.Item name="password" label="密码">
-              <Input placeholder="至少 6 位" type="password" clearable onlyShowClearWhenFocus={false} />
-            </Form.Item>
+            <div className="login-password-field">
+              <Form.Item name="password" label="密码">
+                <Input
+                  placeholder="至少 6 位"
+                  type={showPassword ? 'text' : 'password'}
+                  clearable
+                  onlyShowClearWhenFocus={false}
+                />
+              </Form.Item>
+              <button
+                type="button"
+                className={showPassword ? 'login-password-eye active' : 'login-password-eye'}
+                aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+            </div>
           </Form>
 
           {formError && <div className="login-form-error">{formError}</div>}
@@ -282,12 +372,9 @@ export default function Login() {
           </div>
         </div>
 
-        {/* 下载 App / PWA 入口（App 内不显示） */}
-        {!Capacitor.isNativePlatform() && (
+        {/* PWA 安装 / iOS 提示（底部；App 内不显示） */}
+        {!Capacitor.isNativePlatform() && (deferredPrompt || isIOS) && (
           <div className="login-download">
-            <Button block fill="outline" onClick={downloadApp}>
-              下载 Android App
-            </Button>
             {deferredPrompt && (
               <Button block fill="none" disabled={installState !== 'idle'} onClick={installPwa}>
                 {installState === 'installing'
