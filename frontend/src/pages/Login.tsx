@@ -10,6 +10,42 @@ import { resetUserSession } from '../lib/resetSession';
 /** 常用邮箱后缀：聚焦邮箱输入框时提供快捷补全 */
 const EMAIL_SUFFIXES = ['@qq.com', '@163.com', '@126.com', '@gmail.com', '@outlook.com', '@icloud.com', '@foxmail.com'];
 
+/** 记住登录过的邮箱（本地存储，最近登录在前、去重，最多 5 个） */
+const RECENT_EMAILS_KEY = 'bookkeeping-recent-emails';
+const RECENT_EMAILS_MAX = 5;
+
+function loadRecentEmails(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_EMAILS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((x): x is string => typeof x === 'string').slice(0, RECENT_EMAILS_MAX);
+  } catch {
+    return [];
+  }
+}
+
+function rememberEmail(email: string): string[] {
+  const e = email.trim();
+  if (!e) return loadRecentEmails();
+  const list = [e, ...loadRecentEmails().filter((x) => x !== e)].slice(0, RECENT_EMAILS_MAX);
+  try {
+    localStorage.setItem(RECENT_EMAILS_KEY, JSON.stringify(list));
+  } catch {
+    // 隐私模式/存储被禁用时忽略
+  }
+  return list;
+}
+
+function clearRecentEmails() {
+  try {
+    localStorage.removeItem(RECENT_EMAILS_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export default function Login() {
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
@@ -21,12 +57,28 @@ export default function Login() {
   const [form] = Form.useForm();
   const [emailFocused, setEmailFocused] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [recentEmails, setRecentEmails] = useState<string[]>(loadRecentEmails);
+  const [emailValue, setEmailValue] = useState('');
 
   /** 点后缀：无 @ 则补全；已有 @ 则替换域名部分；选完收起下拉 */
   const applyEmailSuffix = (suffix: string) => {
     const cur = (form.getFieldValue('email') as string) || '';
     const at = cur.indexOf('@');
     form.setFieldValue('email', at >= 0 ? cur.slice(0, at) + suffix : cur + suffix);
+    setEmailFocused(false);
+  };
+
+  /** 选择最近登录过的邮箱：回填并收起下拉 */
+  const pickRecentEmail = (email: string) => {
+    form.setFieldValue('email', email);
+    setEmailValue(email);
+    setEmailFocused(false);
+  };
+
+  /** 清空最近登录记录 */
+  const clearRecent = () => {
+    clearRecentEmails();
+    setRecentEmails([]);
     setEmailFocused(false);
   };
 
@@ -107,6 +159,7 @@ export default function Login() {
       });
       // 登录新账号：清空上一个账号的 query 缓存与选择状态，避免短暂显示旧数据
       resetUserSession();
+      setRecentEmails(rememberEmail(values.email));
       Toast.show({ content: isRegister ? '注册成功' : '登录成功' });
       navigate('/ledgers', { replace: true });
     } catch (e: any) {
@@ -137,6 +190,8 @@ export default function Login() {
             onFieldsChange={(_, allFields) => {
               const err = allFields.find((f) => f.errors && f.errors.length)?.errors?.[0];
               setFormError(err ? String(err) : null);
+              const emailField = allFields.find((f) => f.name?.[0] === 'email');
+              if (emailField) setEmailValue(typeof emailField.value === 'string' ? emailField.value : '');
             }}
             footer={
               <Button block type="submit" color="primary" size="large" loading={loading}>
@@ -176,21 +231,44 @@ export default function Login() {
                   onBlur={() => setTimeout(() => setEmailFocused(false), 120)}
                 />
               </Form.Item>
-              {emailFocused && (
-                <div className="login-chips">
-                  {EMAIL_SUFFIXES.map((s) => (
-                    <span
-                      key={s}
-                      data-suffix={s}
+              {emailFocused &&
+                (emailValue.trim() === '' && recentEmails.length > 0 ? (
+                  <div className="login-recent">
+                    {recentEmails.map((email) => (
+                      <button
+                        key={email}
+                        type="button"
+                        className="login-recent-item"
+                        onPointerDown={(e) => e.preventDefault()}
+                        onClick={() => pickRecentEmail(email)}
+                      >
+                        {email}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="login-recent-clear"
                       onPointerDown={(e) => e.preventDefault()}
-                      onClick={() => applyEmailSuffix(s)}
-                      className="login-chip"
+                      onClick={clearRecent}
                     >
-                      {s}
-                    </span>
-                  ))}
-                </div>
-              )}
+                      清除记录
+                    </button>
+                  </div>
+                ) : (
+                  <div className="login-chips">
+                    {EMAIL_SUFFIXES.map((s) => (
+                      <span
+                        key={s}
+                        data-suffix={s}
+                        onPointerDown={(e) => e.preventDefault()}
+                        onClick={() => applyEmailSuffix(s)}
+                        className="login-chip"
+                      >
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                ))}
             </div>
             <Form.Item name="password" label="密码">
               <Input placeholder="至少 6 位" type="password" clearable onlyShowClearWhenFocus={false} />

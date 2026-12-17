@@ -322,7 +322,7 @@ body.record-open .adm-picker-popup .adm-popup-body {
 .login-chips {
   position: absolute;
   top: 100%;
-  left: 48px; /* 与输入框左缘对齐（标签宽度 48px） */
+  left: 42px; /* 与输入框左缘对齐（标签 34px + 间距 8px） */
   right: 0;
   margin-top: 6px;
   z-index: 10;
@@ -348,6 +348,56 @@ body.record-open .adm-picker-popup .adm-popup-body {
 .login-chip:active {
   background: #dce9ff;
   transform: scale(0.94);
+}
+
+/* 最近登录邮箱下拉 */
+.login-recent {
+  position: absolute;
+  top: 100%;
+  left: 42px; /* 与输入框左缘对齐（标签 34px + 间距 8px） */
+  right: 0;
+  margin-top: 6px;
+  z-index: 10;
+  background: #ffffff;
+  border: 1px solid #eef0f4;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(17, 24, 39, 0.12);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+}
+.login-recent-item {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  font-size: 15px;
+  color: #1a1a1a;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.login-recent-item:active {
+  background: #eef4ff;
+}
+.login-recent-clear {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border: none;
+  border-top: 1px solid #f0f2f5;
+  border-radius: 0 0 8px 8px;
+  background: none;
+  color: #8a919c;
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+}
+.login-recent-clear:active {
+  color: #5a6472;
 }
 
 /* 主按钮 */
