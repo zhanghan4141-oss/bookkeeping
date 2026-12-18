@@ -17,19 +17,32 @@ function progress(loan: Loan) {
 /** 勾选贷款的汇总（默认全选统计所有贷款） */
 function computeTotals(loans: Loan[]) {
   let totalLoan = 0;
+  let totalInterest = 0;
   let totalRemainingPrincipal = 0;
   let totalRemainingInterest = 0;
   for (const l of loans) {
-    totalLoan += Number(l.principal ?? 0);
-    totalRemainingPrincipal += Number(l.remainingPrincipal ?? 0);
-    totalRemainingInterest += Number(l.remainingInterest ?? 0);
+    const principal = Number(l.principal ?? 0);
+    const remainingPrincipal = Number(l.remainingPrincipal ?? 0);
+    const remainingInterest = Number(l.remainingInterest ?? 0);
+    const interest = (l.repayments ?? []).reduce((s, r) => s + Number(r.interestAmount), 0);
+    totalLoan += principal;
+    totalInterest += interest;
+    totalRemainingPrincipal += remainingPrincipal;
+    totalRemainingInterest += remainingInterest;
   }
   const round = (n: number) => Math.round(n * 100) / 100;
+  const totalPaidPrincipal = totalLoan - totalRemainingPrincipal;
+  const totalPaidInterest = totalInterest - totalRemainingInterest;
   return {
     totalLoan: round(totalLoan),
+    totalInterest: round(totalInterest),
+    totalPrincipalAndInterest: round(totalLoan + totalInterest),
     totalRemaining: round(totalRemainingPrincipal + totalRemainingInterest),
     totalRemainingPrincipal: round(totalRemainingPrincipal),
     totalRemainingInterest: round(totalRemainingInterest),
+    totalPaidPrincipal: round(totalPaidPrincipal),
+    totalPaidInterest: round(totalPaidInterest),
+    totalPaidPrincipalAndInterest: round(totalPaidPrincipal + totalPaidInterest),
   };
 }
 
@@ -181,7 +194,7 @@ export default function Loans() {
       </NavBar>
 
       <div style={{ padding: 16 }}>
-        {/* 统计栏：总贷款金额 / 总待还 / 总待还本金 / 总待还利息（各色数字） */}
+        {/* 统计栏：贷款金额 / 待还本息 / 待还本金 / 待还利息 */}
         <div
           style={{
             background: 'var(--card)',
@@ -190,16 +203,15 @@ export default function Loans() {
             marginBottom: 8,
           }}
         >
-          {/* 统计栏分两行：上排 总贷款金额/总待还，下排 总待还本金/总待还利息 */}
           <div style={{ display: 'flex' }}>
             <div style={{ width: '50%', textAlign: 'center' }}>
-              <div className="text-secondary" style={{ fontSize: 12 }}>总贷款金额</div>
+              <div className="text-secondary" style={{ fontSize: 12 }}>贷款金额</div>
               <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--primary)' }}>
                 ¥{formatMoney(totals.totalLoan)}
               </div>
             </div>
             <div style={{ width: '50%', textAlign: 'center' }}>
-              <div className="text-secondary" style={{ fontSize: 12 }}>总待还</div>
+              <div className="text-secondary" style={{ fontSize: 12 }}>待还本息</div>
               <div style={{ fontSize: 15, fontWeight: 600, color: '#ff8f1f' }}>
                 ¥{formatMoney(totals.totalRemaining)}
               </div>
@@ -207,13 +219,13 @@ export default function Loans() {
           </div>
           <div style={{ display: 'flex', marginTop: 8 }}>
             <div style={{ width: '50%', textAlign: 'center' }}>
-              <div className="text-secondary" style={{ fontSize: 12 }}>总待还本金</div>
+              <div className="text-secondary" style={{ fontSize: 12 }}>待还本金</div>
               <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--income)' }}>
                 ¥{formatMoney(totals.totalRemainingPrincipal)}
               </div>
             </div>
             <div style={{ width: '50%', textAlign: 'center' }}>
-              <div className="text-secondary" style={{ fontSize: 12 }}>总待还利息</div>
+              <div className="text-secondary" style={{ fontSize: 12 }}>待还利息</div>
               <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--expense)' }}>
                 ¥{formatMoney(totals.totalRemainingInterest)}
               </div>
@@ -345,6 +357,55 @@ export default function Loans() {
             {loans.length === 0 ? (isMulti ? '所选账本暂无贷款' : '点击右上角添加第一笔贷款') : '已隐藏全部已结清贷款，点击「显示结清」查看'}
           </div>
         )}
+
+        {/* 九项汇总：贷款/已还/待还 × 金额/利息/本息 */}
+        <div
+          style={{
+            background: 'var(--card)',
+            borderRadius: 12,
+            padding: '12px 0',
+            marginTop: 12,
+          }}
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', rowGap: 10 }}>
+            <div style={{ textAlign: 'center' }}>
+              <div className="text-secondary" style={{ fontSize: 12 }}>贷款金额</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--primary)' }}>¥{formatMoney(totals.totalLoan)}</div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div className="text-secondary" style={{ fontSize: 12 }}>贷款利息</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--expense)' }}>¥{formatMoney(totals.totalInterest)}</div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div className="text-secondary" style={{ fontSize: 12 }}>贷款本息</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#ff8f1f' }}>¥{formatMoney(totals.totalPrincipalAndInterest)}</div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div className="text-secondary" style={{ fontSize: 11, opacity: 0.7 }}>已还本金</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', opacity: 0.7 }}>¥{formatMoney(totals.totalPaidPrincipal)}</div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div className="text-secondary" style={{ fontSize: 11, opacity: 0.7 }}>已还利息</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', opacity: 0.7 }}>¥{formatMoney(totals.totalPaidInterest)}</div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div className="text-secondary" style={{ fontSize: 11, opacity: 0.7 }}>已还本息</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', opacity: 0.7 }}>¥{formatMoney(totals.totalPaidPrincipalAndInterest)}</div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div className="text-secondary" style={{ fontSize: 12 }}>待还本金</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--income)' }}>¥{formatMoney(totals.totalRemainingPrincipal)}</div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div className="text-secondary" style={{ fontSize: 12 }}>待还利息</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--expense)' }}>¥{formatMoney(totals.totalRemainingInterest)}</div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div className="text-secondary" style={{ fontSize: 12 }}>待还本息</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#ff8f1f' }}>¥{formatMoney(totals.totalRemaining)}</div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

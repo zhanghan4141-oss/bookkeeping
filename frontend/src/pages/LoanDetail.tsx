@@ -644,6 +644,27 @@ export default function LoanDetail() {
   const remainingPrincipal = Number(loan.remainingPrincipal ?? 0);
   const remainingInterest = Number(loan.remainingInterest ?? 0);
   const paidPeriodCount = loan.repayments.filter((r) => r.kind !== 'prepay' && r.status === 'paid').length;
+  // 计划汇总：持续时间（起止）、总本金、总利息
+  const periodRepayments = loan.repayments.filter((r) => r.kind === 'period');
+  const planEndDate = periodRepayments.reduce((max, r) => (r.dueDate > max ? r.dueDate : max), loan.startDate);
+  const totalPrincipal = Number(loan.principal);
+  const totalInterest = loan.repayments.reduce((s, r) => s + Number(r.interestAmount), 0);
+  // 持续时间（年/月）：起止日期按月计，末月不足整天时减 1
+  const planDurationTotalMonths = (() => {
+    const start = new Date(loan.startDate);
+    const end = new Date(planEndDate);
+    let m = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
+    if (end.getDate() < start.getDate()) m -= 1;
+    return m;
+  })();
+  const planDurationYears = Math.floor(planDurationTotalMonths / 12);
+  const planDurationRemainderMonths = planDurationTotalMonths % 12;
+  // 九项汇总：贷款/已还/待还 × 金额/利息/本息
+  const totalPrincipalAndInterest = totalPrincipal + totalInterest;
+  const paidPrincipal = totalPrincipal - remainingPrincipal;
+  const paidInterest = totalInterest - remainingInterest;
+  const paidPrincipalAndInterest = paidPrincipal + paidInterest;
+  const remainingPrincipalAndInterest = remainingPrincipal + remainingInterest;
 
   // 打开「更多」下拉菜单：锚定标题栏「⋯」正下方、右对齐
   const openMenu = () => {
@@ -885,38 +906,90 @@ export default function LoanDetail() {
             </div>
           </div>
         ) : (
-          <List style={{ borderRadius: 12, overflow: 'hidden' }}>
-            {/* 贷款（第一笔） */}
-            <List.Item
-              key="disburse"
-              description={
-                <div style={{ fontSize: 12, marginTop: 2 }}>
-                  贷款
-                  <span style={{ marginLeft: 8, color: '#ff8f1f' }}>{loan.startDate.slice(0, 10)}</span>
-                </div>
-              }
-              extra={
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontWeight: 600, color: '#ff8f1f' }}>+¥{formatMoney(Number(loan.principal))}</div>
-                </div>
-              }
-            >
-              放款
-            </List.Item>
-            {loan.repayments.map((r) => {
-              if (r.kind === 'prepay') {
-                // 时间未到（未来日期）的提前还款为 pending → 显示「待还」，与各期状态口径一致
+          <>
+            <List style={{ borderRadius: 12, overflow: 'hidden' }}>
+              {/* 贷款（第一笔） */}
+              <List.Item
+                key="disburse"
+                description={
+                  <div style={{ fontSize: 12, marginTop: 2 }}>
+                    贷款
+                    <span style={{ marginLeft: 8, color: '#ff8f1f' }}>{loan.startDate.slice(0, 10)}</span>
+                  </div>
+                }
+                extra={
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontWeight: 600, color: '#ff8f1f' }}>+¥{formatMoney(Number(loan.principal))}</div>
+                  </div>
+                }
+              >
+                放款
+              </List.Item>
+              {loan.repayments.map((r) => {
+                if (r.kind === 'prepay') {
+                  // 时间未到（未来日期）的提前还款为 pending → 显示「待还」，与各期状态口径一致
+                  const st = STATUS_MAP[r.status] ?? STATUS_MAP.pending;
+                  return (
+                    <div key={r.id} {...longPressProps(r)}>
+                    <List.Item
+                      description={
+                        <>
+                          <div style={{ fontSize: 12, marginTop: 2, color: 'var(--text-muted)' }}>
+                            <span style={{ color: '#ff8f1f', whiteSpace: 'nowrap' }}>{r.dueDate.slice(0, 10)}</span>
+                            <span style={{ marginLeft: 8, whiteSpace: 'nowrap' }}>
+                              本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.principalAmount))}</span>
+                              {Number(r.interestAmount) > 0 && <> · 利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.interestAmount))}</span></>}
+                            </span>
+                          </div>
+                          {Number(r.paidAmount) > 0 &&
+                          (Math.abs(Number(r.paidAmount) - Number(r.totalAmount)) > 0.005 ||
+                            (r.paidDate && r.paidDate.slice(0, 10) !== r.dueDate.slice(0, 10))) && (
+                            <div style={{ fontSize: 11, color: 'var(--purple)', marginTop: 2, whiteSpace: 'nowrap' }}>
+                              实际{Number(r.paidAmount) > 0 && Math.abs(Number(r.paidAmount) - Number(r.totalAmount)) > 0.005 ? ` ¥${formatMoney(Number(r.paidAmount))}` : ''}
+                              {r.paidDate && r.paidDate.slice(0, 10) !== r.dueDate.slice(0, 10) ? ` @ ${r.paidDate.slice(0, 10)}` : ''}
+                            </div>
+                          )}
+                        </>
+                      }
+                      extra={
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--purple)' }}>
+                            ¥{formatMoney(Number(r.totalAmount))}
+                          </div>
+                          <div style={{ fontSize: 12, color: st.color }}>{st.label}</div>
+                        </div>
+                      }
+                    >
+                      <span style={{ color: 'var(--purple)' }}>
+                        {r.note ?? '提前还款'}
+                      </span>
+                      {!isViewer && isCustom && (r.status === 'paid' || r.status === 'partial') && r.note !== '提前结清' && (
+                        <Button size="mini" fill="none" style={{ marginLeft: 8 }} onClick={(e) => { e.stopPropagation(); handleUndoPrepay(r); }}>
+                          撤销
+                        </Button>
+                      )}
+                    </List.Item>
+                    </div>
+                  );
+                }
                 const st = STATUS_MAP[r.status] ?? STATUS_MAP.pending;
+                // 手动标记的「已提前还」（标记时刻早于到期日）独立标注，颜色沿用提前还款主题紫
+                const isEarlyPaid =
+                  r.status === 'paid' && !!r.paidDate && new Date(r.paidDate) < new Date(r.dueDate);
+                const stFinal = isEarlyPaid ? { label: '已提前还', color: 'var(--purple)' } : st;
+                const remain = Number(r.totalAmount) - Number(r.paidAmount);
+                const isMerged = isCustom && Number(r.principalAmount) === 0 && Number(r.interestAmount) === 0;
                 return (
-                  <div key={r.id} {...longPressProps(r)}>
+                  <div key={r.periodNo} {...longPressProps(r)}>
                   <List.Item
                     description={
                       <>
                         <div style={{ fontSize: 12, marginTop: 2, color: 'var(--text-muted)' }}>
                           <span style={{ color: '#ff8f1f', whiteSpace: 'nowrap' }}>{r.dueDate.slice(0, 10)}</span>
                           <span style={{ marginLeft: 8, whiteSpace: 'nowrap' }}>
-                            本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.principalAmount))}</span>
-                            {Number(r.interestAmount) > 0 && <> · 利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.interestAmount))}</span></>}
+                            {isMerged
+                              ? <>合计 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.totalAmount))}</span></>
+                              : <>本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.principalAmount))}</span> · 利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.interestAmount))}</span></>}
                           </span>
                         </div>
                         {Number(r.paidAmount) > 0 &&
@@ -931,84 +1004,93 @@ export default function LoanDetail() {
                     }
                     extra={
                       <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontWeight: 600, color: 'var(--purple)' }}>
-                          ¥{formatMoney(Number(r.totalAmount))}
-                        </div>
-                        <div style={{ fontSize: 12, color: st.color }}>{st.label}</div>
+                        <div style={{ fontWeight: 600 }}>¥{formatMoney(Number(r.totalAmount))}</div>
+                        <div style={{ fontSize: 12, color: stFinal.color }}>{stFinal.label}</div>
                       </div>
                     }
                   >
-                    <span style={{ color: 'var(--purple)' }}>
-                      {r.note ?? '提前还款'}
-                    </span>
-                    {!isViewer && isCustom && (r.status === 'paid' || r.status === 'partial') && r.note !== '提前结清' && (
-                      <Button size="mini" fill="none" style={{ marginLeft: 8 }} onClick={(e) => { e.stopPropagation(); handleUndoPrepay(r); }}>
+                    第 {r.periodNo} 期
+                    {!isViewer && r.status !== 'paid' && r.status !== 'overdue' && (
+                      <Button
+                        size="mini"
+                        color="primary"
+                        fill="none"
+                        style={{ marginLeft: 8 }}
+                        onClick={(e) => { e.stopPropagation(); setPaying(r); setPayAmount(String(Math.max(remain, 0))); }}
+                      >
+                        还款
+                      </Button>
+                    )}
+                    {!isViewer && (r.status === 'paid' || r.status === 'partial') && r.dueDate.slice(0, 10) >= formatDate(new Date()) && (
+                      <Button size="mini" fill="none" style={{ marginLeft: 8 }} onClick={(e) => { e.stopPropagation(); handleUndo(r); }}>
                         撤销
                       </Button>
                     )}
                   </List.Item>
                   </div>
                 );
-              }
-              const st = STATUS_MAP[r.status] ?? STATUS_MAP.pending;
-              // 手动标记的「已提前还」（标记时刻早于到期日）独立标注，颜色沿用提前还款主题紫
-              const isEarlyPaid =
-                r.status === 'paid' && !!r.paidDate && new Date(r.paidDate) < new Date(r.dueDate);
-              const stFinal = isEarlyPaid ? { label: '已提前还', color: 'var(--purple)' } : st;
-              const remain = Number(r.totalAmount) - Number(r.paidAmount);
-              const isMerged = isCustom && Number(r.principalAmount) === 0 && Number(r.interestAmount) === 0;
-              return (
-                <div key={r.periodNo} {...longPressProps(r)}>
-                <List.Item
-                  description={
-                    <>
-                      <div style={{ fontSize: 12, marginTop: 2, color: 'var(--text-muted)' }}>
-                        <span style={{ color: '#ff8f1f', whiteSpace: 'nowrap' }}>{r.dueDate.slice(0, 10)}</span>
-                        <span style={{ marginLeft: 8, whiteSpace: 'nowrap' }}>
-                          {isMerged
-                            ? <>合计 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.totalAmount))}</span></>
-                            : <>本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.principalAmount))}</span> · 利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(r.interestAmount))}</span></>}
-                        </span>
-                      </div>
-                      {Number(r.paidAmount) > 0 &&
-                      (Math.abs(Number(r.paidAmount) - Number(r.totalAmount)) > 0.005 ||
-                        (r.paidDate && r.paidDate.slice(0, 10) !== r.dueDate.slice(0, 10))) && (
-                        <div style={{ fontSize: 11, color: 'var(--purple)', marginTop: 2, whiteSpace: 'nowrap' }}>
-                          实际{Number(r.paidAmount) > 0 && Math.abs(Number(r.paidAmount) - Number(r.totalAmount)) > 0.005 ? ` ¥${formatMoney(Number(r.paidAmount))}` : ''}
-                          {r.paidDate && r.paidDate.slice(0, 10) !== r.dueDate.slice(0, 10) ? ` @ ${r.paidDate.slice(0, 10)}` : ''}
-                        </div>
+              })}
+            </List>
+            {/* 计划汇总：持续时间 + 九项统计 */}
+            <div style={{ background: 'var(--card)', borderRadius: 12, padding: 16, marginTop: 12 }}>
+              <div style={{ marginBottom: 12 }}>
+                <div className="text-secondary" style={{ fontSize: 12 }}>持续时间</div>
+                <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--primary)' }}>
+                  {loan.startDate.slice(0, 10)} ~ {planEndDate.slice(0, 10)}
+                  {planDurationTotalMonths > 0 && (
+                    <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
+                      （
+                      {planDurationYears > 0 && (
+                        <><span style={{ color: 'var(--primary)' }}>{planDurationYears}</span>年</>
                       )}
-                    </>
-                  }
-                  extra={
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontWeight: 600 }}>¥{formatMoney(Number(r.totalAmount))}</div>
-                      <div style={{ fontSize: 12, color: stFinal.color }}>{stFinal.label}</div>
-                    </div>
-                  }
-                >
-                  第 {r.periodNo} 期
-                  {!isViewer && r.status !== 'paid' && r.status !== 'overdue' && (
-                    <Button
-                      size="mini"
-                      color="primary"
-                      fill="none"
-                      style={{ marginLeft: 8 }}
-                      onClick={(e) => { e.stopPropagation(); setPaying(r); setPayAmount(String(Math.max(remain, 0))); }}
-                    >
-                      还款
-                    </Button>
+                      {planDurationRemainderMonths > 0 && (
+                        <><span style={{ color: 'var(--primary)' }}>{planDurationRemainderMonths}</span>个月</>
+                      )}
+                      ）
+                    </span>
                   )}
-                  {!isViewer && (r.status === 'paid' || r.status === 'partial') && r.dueDate.slice(0, 10) >= formatDate(new Date()) && (
-                    <Button size="mini" fill="none" style={{ marginLeft: 8 }} onClick={(e) => { e.stopPropagation(); handleUndo(r); }}>
-                      撤销
-                    </Button>
-                  )}
-                </List.Item>
                 </div>
-              );
-            })}
-          </List>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', rowGap: 10 }}>
+                <div style={{ textAlign: 'center' }}>
+                  <div className="text-secondary" style={{ fontSize: 12 }}>贷款金额</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--primary)' }}>¥{formatMoney(totalPrincipal)}</div>
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div className="text-secondary" style={{ fontSize: 12 }}>贷款利息</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--expense)' }}>¥{formatMoney(totalInterest)}</div>
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div className="text-secondary" style={{ fontSize: 12 }}>贷款本息</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: '#ff8f1f' }}>¥{formatMoney(totalPrincipalAndInterest)}</div>
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div className="text-secondary" style={{ fontSize: 11, opacity: 0.7 }}>已还本金</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', opacity: 0.7 }}>¥{formatMoney(paidPrincipal)}</div>
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div className="text-secondary" style={{ fontSize: 11, opacity: 0.7 }}>已还利息</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', opacity: 0.7 }}>¥{formatMoney(paidInterest)}</div>
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div className="text-secondary" style={{ fontSize: 11, opacity: 0.7 }}>已还本息</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', opacity: 0.7 }}>¥{formatMoney(paidPrincipalAndInterest)}</div>
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div className="text-secondary" style={{ fontSize: 12 }}>待还本金</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--income)' }}>¥{formatMoney(remainingPrincipal)}</div>
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div className="text-secondary" style={{ fontSize: 12 }}>待还利息</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--expense)' }}>¥{formatMoney(remainingInterest)}</div>
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div className="text-secondary" style={{ fontSize: 12 }}>待还本息</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: '#ff8f1f' }}>¥{formatMoney(remainingPrincipalAndInterest)}</div>
+                </div>
+              </div>
+            </div>
+          </>
         )}
       </div>
 
