@@ -25,13 +25,14 @@ import {
 } from 'antd-mobile';
 import { LeftOutline, PayCircleOutline, RightOutline, TagOutline, UserOutline } from 'antd-mobile-icons';
 import { ledgerApi } from '../api/ledger';
+import { spaceApi } from '../api/space';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
 import api from '../api/client';
 import { invalidateFinancialData } from '../lib/invalidate';
-import { formatDate, formatMoney } from '../lib/format';
+import { formatDate, formatFileTimestamp, formatMoney, safeFilePart } from '../lib/format';
 import { quickFillsForCategory } from '../lib/noteQuickFills';
-import type { Category, Transaction } from '../types';
+import type { Category, Transaction, UserSpace } from '../types';
 
 function groupByDate(list: Transaction[]) {
   const map = new Map<string, Transaction[]>();
@@ -177,6 +178,10 @@ export default function LedgerDetail() {
     queryFn: async () => (await ledgerApi.get(id)).data,
   });
   const isViewer = ledger?.role === 'viewer';
+  const { data: spaces = [] } = useQuery({
+    queryKey: ['spaces'],
+    queryFn: async () => (await spaceApi.list()).data as UserSpace[],
+  });
   // 耗时操作按钮 loading（全局盖层之外的按钮级指示）
   const { busy: exportBusy, run: runExport } = useBusy();
   const { busy: batchBusy, run: runBatch } = useBusy();
@@ -309,7 +314,15 @@ export default function LedgerDetail() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `流水_${month}.xlsx`;
+      // 文件名：应用名_空间_账本_流水_月份_导出日期（无空间时省略空间段）
+      const spaceName = (() => {
+        if (ledger?.role !== 'owner' || !ledger.spaceId) return '';
+        return spaces.find((s) => s.id === ledger.spaceId)?.name ?? '';
+      })();
+      const parts = [safeFilePart('记账本')];
+      if (spaceName) parts.push(safeFilePart(spaceName));
+      parts.push(safeFilePart(ledger?.name ?? '账本'));
+      a.download = `${parts.join('_')}_流水_${month}_${formatFileTimestamp(new Date())}.xlsx`;
       a.rel = 'noopener';
       document.body.appendChild(a);
       a.click();
@@ -606,19 +619,35 @@ export default function LedgerDetail() {
                     <LeftOutline fontSize={14} />
                   </div>
                   {period === 'month' ? (
-                    <input
-                      type="month"
-                      value={month}
-                      onChange={(e) => setMonth(e.target.value)}
-                      style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '4px 8px', fontSize: 14, width: 110, background: 'var(--card)', color: 'var(--text)' }}
-                    />
+                    <DatePicker
+                      precision="month"
+                      value={new Date(`${month}-01T00:00:00`)}
+                      onConfirm={(v) => v && setMonth(formatDate(v).slice(0, 7))}
+                    >
+                      {(value, actions) => (
+                        <div
+                          onClick={() => actions.open()}
+                          style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '4px 8px', fontSize: 14, width: 'fit-content', background: 'var(--card)', color: 'var(--text)', textAlign: 'center', cursor: 'pointer' }}
+                        >
+                          {value ? formatDate(value).slice(0, 7) : month}
+                        </div>
+                      )}
+                    </DatePicker>
                   ) : (
-                    <input
-                      type="number"
-                      value={year}
-                      onChange={(e) => setYear(e.target.value)}
-                      style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '4px 8px', fontSize: 14, width: 80, background: 'var(--card)', color: 'var(--text)' }}
-                    />
+                    <DatePicker
+                      precision="year"
+                      value={new Date(`${year}-01-01T00:00:00`)}
+                      onConfirm={(v) => v && setYear(formatDate(v).slice(0, 4))}
+                    >
+                      {(value, actions) => (
+                        <div
+                          onClick={() => actions.open()}
+                          style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '4px 8px', fontSize: 14, width: 'fit-content', background: 'var(--card)', color: 'var(--text)', textAlign: 'center', cursor: 'pointer' }}
+                        >
+                          {value ? formatDate(value).slice(0, 4) : year}
+                        </div>
+                      )}
+                    </DatePicker>
                   )}
                   <div onClick={() => shiftTime(1)} style={{ padding: '2px 6px', cursor: 'pointer' }}>
                     <RightOutline fontSize={14} />

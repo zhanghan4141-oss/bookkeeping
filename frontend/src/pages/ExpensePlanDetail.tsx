@@ -1,15 +1,18 @@
 import { useContext, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, DatePicker, Dialog, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { MoreOutline } from 'antd-mobile-icons';
 import { TabActiveContext } from '../components/KeepAlive';
 import { expensePlanApi } from '../api/expense';
 import { ledgerApi } from '../api/ledger';
+import { spaceApi } from '../api/space';
 import { invalidateFinancialData } from '../lib/invalidate';
-import { formatDate, formatMoney } from '../lib/format';
+import { formatDate, formatFileTimestamp, formatMoney, safeFilePart } from '../lib/format';
 import { useBusy } from '../hooks/useBusy';
 import { usePopupBack } from '../hooks/usePopupBack';
-import type { ExpensePlan, ExpensePlanPeriod, Ledger } from '../types';
+import type { ExpensePlan, ExpensePlanPeriod, Ledger, UserSpace } from '../types';
 
 const FREQUENCY_LABEL: Record<string, string> = {
   month: '月',
@@ -22,6 +25,9 @@ export default function ExpensePlanDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const pageRef = useRef<HTMLDivElement>(null);
+  // 更多操作下拉菜单（锚定标题栏「⋯」右下方）
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const isActive = useContext(TabActiveContext);
   // 标记支出弹窗状态
   const [paying, setPaying] = useState<ExpensePlanPeriod | null>(null);
@@ -41,8 +47,6 @@ export default function ExpensePlanDetail() {
   // 长按手势定时器
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 耗时操作按钮 loading
-  const { busy: exportBusy, run: runExport } = useBusy();
-  const { busy: deleteBusy, run: runDelete } = useBusy();
   const { busy: markBusy, run: runMark } = useBusy();
   const { busy: editRowBusy, run: runEditRow } = useBusy();
 
@@ -60,6 +64,10 @@ export default function ExpensePlanDetail() {
     enabled: !!plan?.ledgerId,
   });
   const isViewer = ledger?.role === 'viewer';
+  const { data: spaces = [] } = useQuery({
+    queryKey: ['spaces'],
+    queryFn: async () => (await spaceApi.list()).data as UserSpace[],
+  });
 
   const handleMark = async () => {
     if (!paying) return;
@@ -242,7 +250,16 @@ export default function ExpensePlanDetail() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${plan?.name ?? '支出计划'}_支出计划.xlsx`;
+      // 文件名：应用名_空间_账本_计划_支出计划_导出日期（无空间时省略空间段）
+      const spaceName = (() => {
+        if (ledger?.role !== 'owner' || !ledger.spaceId) return '';
+        return spaces.find((s) => s.id === ledger.spaceId)?.name ?? '';
+      })();
+      const parts = [safeFilePart('记账本')];
+      if (spaceName) parts.push(safeFilePart(spaceName));
+      parts.push(safeFilePart(ledger?.name ?? '账本'));
+      parts.push(safeFilePart(plan?.name ?? '支出计划'));
+      a.download = `${parts.join('_')}_支出计划_${formatFileTimestamp(new Date())}.xlsx`;
       a.rel = 'noopener';
       document.body.appendChild(a);
       a.click();
@@ -273,13 +290,36 @@ export default function ExpensePlanDetail() {
     }
   };
 
+  // 打开「更多」下拉菜单：锚定标题栏「⋯」正下方、右对齐
+  const openMenu = () => {
+    const rect = menuTriggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      setMenuPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
+    } else {
+      setMenuPos({ top: 0, right: 8 });
+    }
+  };
+
   if (!plan) return null;
 
   const termText = plan.termCount > 0 ? `${plan.termCount} 期` : '不限';
 
   return (
     <div className="page" ref={pageRef}>
-      <NavBar onBack={() => navigate(-1)} style={{ background: 'var(--card)' }}>
+      <NavBar
+        onBack={() => navigate(-1)}
+        style={{ background: 'var(--card)' }}
+        right={
+          <button
+            ref={menuTriggerRef}
+            type="button"
+            onClick={openMenu}
+            style={{ display: 'inline-flex', alignItems: 'center', padding: '4px 8px', background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: 20, cursor: 'pointer' }}
+          >
+            <MoreOutline />
+          </button>
+        }
+      >
         {plan.name}
       </NavBar>
 
@@ -288,7 +328,7 @@ export default function ExpensePlanDetail() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', rowGap: 12, marginBottom: 12 }}>
             <div>
               <div className="text-secondary" style={{ fontSize: 12 }}>每期金额</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--income)' }}>
+              <div style={{ fontSize: 18, fontWeight: 700, color: '#ff8f1f' }}>
                 ¥{formatMoney(Number(plan.periodAmount))}
               </div>
             </div>
@@ -302,24 +342,24 @@ export default function ExpensePlanDetail() {
             </div>
 
             <div>
-              <div className="text-secondary" style={{ fontSize: 12 }}>扣款日</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--primary)' }}>{plan.day} 号</div>
-            </div>
-            <div>
               <div className="text-secondary" style={{ fontSize: 12 }}>已支出</div>
-              <div style={{ fontSize: 18, fontWeight: 700, whiteSpace: 'nowrap' }}>
+              <div style={{ fontSize: 18, fontWeight: 700, whiteSpace: 'nowrap', color: 'var(--income)' }}>
                 ¥{formatMoney(plan.totalPaid)}
               </div>
             </div>
             <div>
               <div className="text-secondary" style={{ fontSize: 12 }}>待支出</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#ff8f1f' }}>
+              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--expense)' }}>
                 ¥{formatMoney(plan.totalRemaining)}
               </div>
             </div>
+            <div>
+              <div className="text-secondary" style={{ fontSize: 12 }}>扣款日</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--primary)' }}>{plan.day} 号</div>
+            </div>
           </div>
           <div className="text-secondary" style={{ fontSize: 13 }}>
-            <span style={{ whiteSpace: 'nowrap' }}>开始日期 {plan.startDate.slice(0, 10)}</span>
+            <span style={{ whiteSpace: 'nowrap' }}>开始日期 <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{plan.startDate.slice(0, 10)}</span></span>
             {' · '}
             <span style={{ whiteSpace: 'nowrap' }}>类别 {plan.category?.name ?? '—'}</span>
             {' · '}
@@ -333,12 +373,8 @@ export default function ExpensePlanDetail() {
           <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {!isViewer && plan.status !== 'closed' && plan.status !== 'completed' && (
               <Button size="mini" fill="outline" onClick={() => navigate(`/expense-plans/${id}/edit`)}>
-                编辑计划
+                编辑计划信息
               </Button>
-            )}
-            <Button size="mini" fill="outline" loading={exportBusy} onClick={() => runExport(handleExport)}>导出计划</Button>
-            {!isViewer && (
-              <Button size="mini" fill="outline" color="danger" loading={deleteBusy} onClick={() => runDelete(handleDelete)}>删除</Button>
             )}
           </div>
         </div>
@@ -553,6 +589,51 @@ export default function ExpensePlanDetail() {
           <Button block color="primary" loading={editRowBusy} onClick={() => runEditRow(saveRowEdit)}>保存</Button>
         </div>
       </Popup>
+
+      {/* 更多操作下拉菜单（导出计划/删除），锚定标题栏「⋯」 */}
+      {menuPos &&
+        createPortal(
+          <>
+            <div onClick={() => setMenuPos(null)} style={{ position: 'fixed', inset: 0, zIndex: 1200 }} />
+            <div
+              style={{
+                position: 'fixed',
+                top: menuPos.top,
+                right: menuPos.right,
+                zIndex: 1201,
+                background: 'var(--card)',
+                borderRadius: 8,
+                boxShadow: '0 6px 16px rgba(0,0,0,.14)',
+                padding: 4,
+                minWidth: 120,
+              }}
+            >
+              <div
+                role="button"
+                onClick={() => {
+                  setMenuPos(null);
+                  handleExport();
+                }}
+                style={{ padding: '11px 14px', fontSize: 15, color: 'var(--text)', borderRadius: 6, cursor: 'pointer' }}
+              >
+                导出计划
+              </div>
+              {!isViewer && (
+                <div
+                  role="button"
+                  onClick={() => {
+                    setMenuPos(null);
+                    handleDelete();
+                  }}
+                  style={{ padding: '11px 14px', fontSize: 15, color: 'var(--expense)', borderRadius: 6, cursor: 'pointer' }}
+                >
+                  删除
+                </div>
+              )}
+            </div>
+          </>,
+          document.body,
+        )}
     </div>
   );
 }

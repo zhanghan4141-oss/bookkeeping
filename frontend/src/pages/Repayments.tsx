@@ -633,10 +633,17 @@ export default function Repayments() {
                       </span>
                     )}
                   </div>
-                  <span style={{ whiteSpace: 'nowrap', flexShrink: 0, marginLeft: 8 }}>
-                    本期{' '}
-                    <span style={{ color: 'var(--warning)', fontSize: 15, fontWeight: 600 }}>¥{formatMoney(it.totalAmount)}</span>
-                  </span>
+                  <div style={{ flexShrink: 0, marginLeft: 8, display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                    <span style={{ whiteSpace: 'nowrap' }}>
+                      本期{' '}
+                      <span style={{ color: 'var(--warning)', fontSize: 15, fontWeight: 600 }}>¥{formatMoney(it.totalAmount)}</span>
+                    </span>
+                    {it.repaymentCardNo && (
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                        （尾号 <span style={{ color: 'var(--primary)' }}>{it.repaymentCardNo.slice(-4)}</span>）
+                      </span>
+                    )}
+                  </div>
                   <Button size="mini" color="primary" fill="outline" style={{ flexShrink: 0, marginLeft: 8 }} onClick={() => handleMarkClick(it, it.dueDate)}>
                     标记已还
                   </Button>

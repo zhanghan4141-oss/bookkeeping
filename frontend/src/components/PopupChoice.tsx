@@ -79,7 +79,7 @@ export default function PopupChoice({
       >
         <div style={{ padding: 20 }}>
           {title && <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 12 }}>{title}</div>}
-          <div style={{ maxHeight: '50vh', overflowY: 'auto' }}>
+          <div style={{ maxHeight: '70vh', overflowY: 'auto' }}>
             <ChoiceButtons
               options={options}
               groups={groups}

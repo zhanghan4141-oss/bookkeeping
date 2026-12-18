@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Checkbox, DatePicker, Input, NavBar, Toast } from 'antd-mobile';
 import PopupChoice from '../components/PopupChoice';
+import SelectDropdown from '../components/SelectDropdown';
 import { expensePlanApi } from '../api/expense';
 import { categoryApi } from '../api/category';
 import { invalidateFinancialData } from '../lib/invalidate';
@@ -201,7 +202,7 @@ export default function ExpensePlanForm() {
 
   return (
     <div className="page" style={{ background: 'var(--card)' }}>
-      <NavBar onBack={() => navigate(-1)}>{isEdit ? '编辑支出计划' : '添加支出计划'}</NavBar>
+      <NavBar onBack={() => navigate(-1)}>{isEdit ? '编辑计划' : '添加计划'}</NavBar>
 
       <div style={{ padding: 16 }}>
         <div style={fieldWrap}>
@@ -248,7 +249,7 @@ export default function ExpensePlanForm() {
 
         <div style={fieldWrap}>
           <div style={labelStyle}>周期</div>
-          <PopupChoice title="周期" value={form.frequency} options={FREQUENCIES} onChange={(v) => set('frequency', v)} />
+          <SelectDropdown value={form.frequency} options={FREQUENCIES} onChange={(v) => set('frequency', v)} />
           {form.frequency !== 'month' && (
             <div className="text-secondary" style={{ fontSize: 12, marginTop: 4 }}>
               季/年付扣款日默认与开始日同日，可调整

@@ -92,6 +92,7 @@ export interface Loan {
   repaymentMethod: 'equal_installment' | 'equal_principal' | 'interest_first' | 'custom';
   status: 'active' | 'paid_off' | 'closed';
   note: string | null;
+  repaymentCardNo: string | null;
   actualAnnualRate?: number | null;
   remainingPrincipal?: number;
   remainingInterest?: number;

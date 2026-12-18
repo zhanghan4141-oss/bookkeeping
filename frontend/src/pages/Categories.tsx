@@ -20,6 +20,8 @@ export default function Categories() {
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
   const [addForm] = Form.useForm();
+  // 新增分类时默认类型（支出/收入），由各自分组标题右侧的「添加」按钮决定
+  const [addType, setAddType] = useState<'expense' | 'income'>('expense');
   // 删除类别：目标类别选择（空 = 未分类）
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [deleteTarget, setDeleteTarget] = useState('');
@@ -106,7 +108,7 @@ export default function Categories() {
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
           <span style={{ fontWeight: 600 }}>支出分类</span>
           {!isViewer && (
-            <Button size="mini" color="primary" fill="outline" onClick={() => setShowAdd(true)}>
+            <Button size="mini" color="primary" fill="outline" onClick={() => { setAddType('expense'); setShowAdd(true); }}>
               添加
             </Button>
           )}
@@ -142,7 +144,14 @@ export default function Categories() {
           ))}
         </List>
 
-        <div style={{ fontWeight: 600, marginBottom: 8 }}>收入分类</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <span style={{ fontWeight: 600 }}>收入分类</span>
+          {!isViewer && (
+            <Button size="mini" color="primary" fill="outline" onClick={() => { setAddType('income'); setShowAdd(true); }}>
+              添加
+            </Button>
+          )}
+        </div>
         <List style={{ borderRadius: 12, overflow: 'hidden' }}>
           {income.map((c) => (
             <List.Item
@@ -188,7 +197,8 @@ export default function Categories() {
             form={addForm}
             layout="vertical"
             onFinish={handleAdd}
-            initialValues={{ type: 'expense' }}
+            key={addType}
+            initialValues={{ type: addType }}
             footer={
               <Button block type="submit" color="primary">
                 添加

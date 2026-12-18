@@ -94,6 +94,7 @@ interface LoanFormState {
   method: string;
   startDate: string;
   note: string;
+  repaymentCardNo: string;
 }
 
 export default function LoanForm() {
@@ -113,6 +114,7 @@ export default function LoanForm() {
     method: 'equal_installment',
     startDate: formatDate(new Date()),
     note: '',
+    repaymentCardNo: '',
   });
 
   // 新建模式：从草稿恢复上次填写的内容（刷新不丢失）；编辑模式：等 existingLoan 回填
@@ -158,6 +160,7 @@ export default function LoanForm() {
         method: existingLoan.repaymentMethod,
         startDate: existingLoan.startDate.slice(0, 10),
         note: existingLoan.note ?? '',
+        repaymentCardNo: existingLoan.repaymentCardNo ?? '',
       });
       setInitializedId(existingLoan.id);
     }
@@ -225,6 +228,7 @@ export default function LoanForm() {
         name: form.name,
         repaymentMethod: form.method,
         note: form.note || undefined,
+        repaymentCardNo: form.repaymentCardNo.trim() || undefined,
       };
       // 新建或编辑自定义贷款时带基础字段；编辑非自定义（未切到自定义）不带，
       // 否则后端会因「非自定义基础信息不可改」直接拒绝。
@@ -332,6 +336,11 @@ export default function LoanForm() {
         <div style={fieldWrap}>
           <div style={labelStyle}>备注</div>
           <Input placeholder="可选" maxLength={191} value={form.note} onChange={(v) => set('note', v)} clearable onlyShowClearWhenFocus={false} />
+        </div>
+
+        <div style={fieldWrap}>
+          <div style={labelStyle}>还款卡号</div>
+          <Input placeholder="选填" maxLength={32} value={form.repaymentCardNo} onChange={(v) => set('repaymentCardNo', v)} clearable onlyShowClearWhenFocus={false} />
         </div>
 
         <Button block type="submit" color="primary" size="large" onClick={onSubmit} style={{ marginTop: 8 }}>

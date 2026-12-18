@@ -124,6 +124,7 @@ model Loan {
   repaymentMethod String   @default("equal_installment") // equal_installment | equal_principal | interest_first | custom
   status          String   @default("active") // active | paid_off | closed
   note            String?
+  repaymentCardNo String? // 还款卡号
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

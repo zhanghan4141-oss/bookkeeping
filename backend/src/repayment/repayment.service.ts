@@ -40,7 +40,7 @@ export class RepaymentService {
       },
       include: {
         loan: {
-          select: { id: true, name: true, ledgerId: true, direction: true, principal: true, repaymentMethod: true },
+          select: { id: true, name: true, ledgerId: true, direction: true, principal: true, repaymentMethod: true, repaymentCardNo: true },
         },
       },
       orderBy: { dueDate: 'asc' },
@@ -141,6 +141,7 @@ export class RepaymentService {
         loanId: r.loan.id,
         loanName: r.loan.name,
         direction: r.loan.direction,
+        repaymentCardNo: r.loan.repaymentCardNo,
         periodNo: r.periodNo,
         kind: r.kind,
         remain: Math.round(remain * 100) / 100,

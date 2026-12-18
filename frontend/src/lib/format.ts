@@ -15,3 +15,16 @@ export function formatDate(d: Date): string {
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
+
+/** 导出文件名时间戳：YYYY-MM-DD_HH-mm-ss（避免 ":" 非法字符） */
+export function formatFileTimestamp(d: Date): string {
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `${formatDate(d)}_${hh}-${mm}-${ss}`;
+}
+
+/** 导出文件名段清洗：替换文件名非法字符，去首尾空白 */
+export function safeFilePart(s: string): string {
+  return (s || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+}

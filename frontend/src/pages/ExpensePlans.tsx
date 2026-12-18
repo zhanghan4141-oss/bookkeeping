@@ -108,7 +108,7 @@ export default function ExpensePlans() {
           <div style={{ display: 'flex', marginTop: 8 }}>
             <div style={{ width: '50%', textAlign: 'center' }}>
               <div className="text-secondary" style={{ fontSize: 12 }}>待支出</div>
-              <div style={{ fontSize: 15, fontWeight: 600, color: '#ff8f1f' }}>
+              <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--expense)' }}>
                 ¥{formatMoney(totals.totalRemaining)}
               </div>
             </div>
@@ -131,7 +131,7 @@ export default function ExpensePlans() {
               {showSettled ? '隐藏结清' : '显示结清'}
             </Button>
             <Button size="mini" color="success" onClick={() => navigate(`/ledgers/${id}/expense-plans/new`)}>
-              <AddOutline /> 添加支出计划
+              <AddOutline /> 添加计划
             </Button>
           </div>
         </div>
@@ -162,22 +162,22 @@ export default function ExpensePlans() {
               />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>
-                  <span style={{ color: 'var(--primary)', whiteSpace: 'nowrap' }}>{plan.name}</span>
+                  <span style={{ color: 'var(--text)', whiteSpace: 'nowrap' }}>{plan.name}</span>
                   <span style={{ fontSize: 12, color: '#ff8f1f', marginLeft: 8, whiteSpace: 'nowrap' }}>
                     （{plan.startDate?.slice(0, 10)}）
                   </span>
                 </div>
                 <div className="text-secondary" style={{ fontSize: 12 }}>
-                  <span style={{ whiteSpace: 'nowrap' }}>每期 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(plan.periodAmount))}</span></span>
+                  <span style={{ whiteSpace: 'nowrap' }}>每期 <span style={{ fontWeight: 600, color: 'var(--primary)' }}>¥{formatMoney(Number(plan.periodAmount))}</span></span>
                   {' · '}
                   <span style={{ whiteSpace: 'nowrap' }}>{FREQUENCY_LABEL[plan.frequency]}</span>
                   {' · '}
-                  <span style={{ whiteSpace: 'nowrap' }}><span style={{ fontWeight: 600, color: 'var(--text)' }}>{termText}</span></span>
+                  <span style={{ whiteSpace: 'nowrap' }}><span style={{ fontWeight: 600, color: 'var(--primary)' }}>{termText}</span></span>
                 </div>
                 <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>
-                  <span style={{ whiteSpace: 'nowrap' }}>已支出 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(plan.totalPaid)}</span></span>
+                  <span style={{ whiteSpace: 'nowrap' }}>已支出 <span style={{ fontWeight: 600, color: 'var(--income)' }}>¥{formatMoney(plan.totalPaid)}</span></span>
                   {' · '}
-                  <span style={{ whiteSpace: 'nowrap' }}>待支出 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(plan.totalRemaining)}</span></span>
+                  <span style={{ whiteSpace: 'nowrap' }}>待支出 <span style={{ fontWeight: 600, color: 'var(--expense)' }}>¥{formatMoney(plan.totalRemaining)}</span></span>
                 </div>
                 <ProgressBar percent={p} style={{ '--track-width': '4px', marginTop: 6 }} />
               </div>

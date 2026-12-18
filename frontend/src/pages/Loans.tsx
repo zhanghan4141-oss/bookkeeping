@@ -287,7 +287,7 @@ export default function Loans() {
                     gap: 8,
                   }}
                 >
-                  <span style={{ color: 'var(--primary)' }}>{loan.name}</span>
+                  <span style={{ color: 'var(--text)' }}>{loan.name}</span>
                   <span style={{ fontSize: 12, color: statusColor, flexShrink: 0 }}>{statusText}</span>
                 </div>
                 {/* 第二行：日期范围 + 所属账本（各段 nowrap，窄屏按整体换行，不被从中间截断） */}
@@ -310,16 +310,22 @@ export default function Loans() {
                   )}
                 </div>
                 <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>
-                  <span style={{ whiteSpace: 'nowrap' }}>本金 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(Number(loan.principal))}</span></span>
+                  <span style={{ whiteSpace: 'nowrap' }}>本金 <span style={{ fontWeight: 600, color: 'var(--primary)' }}>¥{formatMoney(Number(loan.principal))}</span></span>
                   {' · '}
-                  <span style={{ whiteSpace: 'nowrap' }}>年利率 <span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.annualRate}%</span></span>
+                  <span style={{ whiteSpace: 'nowrap' }}>年利率 <span style={{ fontWeight: 600, color: 'var(--primary)' }}>{loan.annualRate}%</span></span>
                   {' · '}
-                  <span style={{ whiteSpace: 'nowrap' }}><span style={{ fontWeight: 600, color: 'var(--text)' }}>{loan.termMonths}</span>期</span>
+                  <span style={{ whiteSpace: 'nowrap' }}><span style={{ fontWeight: 600, color: 'var(--primary)' }}>{loan.termMonths}</span>期</span>
+                  {loan.repaymentCardNo && (
+                    <>
+                      {' · '}
+                      <span style={{ whiteSpace: 'nowrap' }}>还款尾号 <span style={{ fontWeight: 600, color: 'var(--primary)' }}>{loan.repaymentCardNo.slice(-4)}</span></span>
+                    </>
+                  )}
                 </div>
                 <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>
-                  <span style={{ whiteSpace: 'nowrap' }}>剩余本金 <span style={{ fontWeight: 600, color: activeSortKey === 'remainingPrincipal' ? '#ff8f1f' : 'var(--text)' }}>¥{formatMoney(loan.remainingPrincipal ?? 0)}</span></span>
+                  <span style={{ whiteSpace: 'nowrap' }}>剩余本金 <span style={{ fontWeight: 600, color: activeSortKey === 'remainingPrincipal' ? '#ff8f1f' : 'var(--income)' }}>¥{formatMoney(loan.remainingPrincipal ?? 0)}</span></span>
                   {' · '}
-                  <span style={{ whiteSpace: 'nowrap' }}>剩余利息 <span style={{ fontWeight: 600, color: 'var(--text)' }}>¥{formatMoney(loan.remainingInterest ?? 0)}</span></span>
+                  <span style={{ whiteSpace: 'nowrap' }}>剩余利息 <span style={{ fontWeight: 600, color: 'var(--expense)' }}>¥{formatMoney(loan.remainingInterest ?? 0)}</span></span>
                 </div>
                 <ProgressBar percent={p} style={{ '--track-width': '4px', marginTop: 6 }} />
               </div>

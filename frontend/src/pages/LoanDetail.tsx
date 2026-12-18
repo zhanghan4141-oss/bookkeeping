@@ -1,16 +1,19 @@
 import { useContext, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, DatePicker, Dialog, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { MoreOutline } from 'antd-mobile-icons';
 import { TabActiveContext } from '../components/KeepAlive';
 import { loanApi } from '../api/loan';
 import { ledgerApi } from '../api/ledger';
+import { spaceApi } from '../api/space';
 import { invalidateFinancialData } from '../lib/invalidate';
-import { formatDate, formatMoney } from '../lib/format';
+import { formatDate, formatFileTimestamp, formatMoney, safeFilePart } from '../lib/format';
 import { useBusy } from '../hooks/useBusy';
 import ChoiceButtons from '../components/ChoiceButtons';
 import { usePopupBack } from '../hooks/usePopupBack';
-import type { Ledger, Loan, LoanRepayment } from '../types';
+import type { Ledger, Loan, LoanRepayment, UserSpace } from '../types';
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待还', color: 'var(--primary)' },
@@ -38,6 +41,9 @@ export default function LoanDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const pageRef = useRef<HTMLDivElement>(null);
+  // 更多操作下拉菜单（锚定标题栏「⋯」右下方）
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const isActive = useContext(TabActiveContext);
   const [paying, setPaying] = useState<LoanRepayment | null>(null);
   const [payAmount, setPayAmount] = useState('');
@@ -65,8 +71,6 @@ export default function LoanDetail() {
   // 长按手势定时器
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 耗时操作按钮 loading
-  const { busy: exportPlanBusy, run: runExportPlan } = useBusy();
-  const { busy: deleteLoanBusy, run: runDeleteLoan } = useBusy();
   const { busy: editPlanBusy, run: runEditPlan } = useBusy();
   const { busy: prepayBusy, run: runPrepay } = useBusy();
   const { busy: addPlanBusy, run: runAddPlan } = useBusy();
@@ -87,7 +91,17 @@ export default function LoanDetail() {
     queryFn: async () => (await ledgerApi.get(loan!.ledgerId)).data as Ledger,
     enabled: !!loan?.ledgerId,
   });
+  const { data: spaces = [] } = useQuery({
+    queryKey: ['spaces'],
+    queryFn: async () => (await spaceApi.list()).data as UserSpace[],
+  });
   const isViewer = ledger?.role === 'viewer';
+
+  // 所属空间名称（仅自己拥有的账本携带 spaceId；共享账本恒 null）
+  const spaceName = useMemo(() => {
+    if (ledger?.role !== 'owner' || !ledger.spaceId) return '';
+    return spaces.find((s) => s.id === ledger.spaceId)?.name ?? '';
+  }, [ledger, spaces]);
 
   // 提前还款的当期利息预估（按天单利，仅供展示；以后端实际为准）
   const prepayEstimate = useMemo(() => {
@@ -205,6 +219,29 @@ export default function LoanDetail() {
     }
   };
 
+  // 点击还款卡号直接复制到剪贴板
+  const copyCardNo = async () => {
+    const text = loan?.repaymentCardNo;
+    if (!text) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      Toast.show({ content: '已复制卡号' });
+    } catch {
+      Toast.show({ content: '复制失败' });
+    }
+  };
+
   // 导出还款计划（Excel）：走 axios 带 token 拉 blob 再下载。
   // 不能用 window.open —— 浏览器导航不带 Authorization，被全局 JwtAuthGuard 拦截会 401。
   const handleExportPlan = async () => {
@@ -216,7 +253,12 @@ export default function LoanDetail() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${loan?.name ?? '贷款'}_还款计划.xlsx`;
+      // 文件名：应用名_空间_账本_贷款_还款计划_导出日期（无空间时省略空间段）
+      const parts = [safeFilePart('记账本')];
+      if (spaceName) parts.push(safeFilePart(spaceName));
+      parts.push(safeFilePart(ledger?.name ?? '账本'));
+      parts.push(safeFilePart(loan?.name ?? '贷款'));
+      a.download = `${parts.join('_')}_还款计划_${formatFileTimestamp(new Date())}.xlsx`;
       a.rel = 'noopener';
       document.body.appendChild(a);
       a.click();
@@ -603,9 +645,32 @@ export default function LoanDetail() {
   const remainingInterest = Number(loan.remainingInterest ?? 0);
   const paidPeriodCount = loan.repayments.filter((r) => r.kind !== 'prepay' && r.status === 'paid').length;
 
+  // 打开「更多」下拉菜单：锚定标题栏「⋯」正下方、右对齐
+  const openMenu = () => {
+    const rect = menuTriggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      setMenuPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
+    } else {
+      setMenuPos({ top: 0, right: 8 });
+    }
+  };
+
   return (
     <div className="page" ref={pageRef}>
-      <NavBar onBack={() => navigate(-1)} style={{ background: 'var(--card)' }}>
+      <NavBar
+        onBack={() => navigate(-1)}
+        style={{ background: 'var(--card)' }}
+        right={
+          <button
+            ref={menuTriggerRef}
+            type="button"
+            onClick={openMenu}
+            style={{ display: 'inline-flex', alignItems: 'center', padding: '4px 8px', background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: 20, cursor: 'pointer' }}
+          >
+            <MoreOutline />
+          </button>
+        }
+      >
         {loan.name}
       </NavBar>
 
@@ -614,7 +679,7 @@ export default function LoanDetail() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', rowGap: 12, marginBottom: 12 }}>
             <div>
               <div className="text-secondary" style={{ fontSize: 12 }}>本金</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--income)' }}>¥{formatMoney(Number(loan.principal))}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: '#ff8f1f' }}>¥{formatMoney(Number(loan.principal))}</div>
             </div>
             <div>
               <div className="text-secondary" style={{ fontSize: 12 }}>期数</div>
@@ -627,13 +692,13 @@ export default function LoanDetail() {
 
             <div>
               <div className="text-secondary" style={{ fontSize: 12 }}>剩余未还本金</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--primary)' }}>
+              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--income)' }}>
                 ¥{formatMoney(remainingPrincipal)}
               </div>
             </div>
             <div>
               <div className="text-secondary" style={{ fontSize: 12 }}>剩余未还利息</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#faad14' }}>
+              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--expense)' }}>
                 ¥{formatMoney(remainingInterest)}
               </div>
             </div>
@@ -651,20 +716,27 @@ export default function LoanDetail() {
             {' · '}
             <span style={{ whiteSpace: 'nowrap' }}>{loan.repaymentMethod === 'equal_installment' ? '等额本息' : loan.repaymentMethod === 'equal_principal' ? '等额本金' : loan.repaymentMethod === 'interest_first' ? '先息后本' : '自定义'}</span>
           </div>
+          {loan.repaymentCardNo && (
+            <div className="text-secondary" style={{ fontSize: 13, marginTop: 4 }}>
+              <span style={{ whiteSpace: 'nowrap' }}>
+                还款卡号{' '}
+                <span
+                  onClick={copyCardNo}
+                  style={{ color: 'var(--primary)', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  {loan.repaymentCardNo}
+                </span>
+                <span style={{ color: 'var(--text-muted)', marginLeft: 6, fontSize: 11 }}>点击复制</span>
+              </span>
+            </div>
+          )}
           <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {/* 已提前结清后不再提供提前还款 */}
             {!isViewer && loan.status !== 'paid_off' && (
               <Button size="mini" color="primary" onClick={() => setShowPrepay(true)}>提前还款</Button>
             )}
-            {!isViewer && isCustom && loan.status !== 'paid_off' && (
-              <Button size="mini" color="primary" fill="outline" onClick={() => setShowAddPlan(true)}>添加计划</Button>
-            )}
             {!isViewer && (
               <Button size="mini" fill="outline" onClick={() => navigate(`/loans/${id}/edit`)}>编辑贷款信息</Button>
-            )}
-            <Button size="mini" fill="outline" loading={exportPlanBusy} onClick={() => runExportPlan(handleExportPlan)}>导出计划</Button>
-            {!isViewer && (
-              <Button size="mini" fill="outline" color="danger" loading={deleteLoanBusy} onClick={() => runDeleteLoan(handleDeleteLoan)}>删除</Button>
             )}
           </div>
         </div>
@@ -677,9 +749,14 @@ export default function LoanDetail() {
               （<span style={{ color: 'var(--primary)', fontWeight: 600 }}>{paidPeriodCount}</span>/{loan.termMonths}期）
             </span>
           </span>
-          {isCustom && !editingPlan && !isViewer && (
-            <Button size="mini" color="primary" fill="outline" onClick={startEditPlan}>编辑计划</Button>
-          )}
+          <span style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+            {!isViewer && isCustom && loan.status !== 'paid_off' && !editingPlan && (
+              <Button size="mini" color="primary" fill="outline" onClick={() => setShowAddPlan(true)}>添加计划</Button>
+            )}
+            {isCustom && !editingPlan && !isViewer && (
+              <Button size="mini" color="primary" fill="outline" onClick={startEditPlan}>编辑计划</Button>
+            )}
+          </span>
         </div>
 
         {/* 编辑模式：每期日期+金额可编辑 */}
@@ -820,7 +897,7 @@ export default function LoanDetail() {
               }
               extra={
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontWeight: 600, color: 'var(--income)' }}>+¥{formatMoney(Number(loan.principal))}</div>
+                  <div style={{ fontWeight: 600, color: '#ff8f1f' }}>+¥{formatMoney(Number(loan.principal))}</div>
                 </div>
               }
             >
@@ -1122,6 +1199,51 @@ export default function LoanDetail() {
           <Button block color="primary" loading={editRowBusy} onClick={() => runEditRow(saveRowEdit)}>保存</Button>
         </div>
       </Popup>
+
+      {/* 更多操作下拉菜单（导出计划/删除），锚定标题栏「⋯」 */}
+      {menuPos &&
+        createPortal(
+          <>
+            <div onClick={() => setMenuPos(null)} style={{ position: 'fixed', inset: 0, zIndex: 1200 }} />
+            <div
+              style={{
+                position: 'fixed',
+                top: menuPos.top,
+                right: menuPos.right,
+                zIndex: 1201,
+                background: 'var(--card)',
+                borderRadius: 8,
+                boxShadow: '0 6px 16px rgba(0,0,0,.14)',
+                padding: 4,
+                minWidth: 120,
+              }}
+            >
+              <div
+                role="button"
+                onClick={() => {
+                  setMenuPos(null);
+                  handleExportPlan();
+                }}
+                style={{ padding: '11px 14px', fontSize: 15, color: 'var(--text)', borderRadius: 6, cursor: 'pointer' }}
+              >
+                导出计划
+              </div>
+              {!isViewer && (
+                <div
+                  role="button"
+                  onClick={() => {
+                    setMenuPos(null);
+                    handleDeleteLoan();
+                  }}
+                  style={{ padding: '11px 14px', fontSize: 15, color: 'var(--expense)', borderRadius: 6, cursor: 'pointer' }}
+                >
+                  删除
+                </div>
+              )}
+            </div>
+          </>,
+          document.body,
+        )}
     </div>
   );
 }
