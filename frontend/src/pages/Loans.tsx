@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { Button, NavBar, ProgressBar } from 'antd-mobile';
-import { AddOutline } from 'antd-mobile-icons';
+import { Button, NavBar, ProgressBar, Toast } from 'antd-mobile';
+import { AddOutline, DownlandOutline } from 'antd-mobile-icons';
 import { loanApi } from '../api/loan';
 import { ledgerApi } from '../api/ledger';
 import type { Ledger, Loan } from '../types';
-import { formatMoney } from '../lib/format';
+import { formatFileTimestamp, formatMoney } from '../lib/format';
 
 function progress(loan: Loan) {
   const total = loan.repayments.reduce((s, r) => s + Number(r.totalAmount), 0);
@@ -141,6 +141,37 @@ export default function Loans() {
   };
   const selectedSet = selected ?? new Set(loans.map((l) => l.id));
 
+  // 导出勾选贷款汇总（Excel）：走 axios 带 token 拉 blob 再下载。
+  const [exporting, setExporting] = useState(false);
+  const handleExport = async () => {
+    const ids = [...selectedSet];
+    if (ids.length === 0) {
+      Toast.show({ content: '请先勾选要导出的贷款' });
+      return;
+    }
+    setExporting(true);
+    try {
+      const res = await loanApi.exportSummary(ids);
+      const blob = new Blob([res.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `贷款情况_${formatFileTimestamp(new Date())}.xlsx`;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      Toast.show({ icon: 'success', content: `已导出 ${ids.length} 笔贷款` });
+    } catch (err: any) {
+      Toast.show({ content: err.response?.data?.message ?? '导出失败' });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   // 排序：点击按钮循环切换，选择持久化到 localStorage（下次进入保持）
   const [sort, setSort] = useState<string>(() => {
     try {
@@ -183,11 +214,16 @@ export default function Loans() {
         onBack={() => navigate(-1)}
         style={{ background: 'var(--card)' }}
         right={
-          !isMulti ? (
-            <Button size="mini" color="primary" onClick={() => navigate(`/ledgers/${id}/loans/new`)}>
-              <AddOutline /> 添加贷款
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+            <Button size="mini" fill="outline" color="primary" loading={exporting} onClick={handleExport}>
+              <DownlandOutline /> 导出
             </Button>
-          ) : undefined
+            {!isMulti && (
+              <Button size="mini" color="primary" onClick={() => navigate(`/ledgers/${id}/loans/new`)}>
+                <AddOutline /> 添加贷款
+              </Button>
+            )}
+          </div>
         }
       >
         贷款管理

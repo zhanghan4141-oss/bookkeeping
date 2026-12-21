@@ -30,4 +30,6 @@ export const loanApi = {
     data: { dueDate: string; principal: number; interest: number },
   ) => api.post(`/loans/${id}/plan-entries`, data),
   exportPlan: (id: string) => api.get(`/loans/${id}/export`, { responseType: 'blob' }),
+  exportSummary: (ids: string[]) =>
+    api.get('/export/loans', { params: { ids: ids.join(',') }, responseType: 'blob' }),
 };

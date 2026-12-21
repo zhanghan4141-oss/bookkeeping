@@ -7,7 +7,9 @@ import {
 import ExcelJS from 'exceljs';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { LedgerAccessService } from '../common/access/ledger-access.service.js';
 import { generateRepaymentPlan } from '../loan/loan-calculator.js';
+import { LoanService } from '../loan/loan.service.js';
 
 const TRANSACTION_COLUMNS = ['日期', '类型', '类别', '金额', '备注', '记录人'];
 
@@ -19,7 +21,11 @@ function formatDateTime(d: Date): string {
 
 @Injectable()
 export class ImportExportService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly loanService: LoanService,
+    private readonly access: LedgerAccessService,
+  ) {}
 
   /** 导出某账本某月流水为 .xlsx buffer */
   async exportTransactions(
@@ -335,6 +341,282 @@ export class ImportExportService {
     }
     const buffer = (await workbook.xlsx.writeBuffer()) as unknown as Buffer;
     return { buffer, filename: `${loan.name}_还款计划.xlsx` };
+  }
+
+  /** 导出勾选贷款汇总（复刻「贷款情况」模板：信息列 + 动态月份列 + 总计/利息/本金） */
+  async exportLoansSummary(
+    userId: string,
+    loanIds: string[],
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    if (loanIds.length === 0) {
+      throw new BadRequestException('请先勾选要导出的贷款');
+    }
+
+    // findOne 的推断返回类型偏窄（withDerived 参数被显式收窄），这里用精确接口断言
+    type ExportLoan = {
+      id: string;
+      ledgerId: string;
+      name: string;
+      principal: Prisma.Decimal;
+      annualRate: Prisma.Decimal;
+      startDate: Date;
+      status: string;
+      repaymentDay: number;
+      repaymentCardNo: string | null;
+      remainingPrincipal: number | null;
+      actualAnnualRate: number | null;
+      repayments: {
+        dueDate: Date;
+        totalAmount: Prisma.Decimal;
+        interestAmount: Prisma.Decimal;
+        paidAmount: Prisma.Decimal;
+      }[];
+    };
+    const loans: ExportLoan[] = [];
+    for (const id of loanIds) {
+      const loan = (await this.loanService.findOne(id)) as unknown as ExportLoan;
+      await this.access.assertMember(loan.ledgerId, userId);
+      loans.push(loan);
+    }
+
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    // 统一按 UTC 口径取日期/月份，避免本地时区把日期前移一天
+    const fmtDay = (d: Date) => d.toISOString().slice(0, 10);
+    const fmtMonth = (d: Date) => d.toISOString().slice(0, 7).replace('-', '');
+    const ymToDate = (ym: string) =>
+      new Date(`${ym.slice(0, 4)}-${ym.slice(4, 6)}-01T00:00:00.000Z`);
+
+    // 动态月份范围：所有贷款开始日期与还款到期日的最早/最晚月份
+    const monthKeys = new Set<string>();
+    for (const loan of loans) {
+      monthKeys.add(fmtMonth(new Date(loan.startDate)));
+      for (const r of loan.repayments) monthKeys.add(fmtMonth(new Date(r.dueDate)));
+    }
+    const sortedKeys = [...monthKeys].sort();
+    const months: string[] = [];
+    if (sortedKeys.length > 0) {
+      let d = ymToDate(sortedKeys[0]);
+      const end = ymToDate(sortedKeys[sortedKeys.length - 1]);
+      while (d.getTime() <= end.getTime()) {
+        months.push(fmtMonth(d));
+        d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+      }
+    }
+    if (months.length === 0) months.push(fmtMonth(new Date()));
+
+    const headers = [
+      '姓名', '初始金额', '剩余本金', '利率', '实际利率', '开始时间', '结束时间',
+      '贷款银行', '产品名称', '还款日', '还本日', '余额', '还款卡号',
+      ...months,
+    ];
+
+    // 按年份分组月份列（用于年份表头与年度汇总）
+    const yearGroups: { year: string; startIdx: number; endIdx: number }[] = [];
+    {
+      let i = 0;
+      while (i < months.length) {
+        const year = months[i].slice(0, 4);
+        let j = i;
+        while (j < months.length && months[j].slice(0, 4) === year) j++;
+        yearGroups.push({ year, startIdx: i, endIdx: j - 1 });
+        i = j;
+      }
+    }
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('贷款情况');
+
+    // 填色与边框：表头黄色，还款日/还本日与已还期绿色；模块边框见下方
+    const solidFill = (argb: string): ExcelJS.Fill =>
+      ({ type: 'pattern', pattern: 'solid', fgColor: { argb } } as ExcelJS.Fill);
+    const yellowFill = solidFill('FFFFFF00');
+    const greenFill = solidFill('FF70AD47');
+    const lastCol = 13 + months.length;
+    const thinB = { style: 'thin' as const };
+    const mediumB = { style: 'medium' as const };
+
+    // 第 1 行：年份分组表头（信息列合并，各年份月份列合并标注「YYYY年」）
+    sheet.addRow(new Array(13 + months.length).fill(null));
+    sheet.mergeCells(1, 1, 1, 13);
+    for (const g of yearGroups) {
+      if (g.endIdx > g.startIdx) {
+        sheet.mergeCells(1, 14 + g.startIdx, 1, 14 + g.endIdx);
+      }
+      const c = sheet.getCell(1, 14 + g.startIdx);
+      c.value = `${g.year}年`;
+      c.alignment = { horizontal: 'center' };
+    }
+
+    // 第 2 行：列名
+    sheet.addRow(headers);
+
+    const monthTotals = new Array<number>(months.length).fill(0);
+    const monthInterest = new Array<number>(months.length).fill(0);
+    const monthPrincipal = new Array<number>(months.length).fill(0);
+    let sumPrincipal = 0;
+    let sumRemaining = 0;
+
+    for (const loan of loans) {
+      const perTotal = new Array<number>(months.length).fill(0);
+      const perInterest = new Array<number>(months.length).fill(0);
+      const perUnpaid = new Array<boolean>(months.length).fill(false);
+      for (const r of loan.repayments) {
+        const idx = months.indexOf(fmtMonth(new Date(r.dueDate)));
+        if (idx < 0) continue;
+        const total = Number(r.totalAmount);
+        const interest = Number(r.interestAmount);
+        const paid = Number(r.paidAmount);
+        perTotal[idx] += total;
+        perInterest[idx] += interest;
+        if (paid < total - 0.005) perUnpaid[idx] = true; // 存在未还清 → 该月非「已还」
+      }
+      for (let i = 0; i < months.length; i++) {
+        monthTotals[i] += perTotal[i];
+        monthInterest[i] += perInterest[i];
+        monthPrincipal[i] += perTotal[i] - perInterest[i]; // 本金 = 总额 − 利息
+      }
+
+      const principal = Number(loan.principal);
+      const remaining = Number(loan.remainingPrincipal ?? 0);
+      sumPrincipal += principal;
+      sumRemaining += remaining;
+
+      // 结束时间 = 最晚一笔到期日（含提前/额外还款），无计划则用开始日期
+      const dueTimes = loan.repayments.map((r) => new Date(r.dueDate).getTime());
+      const endDate = dueTimes.length
+        ? new Date(Math.max(...dueTimes))
+        : new Date(loan.startDate);
+
+      const loanRow = sheet.addRow([
+        loan.name,
+        round2(principal),
+        round2(remaining),
+        Number(loan.annualRate),
+        loan.actualAnnualRate == null ? null : Number(loan.actualAnnualRate),
+        fmtDay(new Date(loan.startDate)),
+        fmtDay(endDate),
+        '', // 贷款银行 留空
+        '', // 产品名称 留空
+        loan.status === 'paid_off' ? 32 : loan.repaymentDay,
+        '', // 还本日 留空
+        '', // 余额 留空
+        loan.repaymentCardNo ?? '',
+        ...perTotal.map((v) => (v === 0 ? null : round2(v))),
+      ]);
+      // 还款日/还本日两列绿色；已还期（该月有计划且全部还清）月份列绿色
+      loanRow.getCell(10).fill = greenFill;
+      loanRow.getCell(11).fill = greenFill;
+      for (let i = 0; i < months.length; i++) {
+        if (perTotal[i] > 0 && !perUnpaid[i]) {
+          loanRow.getCell(14 + i).fill = greenFill;
+        }
+      }
+    }
+
+    const infoBlank = new Array<null>(10).fill(null); // 利率..还款卡号（总计行已填初始金额/剩余本金）
+    const allBlank = new Array<null>(12).fill(null); // 初始金额..还款卡号（利息/本金行全空）
+    sheet.addRow([
+      '总计',
+      round2(sumPrincipal),
+      round2(sumRemaining),
+      ...infoBlank,
+      ...monthTotals.map((v) => (v === 0 ? null : round2(v))),
+    ]);
+    sheet.addRow([
+      '利息',
+      ...allBlank,
+      ...monthInterest.map((v) => (v === 0 ? null : round2(v))),
+    ]);
+    sheet.addRow([
+      '本金',
+      ...allBlank,
+      ...monthPrincipal.map((v) => (v === 0 ? null : round2(v))),
+    ]);
+
+    // 年度汇总（模板样式）：标签紧贴年度数值左侧一格，标签+数值各加细边框
+    const yearTotals: Record<string, number> = {};
+    const yearInterest: Record<string, number> = {};
+    const yearPrincipal: Record<string, number> = {};
+    for (let i = 0; i < months.length; i++) {
+      const y = months[i].slice(0, 4);
+      yearTotals[y] = (yearTotals[y] ?? 0) + monthTotals[i];
+      yearInterest[y] = (yearInterest[y] ?? 0) + monthInterest[i];
+      yearPrincipal[y] = (yearPrincipal[y] ?? 0) + monthPrincipal[i];
+    }
+    const addYearRow = (label: string, totals: Record<string, number>) => {
+      const row = sheet.addRow(new Array<number | null>(13 + months.length).fill(null));
+      for (const g of yearGroups) {
+        const valueCol = 14 + g.endIdx;
+        row.getCell(valueCol).value = round2(totals[g.year] ?? 0);
+        // 标签放在数值左侧一格（该年次末月列）；年份只有一个月时放最左列
+        const labelCol = g.endIdx > g.startIdx ? valueCol - 1 : 1;
+        row.getCell(labelCol).value = label;
+        row.getCell(labelCol).border = { left: thinB, right: thinB, top: thinB, bottom: thinB };
+        row.getCell(valueCol).border = { left: thinB, right: thinB, top: thinB, bottom: thinB };
+      }
+    };
+    sheet.addRow([]);
+    addYearRow('年还款额', yearTotals);
+    addYearRow('年利息', yearInterest);
+    addYearRow('年本金', yearPrincipal);
+
+    // 样式：年份表头与列名加粗、冻结前两行、金额/月份列数字格式、列宽
+    const yearHeaderRow = sheet.getRow(1);
+    yearHeaderRow.font = { bold: true };
+    yearHeaderRow.height = 18;
+    const headerRow = sheet.getRow(2);
+    headerRow.font = { bold: true };
+    headerRow.alignment = { horizontal: 'center' };
+    sheet.views = [{ state: 'frozen', ySplit: 2 }];
+
+    sheet.getColumn(1).width = 16; // 姓名
+    sheet.getColumn(2).width = 12;
+    sheet.getColumn(3).width = 12;
+    sheet.getColumn(4).width = 8;
+    sheet.getColumn(5).width = 8;
+    sheet.getColumn(6).width = 12;
+    sheet.getColumn(7).width = 12;
+    sheet.getColumn(8).width = 10;
+    sheet.getColumn(9).width = 12;
+    sheet.getColumn(10).width = 8;
+    sheet.getColumn(11).width = 8;
+    sheet.getColumn(12).width = 8;
+    sheet.getColumn(13).width = 21;
+    sheet.getColumn(2).numFmt = '0.00';
+    sheet.getColumn(3).numFmt = '0.00';
+    sheet.getColumn(4).numFmt = '0.00';
+    sheet.getColumn(5).numFmt = '0.00';
+    for (let i = 0; i < months.length; i++) {
+      const col = sheet.getColumn(14 + i);
+      col.width = 10;
+      col.numFmt = '0.00';
+    }
+
+    // 表头两行黄色
+    for (let c = 1; c <= lastCol; c++) {
+      sheet.getCell(1, c).fill = yellowFill;
+      sheet.getCell(2, c).fill = yellowFill;
+    }
+
+    // 模块边框（复刻模板）：信息块(姓名..还款卡号)与月份块各自外框 medium、内部网格 thin；
+    // 信息块的表头下沿与总计行上沿为 medium 分隔线
+    const totalRow = 3 + loans.length; // 总计行 = 年份表头(1) + 列名(2) + N 笔贷款 + 1
+    for (let r = 2; r <= totalRow; r++) {
+      for (let c = 1; c <= lastCol; c++) {
+        const isInfo = c <= 13;
+        const isFirst = isInfo ? c === 1 : c === 14;
+        const isLast = isInfo ? c === 13 : c === lastCol;
+        sheet.getCell(r, c).border = {
+          left: isFirst ? mediumB : thinB,
+          right: isLast ? mediumB : thinB,
+          top: r === 2 || (isInfo && r === totalRow) ? mediumB : thinB,
+          bottom: r === totalRow || (r === 2 && isInfo) ? mediumB : thinB,
+        };
+      }
+    }
+
+    const buffer = (await workbook.xlsx.writeBuffer()) as unknown as Buffer;
+    return { buffer, filename: `贷款情况_${fmtDay(new Date())}.xlsx` };
   }
 
   /** 导入自定义还款计划 */

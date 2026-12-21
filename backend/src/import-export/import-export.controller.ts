@@ -100,6 +100,31 @@ export class ImportExportController {
     return this.service.importTransactions(ledgerId, user.id, file.buffer);
   }
 
+  @Get('export/loans')
+  async exportLoansSummary(
+    @CurrentUser() user: AuthUser,
+    @Query('ids') ids: string,
+    @Res() res: Response,
+  ) {
+    const loanIds = (ids ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const { buffer, filename } = await this.service.exportLoansSummary(
+      user.id,
+      loanIds,
+    );
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    );
+    res.send(buffer);
+  }
+
   @Get('loans/:id/export')
   async exportLoan(
     @CurrentUser() user: AuthUser,
