@@ -62,6 +62,7 @@ export class StatController {
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
     @Query('ledgerIds') ledgerIds: string,
+    @Query('categoryName') categoryName?: string,
   ) {
     const ids = ledgerIds
       ? ledgerIds.split(',').map((s) => s.trim()).filter(Boolean)
@@ -72,6 +73,7 @@ export class StatController {
       startDate,
       endDate,
       ids,
+      categoryName,
     );
   }
 }

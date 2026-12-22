@@ -116,11 +116,17 @@ export default function LedgerSelectPopup({
       <div style={{ padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <span style={{ fontWeight: 600, fontSize: 16 }}>选择账本</span>
-          <span
-            style={{ fontSize: 13, color: 'var(--primary)', cursor: 'pointer' }}
-            onClick={allSelected ? onSelectNone : onSelectAll}
-          >
-            {allSelected ? '全不选' : '全选'}
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {/* 选中数/总数 */}
+            <span className="text-secondary" style={{ fontSize: 13 }}>
+              {selectedIds.length}/{safeLedgers.length}
+            </span>
+            <span
+              style={{ fontSize: 13, color: 'var(--primary)', cursor: 'pointer' }}
+              onClick={allSelected ? onSelectNone : onSelectAll}
+            >
+              {allSelected ? '全不选' : '全选'}
+            </span>
           </span>
         </div>
         <div style={{ maxHeight: '50vh', overflowY: 'auto' }}>

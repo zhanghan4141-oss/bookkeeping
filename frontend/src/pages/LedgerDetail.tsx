@@ -31,6 +31,7 @@ import { transactionApi } from '../api/transaction';
 import api from '../api/client';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { formatDate, formatFileTimestamp, formatMoney, safeFilePart } from '../lib/format';
+import { hapticTap } from '../lib/haptic';
 import { quickFillsForCategory } from '../lib/noteQuickFills';
 import type { Category, Transaction, UserSpace } from '../types';
 
@@ -1165,20 +1166,35 @@ export default function LedgerDetail() {
 
           <div style={{ marginBottom: 12 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>日期时间</div>
-            <DatePicker
-              precision="minute"
-              value={editForm.occurredAt ? new Date(editForm.occurredAt) : new Date()}
-              onConfirm={(v) => setEditForm((f) => ({ ...f, occurredAt: v.toISOString() }))}
-            >
-              {(_value, actions) => (
-                <div
-                  onClick={() => actions.open()}
-                  style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}
+            <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <DatePicker
+                  precision="minute"
+                  value={editForm.occurredAt ? new Date(editForm.occurredAt) : new Date()}
+                  onConfirm={(v) => setEditForm((f) => ({ ...f, occurredAt: v.toISOString() }))}
                 >
-                  {editForm.occurredAt ? formatDateTime(new Date(editForm.occurredAt)) : '选择日期时间'}
-                </div>
-              )}
-            </DatePicker>
+                  {(_value, actions) => (
+                    <div
+                      onClick={() => actions.open()}
+                      style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}
+                    >
+                      {editForm.occurredAt ? formatDateTime(new Date(editForm.occurredAt)) : '选择日期时间'}
+                    </div>
+                  )}
+                </DatePicker>
+              </div>
+              <Button
+                size="small"
+                fill="outline"
+                color="primary"
+                onClick={() => {
+                  hapticTap();
+                  setEditForm((f) => ({ ...f, occurredAt: new Date().toISOString() }));
+                }}
+              >
+                当前时间
+              </Button>
+            </div>
           </div>
 
           <div style={{ marginBottom: 16 }}>

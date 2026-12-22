@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Dialog, Input, NavBar, Popup, SearchBar, SwipeAction, Toast } from 'antd-mobile';
+import { Button, DatePicker, Dialog, NavBar, Popup, SearchBar, SwipeAction, Toast } from 'antd-mobile';
 import { LeftOutline, RightOutline } from 'antd-mobile-icons';
 import { Lunar, LunarMonth, Solar } from 'lunar-javascript';
 import { statApi } from '../api/misc';
@@ -18,6 +18,8 @@ import TransactionFormPopup from '../components/TransactionFormPopup';
 import QuickAddCategoryPopup from '../components/QuickAddCategoryPopup';
 import ClearableTextArea from '../components/ClearableTextArea';
 import ChoiceButtons from '../components/ChoiceButtons';
+import AmountInput from '../components/AmountInput';
+import { hapticTap } from '../lib/haptic';
 import { useStatLedgerSelection } from '../stores/statLedgerSelection';
 import { useSpaceSelection } from '../stores/spaceSelection';
 import { useThemeStore } from '../stores/themeStore';
@@ -437,6 +439,7 @@ export default function Stats() {
       if (!activeCategory) return [];
       const params: Record<string, string> = {
         categoryId: activeCategory.categoryId,
+        categoryName: activeCategory.name,
         startDate: range.start,
         endDate: range.end,
       };
@@ -896,7 +899,7 @@ export default function Stats() {
     const total = expenseCats.reduce((s, c) => s + c.amount, 0);
     return {
       tooltip: { trigger: 'item' as const, backgroundColor: cssVar('--card'), borderColor: cssVar('--border'), textStyle: { color: cssVar('--text') } },
-      legend: { bottom: 0, type: 'scroll' as const },
+      legend: { bottom: 0, type: 'scroll' as const, textStyle: { color: cssVar('--text') } },
       title: {
         text: `支出构成 ¥${formatMoney(total)}`,
         left: 'center',
@@ -909,7 +912,12 @@ export default function Stats() {
           radius: ['38%', '62%'],
           center: ['50%', '55%'],
           data: expenseCats.map((c) => ({ name: c.name, value: c.amount })),
-          label: { formatter: '{b}: {d}%' },
+          label: {
+            formatter: '{b}: {d}%',
+            color: cssVar('--text'),
+          },
+          // 标签引导线颜色，深色模式下同样清晰
+          labelLine: { lineStyle: { color: cssVar('--text-secondary') } },
         },
       ],
     };
@@ -934,12 +942,12 @@ export default function Stats() {
       show: true,
       position: 'top' as const,
       fontSize: 9,
-      color: 'var(--text-muted)',
+      color: cssVar('--text-muted'),
       formatter: (p: any) => (p.value ? `¥${formatMoney(Number(p.value))}` : ''),
     };
     return {
       tooltip: { trigger: 'axis' as const, backgroundColor: cssVar('--card'), borderColor: cssVar('--border'), textStyle: { color: cssVar('--text') } },
-      legend: { bottom: 0 },
+      legend: { bottom: 0, textStyle: { color: cssVar('--text') } },
       grid: { left: 40, right: 16, top: 28, bottom: 40 },
       xAxis: { type: 'category' as const, data: trend.map((t) => shortAxisKey(t.key, summary?.period ?? 'month')) },
       yAxis: { type: 'value' as const },
@@ -1383,7 +1391,12 @@ export default function Stats() {
                           {batchMode && isLockedTx && <span style={{ marginRight: 10, width: 18, flexShrink: 0 }} />}
                           <span style={{ fontSize: 22, marginRight: 10 }}>{t.category?.icon || (t.type === 'expense' ? '💸' : t.type === 'income' ? '💰' : '🔄')}</span>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 15 }}>{t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}</div>
+                            <div style={{ fontSize: 15, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+                              {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                              {showLedgerName && t.ledger?.name && (
+                                <span style={{ marginLeft: 6, color: '#ff8f1f', fontSize: 12, whiteSpace: 'nowrap' }}>〔{t.ledger.name}〕</span>
+                              )}
+                            </div>
                             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                               <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d', whiteSpace: 'nowrap' }}>{formatDateTime(new Date(t.occurredAt))}</span>
                               {t.note && <ExpandableNote text={t.note} />}
@@ -1409,7 +1422,6 @@ export default function Stats() {
                                   〔{t.expensePlan?.name ?? '支出计划'}〕
                                 </span>
                               )}
-                              {showLedgerName && t.ledger?.name && <span style={{ marginLeft: 6, color: '#ff8f1f', whiteSpace: 'nowrap' }}>〔{t.ledger.name}〕</span>}
                             </div>
                           </div>
                           <span style={{ fontSize: 14, fontWeight: 600, color: t.type === 'income' ? 'var(--income)' : 'var(--expense)' }}>{t.type === 'income' ? '+' : '-'}¥{formatMoney(t.amount)}</span>
@@ -1528,21 +1540,40 @@ export default function Stats() {
           )}
           <div style={{ marginBottom: 12 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>金额</div>
-            <Input type="number" value={editForm.amount} onChange={(v) => setEditForm((f) => ({ ...f, amount: v }))} style={{ fontSize: 24 }} clearable onlyShowClearWhenFocus={false} />
+            <AmountInput
+              value={editForm.amount}
+              onChange={(v) => setEditForm((f) => ({ ...f, amount: v }))}
+              placeholder="0.00"
+            />
           </div>
           <div style={{ marginBottom: 12 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>日期时间</div>
-            <DatePicker
-              precision="minute"
-              value={editForm.occurredAt ? new Date(editForm.occurredAt) : new Date()}
-              onConfirm={(v) => v && setEditForm((f) => ({ ...f, occurredAt: v.toISOString() }))}
-            >
-              {(value, actions) => (
-                <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
-                  {value ? formatDateTime(value) : '选择日期时间'}
-                </div>
-              )}
-            </DatePicker>
+            <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <DatePicker
+                  precision="minute"
+                  value={editForm.occurredAt ? new Date(editForm.occurredAt) : new Date()}
+                  onConfirm={(v) => v && setEditForm((f) => ({ ...f, occurredAt: v.toISOString() }))}
+                >
+                  {(value, actions) => (
+                    <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
+                      {value ? formatDateTime(value) : '选择日期时间'}
+                    </div>
+                  )}
+                </DatePicker>
+              </div>
+              <Button
+                size="small"
+                fill="outline"
+                color="primary"
+                onClick={() => {
+                  hapticTap();
+                  setEditForm((f) => ({ ...f, occurredAt: new Date().toISOString() }));
+                }}
+              >
+                当前时间
+              </Button>
+            </div>
           </div>
           <div style={{ marginBottom: 12 }}>
             <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>备注</div>

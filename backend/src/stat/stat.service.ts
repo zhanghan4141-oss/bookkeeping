@@ -117,7 +117,8 @@ export class StatService {
       // transfer 不参与收支统计
 
       if (tx.category) {
-        const key = tx.category.id;
+        // 按名称+类型分组：类别按账本各自创建，多账本统计时同名类别合并为一行
+        const key = `${tx.category.type}:${tx.category.name}`;
         if (!byCategory.has(key)) {
           byCategory.set(key, {
             categoryId: tx.category.id,
@@ -276,15 +277,34 @@ export class StatService {
     startDate: string,
     endDate: string,
     ledgerIds: string[],
+    categoryName?: string,
   ) {
     const accessible = await this.filterAccessible(userId, ledgerIds);
     if (accessible.length === 0) return [];
     const start = new Date(`${startDate}T00:00:00`);
     const end = new Date(`${endDate}T00:00:00`);
     end.setDate(end.getDate() + 1);
+    // 传了类别名时按名匹配（统计页同名类别跨账本合并后，弹窗要显示所有账本同名类别的流水）
+    const where: { categoryId: string; category?: { name: string } } = { categoryId };
+    if (categoryName) {
+      return this.prisma.transaction.findMany({
+        where: {
+          category: { name: categoryName },
+          ledgerId: { in: accessible },
+          occurredAt: { gte: start, lt: end },
+        },
+        include: {
+          category: { select: { id: true, name: true, icon: true, color: true, type: true } },
+          ledger: { select: { id: true, name: true } },
+          loan: { select: { id: true, name: true } },
+          expensePlan: { select: { id: true, name: true } },
+        },
+        orderBy: { occurredAt: 'desc' },
+      });
+    }
     return this.prisma.transaction.findMany({
       where: {
-        categoryId,
+        ...where,
         ledgerId: { in: accessible },
         occurredAt: { gte: start, lt: end },
       },

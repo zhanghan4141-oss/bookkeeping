@@ -72,21 +72,35 @@ export default function AmountInput({ value, onChange, placeholder, title = '金
   const isActive = useContext(TabActiveContext);
   const [open, setOpen] = useState(false);
   const [expr, setExpr] = useState('');
+  // 弹出后尚未按过键：此时直接按数字/小数点视为输入新金额（丢弃旧值），按运算符则基于旧金额继续算
+  const [fresh, setFresh] = useState(false);
 
   const openPopup = () => {
     setExpr(value || '');
+    setFresh(true);
     setOpen(true);
   };
 
   const press = (k: string) => {
     hapticTap();
+    if (fresh) {
+      setFresh(false);
+      // 直接按数字/小数点：清空旧金额，作为新金额的第一位
+      if (/[0-9.]/.test(k)) setExpr('');
+    }
     setExpr((prev) => {
       if (k === 'backspace') return prev.slice(0, -1);
+      // 当前数字段（最后一个运算符之后的部分）
+      const seg = prev.match(/[0-9.]*$/)?.[0] ?? '';
       if (k === '.') {
         // 当前数字段已含小数点则忽略，避免出现 1.2.3
-        const seg = prev.match(/[0-9.]*$/)?.[0] ?? '';
         if (seg.includes('.')) return prev;
         return prev + '.';
+      }
+      if (/[0-9]/.test(k)) {
+        // 小数位已满两位则忽略：金额不允许超过两位小数
+        if (seg.includes('.') && seg.length - seg.indexOf('.') - 1 >= 2) return prev;
+        return prev + k;
       }
       if ('+-*/'.includes(k)) {
         if (!prev) return prev; // 空表达式不能以运算符开头
@@ -98,6 +112,12 @@ export default function AmountInput({ value, onChange, placeholder, title = '金
   };
 
   const confirm = () => {
+    // 清空后直接确定：默认按金额 0 处理
+    if (!expr.trim()) {
+      onChange('0.00');
+      setOpen(false);
+      return;
+    }
     const r = safeCalc(expr);
     if (r == null) {
       Toast.show({ content: '请输入有效金额' });
