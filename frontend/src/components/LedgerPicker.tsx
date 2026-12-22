@@ -9,12 +9,14 @@ type Props = {
   ledgers: Ledger[];
   onChange: (id: string) => void;
   placeholder?: string;
+  /** 打开前校验：返回提示文案则 Toast 提示且不打开（如「该空间暂无账本」） */
+  onOpenCheck?: () => string | undefined;
 };
 
 /**
  * 所属账本选择：选择框下拉，底部「更多」打开完整弹窗选择。
  */
-export default function LedgerPicker({ value, ledgers, onChange, placeholder = '请选择账本' }: Props) {
+export default function LedgerPicker({ value, ledgers, onChange, placeholder = '请选择账本', onOpenCheck }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false);
 
   return (
@@ -25,6 +27,7 @@ export default function LedgerPicker({ value, ledgers, onChange, placeholder = '
         onChange={onChange}
         placeholder={placeholder}
         footer={{ label: '更多', onClick: () => setSheetOpen(true) }}
+        onOpenCheck={onOpenCheck}
       />
 
       {/* 「更多」完整选择弹窗 */}
@@ -41,14 +44,20 @@ export default function LedgerPicker({ value, ledgers, onChange, placeholder = '
         <div style={{ padding: 20 }}>
           <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 12 }}>所属账本</div>
           <div style={{ maxHeight: '50vh', overflowY: 'auto' }}>
-            <ChoiceButtons
-              options={ledgers.map((l) => ({ label: l.name, value: l.id }))}
-              value={value}
-              onChange={(v) => {
-                onChange(String(v));
-                setSheetOpen(false);
-              }}
-            />
+            {ledgers.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-muted)', fontSize: 14 }}>
+                该空间暂无账本
+              </div>
+            ) : (
+              <ChoiceButtons
+                options={ledgers.map((l) => ({ label: l.name, value: l.id }))}
+                value={value}
+                onChange={(v) => {
+                  onChange(String(v));
+                  setSheetOpen(false);
+                }}
+              />
+            )}
           </div>
         </div>
       </Popup>

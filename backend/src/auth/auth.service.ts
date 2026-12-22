@@ -6,7 +6,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { LoginDto, RegisterDto } from './dto/auth.dto.js';
+import { LoginDto, RegisterDto, UpdateProfileDto } from './dto/auth.dto.js';
 
 @Injectable()
 export class AuthService {
@@ -76,6 +76,16 @@ export class AuthService {
   async me(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new UnauthorizedException('用户不存在');
+    return this.safeUser(user);
+  }
+
+  /** 更新个人资料（昵称 / 头像）；返回安全用户对象 */
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const data: { nickname?: string; avatarUrl?: string | null } = {};
+    if (dto.nickname !== undefined) data.nickname = dto.nickname.trim();
+    if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
+    if (data.nickname === '') throw new UnauthorizedException('昵称不能为空');
+    const user = await this.prisma.user.update({ where: { id: userId }, data });
     return this.safeUser(user);
   }
 

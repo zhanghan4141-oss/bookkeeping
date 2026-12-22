@@ -81,6 +81,11 @@ function formatDateTime(d: Date) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** 中文星期（周一～周日） */
+function weekdayZh(d: Date): string {
+  return '周' + ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
+}
+
 /** 稳定的空数组引用，避免 useQuery 默认值每次渲染都新建导致依赖不稳定（引发无限循环） */
 const EMPTY_TX: Transaction[] = [];
 
@@ -630,7 +635,15 @@ export default function Stats() {
       toggleSelectTx(t.id);
       return;
     }
-    if (!t.loanId && !t.expensePlanId) openEditTx(t);
+    if (t.loanId) {
+      Toast.show({ content: '贷款流水由还款计划自动生成，请到贷款详情中管理' });
+      return;
+    }
+    if (t.expensePlanId) {
+      Toast.show({ content: '支出计划流水由计划自动生成，请到支出计划详情中管理' });
+      return;
+    }
+    openEditTx(t);
   };
   const longPressProps = (t: Transaction) => ({
     onTouchStart: () => startLongPress(t),
@@ -1290,17 +1303,26 @@ export default function Stats() {
                     )}
                     <span style={{ fontSize: 22, marginRight: 10 }}>{t.category?.icon || (t.type === 'expense' ? '💸' : t.type === 'income' ? '💰' : '🔄')}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 15 }}>{t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d', fontSize: 12, whiteSpace: 'nowrap' }}>
+                          {formatDateTime(new Date(t.occurredAt))}
+                        </span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
+                          「{weekdayZh(new Date(t.occurredAt))}」
+                        </span>
+                        <span style={{ fontSize: 15, whiteSpace: 'nowrap' }}>
+                          {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                        </span>
+                      </div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                        <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d' }}>{formatDateTime(new Date(t.occurredAt))}</span>
                         {t.note && <ExpandableNote text={t.note} />}
                         {isLoanTx && (
-                          <span onClick={(e) => { e.stopPropagation(); navigate(`/loans/${t.loanId}`); }} style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer' }}>〔{t.loan?.name ?? '贷款'}〕</span>
+                          <span onClick={(e) => { e.stopPropagation(); navigate(`/loans/${t.loanId}`); }} className="truncate" style={{ marginLeft: 6, maxWidth: '100%', display: 'inline-block', verticalAlign: 'bottom', color: 'var(--primary)', cursor: 'pointer' }}>〔{t.loan?.name ?? '贷款'}〕</span>
                         )}
                         {!!t.expensePlanId && (
-                          <span onClick={(e) => { e.stopPropagation(); navigate(`/expense-plans/${t.expensePlanId}`); }} style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer' }}>〔{t.expensePlan?.name ?? '支出计划'}〕</span>
+                          <span onClick={(e) => { e.stopPropagation(); navigate(`/expense-plans/${t.expensePlanId}`); }} className="truncate" style={{ marginLeft: 6, maxWidth: '100%', display: 'inline-block', verticalAlign: 'bottom', color: 'var(--primary)', cursor: 'pointer' }}>〔{t.expensePlan?.name ?? '支出计划'}〕</span>
                         )}
-                        {showLedgerName && t.ledger?.name && <span style={{ marginLeft: 6, color: '#ff8f1f' }}>〔{t.ledger.name}〕</span>}
+                        {showLedgerName && t.ledger?.name && <span className="truncate" style={{ marginLeft: 6, maxWidth: '100%', display: 'inline-block', verticalAlign: 'bottom', color: '#ff8f1f' }}>〔{t.ledger.name}〕</span>}
                       </div>
                     </div>
                     <span style={{ fontSize: 14, fontWeight: 600, color: t.type === 'income' ? 'var(--income)' : 'var(--expense)' }}>{t.type === 'income' ? '+' : '-'}¥{formatMoney(t.amount)}</span>
@@ -1391,14 +1413,18 @@ export default function Stats() {
                           {batchMode && isLockedTx && <span style={{ marginRight: 10, width: 18, flexShrink: 0 }} />}
                           <span style={{ fontSize: 22, marginRight: 10 }}>{t.category?.icon || (t.type === 'expense' ? '💸' : t.type === 'income' ? '💰' : '🔄')}</span>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 15, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
-                              {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
-                              {showLedgerName && t.ledger?.name && (
-                                <span style={{ marginLeft: 6, color: '#ff8f1f', fontSize: 12, whiteSpace: 'nowrap' }}>〔{t.ledger.name}〕</span>
-                              )}
+                            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                              <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d', fontSize: 12, whiteSpace: 'nowrap' }}>
+                                {formatDateTime(new Date(t.occurredAt))}
+                              </span>
+                              <span style={{ color: 'var(--text-muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
+                                「{weekdayZh(new Date(t.occurredAt))}」
+                              </span>
+                              <span style={{ fontSize: 15, whiteSpace: 'nowrap' }}>
+                                {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                              </span>
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                              <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d', whiteSpace: 'nowrap' }}>{formatDateTime(new Date(t.occurredAt))}</span>
                               {t.note && <ExpandableNote text={t.note} />}
                               {isLoanTx && (
                                 <span
@@ -1406,7 +1432,8 @@ export default function Stats() {
                                     e.stopPropagation();
                                     navigate(`/loans/${t.loanId}`);
                                   }}
-                                  style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                                  className="truncate"
+                                  style={{ marginLeft: 6, maxWidth: '100%', color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap', display: 'inline-block', verticalAlign: 'bottom' }}
                                 >
                                   〔{t.loan?.name ?? '贷款'}〕
                                 </span>
@@ -1417,10 +1444,14 @@ export default function Stats() {
                                     e.stopPropagation();
                                     navigate(`/expense-plans/${t.expensePlanId}`);
                                   }}
-                                  style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                                  className="truncate"
+                                  style={{ marginLeft: 6, maxWidth: '100%', color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap', display: 'inline-block', verticalAlign: 'bottom' }}
                                 >
                                   〔{t.expensePlan?.name ?? '支出计划'}〕
                                 </span>
+                              )}
+                              {showLedgerName && t.ledger?.name && (
+                                <span className="truncate" style={{ marginLeft: 6, color: '#ff8f1f', fontSize: 12, whiteSpace: 'nowrap', maxWidth: '100%', display: 'inline-block', verticalAlign: 'bottom' }}>〔{t.ledger.name}〕</span>
                               )}
                             </div>
                           </div>

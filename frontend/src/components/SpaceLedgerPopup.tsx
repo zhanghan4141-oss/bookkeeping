@@ -97,7 +97,7 @@ export default function SpaceLedgerPopup({
                   )
                 }
               >
-                {l.name}
+                <span className="truncate" style={{ display: 'block' }}>{l.name}</span>
               </List.Item>
             );
           })}

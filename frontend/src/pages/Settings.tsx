@@ -3,12 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Checkbox, Input, List, NavBar, Popup, Stepper, Switch, Toast } from 'antd-mobile';
 import PopupChoice from '../components/PopupChoice';
+import InlineEditName from '../components/InlineEditName';
 import { Capacitor } from '@capacitor/core';
 import api from '../api/client';
+import { authApi } from '../api/auth';
 import { ledgerApi } from '../api/ledger';
 import { settingsApi } from '../api/misc';
 import { checkAppUpdate } from '../lib/appUpdate';
 import { downloadApk } from '../lib/downloadApk';
+import { compressImageToDataUrl } from '../lib/imageCompress';
 import { formatDate } from '../lib/format';
 import { TabActiveContext } from '../components/KeepAlive';
 import { useAuthStore } from '../stores/auth';
@@ -20,7 +23,9 @@ import type { Ledger, ReminderSetting } from '../types';
 export default function Settings() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const setUser = useAuthStore((s) => s.setUser);
   const pageRef = useRef<HTMLDivElement>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const isActive = useContext(TabActiveContext);
   const logout = useAuthStore((s) => s.logout);
   const themeColor = useThemeStore((s) => s.themeColor);
@@ -48,6 +53,32 @@ export default function Settings() {
   const handleLogout = () => {
     logout();
     navigate('/login', { replace: true });
+  };
+
+  // 昵称快速修改
+  const handleNicknameSave = async (nickname: string) => {
+    const { data } = await authApi.updateProfile({ nickname });
+    setUser({ ...user!, nickname: data.nickname, avatarUrl: data.avatarUrl });
+    Toast.show({ content: '已保存' });
+  };
+
+  // 头像选择 → 压缩 → 保存
+  const handleAvatarPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // 允许连续选同一张图
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      Toast.show({ content: '请选择图片文件' });
+      return;
+    }
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      const { data } = await authApi.updateProfile({ avatarUrl: dataUrl });
+      setUser({ ...user!, nickname: data.nickname, avatarUrl: data.avatarUrl });
+      Toast.show({ content: '头像已更新' });
+    } catch (err: any) {
+      Toast.show({ content: err?.response?.data?.message ?? '头像更新失败' });
+    }
   };
 
   const save = async (patch: Partial<ReminderSetting>) => {
@@ -135,10 +166,61 @@ export default function Settings() {
       </NavBar>
 
       <div style={{ padding: 16 }}>
-        <div style={{ background: 'var(--card)', borderRadius: 12, padding: 16, marginBottom: 12 }}>
-          <div style={{ fontSize: 20, fontWeight: 700 }}>{user?.nickname}</div>
-          <div className="text-secondary" style={{ fontSize: 13 }}>{user?.email}</div>
+        <div
+          style={{
+            background: 'var(--card)',
+            borderRadius: 12,
+            padding: 16,
+            marginBottom: 12,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <InlineEditName
+              value={user?.nickname ?? ''}
+              style={{ fontSize: 20, fontWeight: 700, display: 'inline-block', maxWidth: 220 }}
+              emptyToast="昵称不能为空"
+              onSave={handleNicknameSave}
+            />
+            <div className="text-secondary" style={{ fontSize: 13 }}>{user?.email}</div>
+          </div>
+          {/* 头像：点击选择图片（压缩为 data URL 保存） */}
+          <div
+            role="button"
+            onClick={() => avatarInputRef.current?.click()}
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: '50%',
+              flexShrink: 0,
+              overflow: 'hidden',
+              background: 'var(--primary-weak)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              color: 'var(--primary)',
+              fontSize: 22,
+              fontWeight: 700,
+            }}
+          >
+            {user?.avatarUrl ? (
+              <img src={user.avatarUrl} alt="头像" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ) : (
+              <span>{(user?.nickname ?? '?').slice(0, 1)}</span>
+            )}
+          </div>
         </div>
+        <input
+          ref={avatarInputRef}
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={handleAvatarPick}
+        />
 
         <div style={{ fontWeight: 600, marginBottom: 8 }}>还款提醒设置</div>
         <List style={{ borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
@@ -304,7 +386,7 @@ export default function Settings() {
                   borderBottom: '1px solid var(--border)',
                 }}
               >
-                <span style={{ fontSize: 14 }}>{l.name}</span>
+                <span className="truncate" style={{ fontSize: 14, flex: 1, minWidth: 0 }}>{l.name}</span>
                 <Checkbox checked={exportLedgerIds.includes(l.id)} />
               </div>
             ))}

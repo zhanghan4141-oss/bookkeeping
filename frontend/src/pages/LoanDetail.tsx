@@ -12,6 +12,7 @@ import { invalidateFinancialData } from '../lib/invalidate';
 import { formatDate, formatFileTimestamp, formatMoney, safeFilePart } from '../lib/format';
 import { useBusy } from '../hooks/useBusy';
 import ChoiceButtons from '../components/ChoiceButtons';
+import InlineEditName from '../components/InlineEditName';
 import { usePopupBack } from '../hooks/usePopupBack';
 import type { Ledger, Loan, LoanRepayment, UserSpace } from '../types';
 
@@ -692,7 +693,19 @@ export default function LoanDetail() {
           </button>
         }
       >
-        {loan.name}
+        <InlineEditName
+          value={loan.name}
+          editable={!isViewer}
+          className="truncate"
+          style={{ display: 'inline-block', maxWidth: '100%', fontWeight: 600 }}
+          emptyToast="贷款名称不能为空"
+          onSave={async (name) => {
+            await loanApi.update(id, { name });
+            queryClient.invalidateQueries({ queryKey: ['loan', id] });
+            invalidateFinancialData(queryClient);
+            Toast.show({ content: '已保存' });
+          }}
+        />
       </NavBar>
 
       <div style={{ padding: 16 }}>

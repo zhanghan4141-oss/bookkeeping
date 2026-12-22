@@ -11,6 +11,7 @@ import { spaceApi } from '../api/space';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { formatDate, formatFileTimestamp, formatMoney, safeFilePart } from '../lib/format';
 import { useBusy } from '../hooks/useBusy';
+import InlineEditName from '../components/InlineEditName';
 import { usePopupBack } from '../hooks/usePopupBack';
 import type { ExpensePlan, ExpensePlanPeriod, Ledger, UserSpace } from '../types';
 
@@ -320,7 +321,19 @@ export default function ExpensePlanDetail() {
           </button>
         }
       >
-        {plan.name}
+        <InlineEditName
+          value={plan.name}
+          editable={!isViewer}
+          className="truncate"
+          style={{ display: 'inline-block', maxWidth: '100%', fontWeight: 600 }}
+          emptyToast="计划名称不能为空"
+          onSave={async (name) => {
+            await expensePlanApi.update(id, { name });
+            queryClient.invalidateQueries({ queryKey: ['expense-plan', id] });
+            invalidateFinancialData(queryClient);
+            Toast.show({ content: '已保存' });
+          }}
+        />
       </NavBar>
 
       <div style={{ padding: 16 }}>

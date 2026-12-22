@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class RegisterDto {
   @IsEmail({}, { message: '邮箱格式不正确' })
@@ -11,6 +11,21 @@ export class RegisterDto {
   @IsNotEmpty({ message: '昵称不能为空' })
   @IsString()
   nickname!: string;
+}
+
+/** 更新个人资料（昵称 / 头像） */
+export class UpdateProfileDto {
+  @IsOptional()
+  @IsNotEmpty({ message: '昵称不能为空' })
+  @IsString()
+  @MaxLength(32, { message: '昵称不能超过 32 个字符' })
+  nickname?: string;
+
+  /** 头像 data URL（前端压缩至 ~64KB 内）；null = 清除头像 */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300000, { message: '头像图片过大' })
+  avatarUrl?: string | null;
 }
 
 export class LoginDto {

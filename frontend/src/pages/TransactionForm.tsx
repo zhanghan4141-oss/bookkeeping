@@ -5,6 +5,7 @@ import { TabActiveContext } from '../components/KeepAlive';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
 import { ledgerApi } from '../api/ledger';
+import { spaceApi } from '../api/space';
 import SelectDropdown from '../components/SelectDropdown';
 import AmountInput from '../components/AmountInput';
 import LedgerPicker from '../components/LedgerPicker';
@@ -16,7 +17,8 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { usePopupBack } from '../hooks/usePopupBack';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { useLedgerSelectionStore } from '../stores/ledgerSelection';
-import type { Category, Ledger } from '../types';
+import { useSpaceSelection } from '../stores/spaceSelection';
+import type { Category, Ledger, UserSpace } from '../types';
 import { hapticTap } from '../lib/haptic';
 
 /** 格式化日期时间（本地时间，精确到分钟） */
@@ -86,9 +88,30 @@ export default function TransactionForm({
     queryFn: async () => (await ledgerApi.list()).data as Ledger[],
   });
 
-  // 所属账本：当前选中账本优先，其次第一个账本
+  const { data: spaces = [] } = useQuery({
+    queryKey: ['spaces'],
+    queryFn: async () => (await spaceApi.list()).data as UserSpace[],
+  });
+
+  // 账本页当前所选空间（null = 默认分组）：记一笔的默认空间
+  const homeSpaceId = useSpaceSelection((s) => s.selectedSpaceId);
+  // 弹窗内所选空间：未手动选择过时跟随账本页当前空间
+  const [spaceId, setSpaceId] = useState<string | null | undefined>(undefined);
+  const effectiveSpaceId = spaceId === undefined ? homeSpaceId : spaceId;
+  const currentSpaceLedgers = useMemo(() => {
+    const spaceById = new Map(spaces.map((s) => [s.id, s] as const));
+    return ledgers.filter((l) => {
+      const sid = l.role === 'owner' && l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
+      return sid === null ? effectiveSpaceId == null : sid === effectiveSpaceId;
+    });
+  }, [ledgers, spaces, effectiveSpaceId]);
+
+  // 所属账本：手动选择优先，其次首页选中账本（若仍属当前空间），最后当前空间第一个账本；
+  // 手动/首页选中的账本若已不在当前空间（切换空间后残留），视为未选择
   const [ledgerId, setLedgerId] = useState('');
-  const effectiveLedgerId = ledgerId || selectedIds[0] || ledgers[0]?.id || '';
+  const inSpace = (id?: string) => !!id && currentSpaceLedgers.some((l) => l.id === id);
+  const effectiveLedgerId =
+    (inSpace(ledgerId) ? ledgerId : '') || (inSpace(selectedIds[0]) ? selectedIds[0] : '') || currentSpaceLedgers[0]?.id || '';
   const [manageOpen, setManageOpen] = useState(false);
   const [quickAddType, setQuickAddType] = useState<'expense' | 'income' | null>(null);
 
@@ -103,11 +126,25 @@ export default function TransactionForm({
     [categories, type],
   );
 
+  // 最近使用的类别：所选账本内该类型最近一笔「手动记录」流水的类别
+  // （跳过贷款/支出计划自动生成的流水，它们不代表用户手动选过该类别）
+  const { data: recentTx } = useQuery({
+    queryKey: ['recent-tx', effectiveLedgerId, type],
+    queryFn: async () =>
+      (await transactionApi.list(effectiveLedgerId, { type })).data as {
+        categoryId?: string;
+        loanId?: string;
+        expensePlanId?: string;
+      }[],
+    enabled: visible && !!effectiveLedgerId && type !== 'transfer',
+  });
+  const recentCategoryId = recentTx?.find((t) => t.categoryId && !t.loanId && !t.expensePlanId)?.categoryId;
+
   // 当前选中类别的常用备注快捷词
   const selectedCategoryName = typeCategories.find((c) => c.id === categoryId)?.name;
   const quickFills = quickFillsForCategory(selectedCategoryName);
 
-  // 类别加载或类型切换时，默认选中第一个类别
+  // 类别加载或类型切换时，默认选中最近使用的类别（无记录则选第一个）
   const prevTypeRef = useRef(type);
   useEffect(() => {
     const typeChanged = prevTypeRef.current !== type;
@@ -117,13 +154,17 @@ export default function TransactionForm({
       setCategoryId('');
       return;
     }
-    // 若当前选中类别不在新类型列表中，则重置为第一个；
+    // 若当前选中类别不在新类型列表中，则重置；
     // 但「+ 新增类别」刚设置的新 id 可能尚未出现在（仍在刷新的）列表里，此时不应重置
     const exists = typeCategories.some((c) => c.id === categoryId);
     if (!exists && (typeChanged || !categoryId)) {
-      setCategoryId(typeCategories[0].id);
+      // 优先最近使用的类别（该账本该类型最近一笔），其次第一个类别
+      const recentValid = recentCategoryId && typeCategories.some((c) => c.id === recentCategoryId)
+        ? recentCategoryId
+        : typeCategories[0].id;
+      setCategoryId(recentValid);
     }
-  }, [visible, typeCategories, type, categoryId, categoriesLoading]);
+  }, [visible, typeCategories, type, categoryId, categoriesLoading, recentCategoryId]);
 
   const handleSubmit = async () => {
     const amount = Number(draft.amount);
@@ -199,14 +240,32 @@ export default function TransactionForm({
 
       {/* 表单（可滚动） */}
       <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
+        {/* 空间选择：默认跟随账本页当前空间，可切换（账本列表随之联动） */}
+        <div style={fieldStyle}>
+          <div style={labelStyle}>空间</div>
+          <div style={inputWrapStyle}>
+            <SelectDropdown
+              value={effectiveSpaceId ?? ''}
+              options={[
+                { label: '默认分组', value: '' },
+                ...spaces.map((s) => ({ label: s.name, value: s.id })),
+              ]}
+              onChange={(v) => setSpaceId(v === '' ? null : v)}
+            />
+          </div>
+        </div>
+
         <div style={fieldStyle}>
           <div style={labelStyle}>账本 <span style={{ color: 'var(--expense)' }}>*</span></div>
           <div style={inputWrapStyle}>
             <LedgerPicker
               value={effectiveLedgerId}
-              ledgers={ledgers}
+              ledgers={currentSpaceLedgers}
               onChange={setLedgerId}
               placeholder="请选择账本"
+              onOpenCheck={() =>
+                spaces.length > 0 && currentSpaceLedgers.length === 0 ? '该空间暂无账本，请先选择其他空间或新建账本' : undefined
+              }
             />
           </div>
         </div>
@@ -257,6 +316,11 @@ export default function TransactionForm({
                 placeholder="请选择类别"
                 footer={{ label: '管理', onClick: () => setManageOpen(true) }}
                 onAdd={() => setQuickAddType(type)}
+                onOpenCheck={() => {
+                  if (!effectiveLedgerId) return '请先选择账本';
+                  if (typeCategories.length === 0) return '该账本暂无类别，请先新增类别';
+                  return undefined;
+                }}
               />
             </div>
           </div>

@@ -162,7 +162,7 @@ export default function LedgerSelectPopup({
                     ▶
                   </span>
                   <span>{g.space ? (g.space.icon || '🗂️') : '📂'}</span>
-                  <span>{g.space ? g.space.name : '默认分组'}</span>
+                  <span className="truncate" style={{ flex: 1, minWidth: 0 }}>{g.space ? g.space.name : '默认分组'}</span>
                   {isCurrent && (
                     <span
                       style={{
@@ -203,7 +203,7 @@ export default function LedgerSelectPopup({
                       }}
                       onClick={() => onToggle(l.id)}
                     >
-                      <span style={{ fontSize: 14 }}>{l.name}</span>
+                      <span className="truncate" style={{ fontSize: 14, flex: 1, minWidth: 0 }}>{l.name}</span>
                       <Checkbox checked={selectedIds.includes(l.id)} />
                     </div>
                   ))}

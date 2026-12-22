@@ -162,8 +162,8 @@ export default function ExpensePlans() {
               />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>
-                  <span style={{ color: 'var(--text)', whiteSpace: 'nowrap' }}>{plan.name}</span>
-                  <span style={{ fontSize: 12, color: '#ff8f1f', marginLeft: 8, whiteSpace: 'nowrap' }}>
+                  <span className="truncate" style={{ color: 'var(--text)', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }}>{plan.name}</span>
+                  <span style={{ fontSize: 12, color: '#ff8f1f', marginLeft: 8, whiteSpace: 'nowrap', flexShrink: 0 }}>
                     （{plan.startDate?.slice(0, 10)}）
                   </span>
                 </div>

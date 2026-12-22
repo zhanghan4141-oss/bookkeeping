@@ -335,7 +335,7 @@ export default function Loans() {
                     gap: 8,
                   }}
                 >
-                  <span style={{ color: 'var(--text)' }}>{loan.name}</span>
+                  <span className="truncate" style={{ color: 'var(--text)', flex: 1, minWidth: 0 }}>{loan.name}</span>
                   <span style={{ fontSize: 12, color: statusColor, flexShrink: 0 }}>{statusText}</span>
                 </div>
                 {/* 第二行：日期范围 + 所属账本（各段 nowrap，窄屏按整体换行，不被从中间截断） */}

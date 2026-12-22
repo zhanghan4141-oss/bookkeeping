@@ -140,7 +140,7 @@ export default function LedgerManage() {
                   )
                 }
               >
-                <span style={{ color: l.color || undefined }}>{l.name}</span>
+                <span className="truncate" style={{ display: 'block', color: l.color || undefined }}>{l.name}</span>
               </List.Item>
             );
           })}

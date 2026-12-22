@@ -13,7 +13,8 @@ model User {
   email           String   @unique
   passwordHash    String
   nickname        String
-  avatarUrl       String?
+  // 头像：前端压缩后的 data URL（~64KB 内），TEXT 避免 191 字符截断
+  avatarUrl       String? @db.Text
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

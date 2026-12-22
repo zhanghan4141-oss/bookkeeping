@@ -172,6 +172,13 @@ body.record-open .adm-picker-popup .adm-popup-body {
   color: var(--text-secondary);
 }
 
+/* 单行截断：名称过长时省略号显示（空间名/账本名/贷款名/支出计划名等） */
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 横向滑动容器：可滑动但隐藏滚动条（账本选择/收支总览大金额横滑） */
 .hide-scrollbar {
   overflow-x: auto;

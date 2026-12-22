@@ -158,7 +158,7 @@ export class LedgerService {
     return this.prisma.ledgerMember.findMany({
       where: { ledgerId },
       include: {
-        user: { select: { id: true, email: true, nickname: true, avatarUrl: true } },
+        user: { select: { id: true, email: true, nickname: true } },
       },
       orderBy: { createdAt: 'asc' },
     });

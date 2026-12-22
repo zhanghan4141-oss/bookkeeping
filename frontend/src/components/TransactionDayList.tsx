@@ -102,7 +102,7 @@ export default function TransactionDayList({
                       {formatDateTime(new Date(t.occurredAt))}
                       {t.note && <ExpandableNote text={t.note} />}
                       {showLedgerName && t.ledger?.name && (
-                        <span style={{ marginLeft: 6, color: 'var(--primary)' }}>
+                        <span className="truncate" style={{ marginLeft: 6, color: 'var(--primary)', maxWidth: '100%' }}>
                           〔{t.ledger.name}〕
                         </span>
                       )}

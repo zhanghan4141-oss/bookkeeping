@@ -10,6 +10,7 @@ import QuickAddCategoryPopup from '../components/QuickAddCategoryPopup';
 import AmountInput from '../components/AmountInput';
 import ChoiceButtons from '../components/ChoiceButtons';
 import ClearableTextArea from '../components/ClearableTextArea';
+import InlineEditName from '../components/InlineEditName';
 import { useBusy } from '../hooks/useBusy';
 import { usePopupBack } from '../hooks/usePopupBack';
 import { useStuck } from '../hooks/useStuck';
@@ -28,6 +29,8 @@ import { ledgerApi } from '../api/ledger';
 import { spaceApi } from '../api/space';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
+import { loanApi } from '../api/loan';
+import { expensePlanApi } from '../api/expense';
 import api from '../api/client';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { formatDate, formatFileTimestamp, formatMoney, safeFilePart } from '../lib/format';
@@ -179,6 +182,17 @@ export default function LedgerDetail() {
     queryFn: async () => (await ledgerApi.get(id)).data,
   });
   const isViewer = ledger?.role === 'viewer';
+  // 「贷款」「支出」按钮角标：该账本下的贷款/支出计划笔数
+  const { data: loans = [] } = useQuery({
+    queryKey: ['loans', id],
+    queryFn: async () => (await loanApi.list(id)).data,
+    enabled: !!id,
+  });
+  const { data: plans = [] } = useQuery({
+    queryKey: ['expense-plans', id],
+    queryFn: async () => (await expensePlanApi.list(id)).data,
+    enabled: !!id,
+  });
   const { data: spaces = [] } = useQuery({
     queryKey: ['spaces'],
     queryFn: async () => (await spaceApi.list()).data as UserSpace[],
@@ -460,7 +474,19 @@ export default function LedgerDetail() {
       toggleSelect(t.id);
       return;
     }
-    if (!t.loanId && !t.expensePlanId && !isViewer) openEdit(t);
+    if (isViewer) {
+      Toast.show({ content: '仅查看成员不可编辑流水' });
+      return;
+    }
+    if (t.loanId) {
+      Toast.show({ content: '贷款流水由还款计划自动生成，请到贷款详情中管理' });
+      return;
+    }
+    if (t.expensePlanId) {
+      Toast.show({ content: '支出计划流水由计划自动生成，请到支出计划详情中管理' });
+      return;
+    }
+    openEdit(t);
   };
   // 长按事件绑定（非 viewer / 非锁定行才触发）
   const longPressProps = (t: Transaction) => ({
@@ -600,7 +626,19 @@ export default function LedgerDetail() {
           </div>
         }
       >
-        {ledger?.name ?? '账本'}
+        <InlineEditName
+          value={ledger?.name ?? '账本'}
+          editable={!!ledger && !isViewer}
+          className="truncate"
+          style={{ display: 'inline-block', maxWidth: '100%', fontWeight: 600 }}
+          emptyToast="账本名称不能为空"
+          onSave={async (name) => {
+            await ledgerApi.update(id, { name });
+            queryClient.invalidateQueries({ queryKey: ['ledger', id] });
+            queryClient.invalidateQueries({ queryKey: ['ledgers'] });
+            Toast.show({ content: '已保存' });
+          }}
+        />
       </NavBar>
 
       <div style={{ padding: '16px 16px 0' }}>
@@ -755,10 +793,10 @@ export default function LedgerDetail() {
             <TagOutline /> 分类
           </Button>
           <Button block size="small" color="primary" onClick={() => navigate(`/ledgers/${id}/loans`)}>
-            <PayCircleOutline /> 贷款
+            <PayCircleOutline /> 贷款 <span style={{ fontSize: 11 }}>{loans.length}</span>
           </Button>
           <Button block size="small" color="success" onClick={() => navigate(`/ledgers/${id}/expense-plans`)}>
-            <PayCircleOutline /> 支出
+            <PayCircleOutline /> 支出 <span style={{ fontSize: 11 }}>{plans.length}</span>
           </Button>
         </div>
 
@@ -832,7 +870,8 @@ export default function LedgerDetail() {
                       {isLoanTx && (
                         <span
                           onClick={(e) => { e.stopPropagation(); navigate(`/loans/${t.loanId}`); }}
-                          style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                          className="truncate"
+                          style={{ marginLeft: 6, maxWidth: '100%', color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap', display: 'inline-block', verticalAlign: 'bottom' }}
                         >
                           〔{t.loan?.name ?? '贷款'}〕
                         </span>
@@ -840,7 +879,8 @@ export default function LedgerDetail() {
                       {!!t.expensePlanId && (
                         <span
                           onClick={(e) => { e.stopPropagation(); navigate(`/expense-plans/${t.expensePlanId}`); }}
-                          style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                          className="truncate"
+                          style={{ marginLeft: 6, maxWidth: '100%', color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap', display: 'inline-block', verticalAlign: 'bottom' }}
                         >
                           〔{t.expensePlan?.name ?? '支出计划'}〕
                         </span>
@@ -1021,7 +1061,8 @@ export default function LedgerDetail() {
                         {isLoanTx && (
                           <span
                             onClick={(e) => { e.stopPropagation(); navigate(`/loans/${t.loanId}`); }}
-                            style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer' }}
+                            className="truncate"
+                            style={{ marginLeft: 6, maxWidth: '100%', display: 'inline-block', verticalAlign: 'bottom', color: 'var(--primary)', cursor: 'pointer' }}
                           >
                             〔{t.loan?.name ?? '贷款'}〕
                           </span>
@@ -1029,7 +1070,8 @@ export default function LedgerDetail() {
                         {!!t.expensePlanId && (
                           <span
                             onClick={(e) => { e.stopPropagation(); navigate(`/expense-plans/${t.expensePlanId}`); }}
-                            style={{ marginLeft: 6, color: 'var(--primary)', cursor: 'pointer' }}
+                            className="truncate"
+                            style={{ marginLeft: 6, maxWidth: '100%', display: 'inline-block', verticalAlign: 'bottom', color: 'var(--primary)', cursor: 'pointer' }}
                           >
                             〔{t.expensePlan?.name ?? '支出计划'}〕
                           </span>

@@ -48,7 +48,7 @@ export class TransactionService {
       where,
       include: {
         category: { select: { id: true, name: true, icon: true, color: true, type: true } },
-        user: { select: { id: true, nickname: true, avatarUrl: true } },
+        user: { select: { id: true, nickname: true } },
         loan: { select: { id: true, name: true } },
         expensePlan: { select: { id: true, name: true } },
       },
@@ -151,7 +151,7 @@ export class TransactionService {
       },
       include: {
         category: { select: { id: true, name: true, icon: true, color: true, type: true } },
-        user: { select: { id: true, nickname: true, avatarUrl: true } },
+        user: { select: { id: true, nickname: true } },
         loan: { select: { id: true, name: true } },
         expensePlan: { select: { id: true, name: true } },
       },

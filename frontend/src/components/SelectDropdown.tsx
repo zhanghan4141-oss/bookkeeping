@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import { Toast } from 'antd-mobile';
 
 export type SelectOption = { label: string; value: string };
 
@@ -12,6 +13,8 @@ type Props = {
   footer?: { label: string; onClick: () => void };
   /** 选项末尾追加「+ 新增」条目（用于快速新增，如新增类别） */
   onAdd?: () => void;
+  /** 打开前校验：返回提示文案则 Toast 提示且不打开（如「请先选择账本」） */
+  onOpenCheck?: () => string | undefined;
 };
 
 /**
@@ -19,7 +22,7 @@ type Props = {
  * 用透明遮罩点击外部关闭；底部可放一个自定义条目。
  * 触发框靠近屏幕底部时自动翻转到上方展开，避免菜单被视口下沿裁掉。
  */
-export default function SelectDropdown({ value, options, onChange, placeholder = '请选择', footer, onAdd }: Props) {
+export default function SelectDropdown({ value, options, onChange, placeholder = '请选择', footer, onAdd, onOpenCheck }: Props) {
   const [open, setOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
@@ -27,6 +30,12 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
   const current = options.find((o) => o.value === value);
 
   const openDropdown = () => {
+    // 前置校验（如类别依赖账本）：未满足则提示且不打开
+    const hint = onOpenCheck?.();
+    if (hint) {
+      Toast.show({ content: hint });
+      return;
+    }
     const rect = triggerRef.current?.getBoundingClientRect();
     if (rect) setMenuPos({ top: rect.bottom + 4, left: rect.left, width: rect.width });
     setOpen(true);

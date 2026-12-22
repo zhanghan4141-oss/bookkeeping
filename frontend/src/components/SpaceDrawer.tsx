@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button, Dialog, Input, Popup, Toast } from 'antd-mobile';
 import { TabActiveContext } from './KeepAlive';
 import SpaceLedgerPopup from './SpaceLedgerPopup';
+import InlineEditName from './InlineEditName';
 import { spaceApi } from '../api/space';
 import type { Ledger, UserSpace } from '../types';
 import { usePopupBack } from '../hooks/usePopupBack';
@@ -41,6 +42,8 @@ export default function SpaceDrawer({
   const [showLedgerGroup, setShowLedgerGroup] = useState(false);
   // 管理模式：标题行「管理/完成」开关，打开后各空间行显示「改名」「删除」
   const [managing, setManaging] = useState(false);
+  // 点击 ✏️ 进入编辑的空间 id（行点击是切换空间，编辑由图标触发）
+  const [editingSpaceId, setEditingSpaceId] = useState<string | null>(null);
 
   usePopupBack(open, onClose);
   usePopupBack(showCreate, () => setShowCreate(false));
@@ -194,8 +197,37 @@ export default function SpaceDrawer({
               }}
             >
               <span style={{ fontSize: 18 }}>{sp.icon || '🗂️'}</span>
-              <span style={{ fontWeight: 600 }}>{sp.name}</span>
-              <span className="text-secondary" style={{ fontSize: 12 }}>
+              <InlineEditName
+                value={sp.name}
+                className="truncate"
+                style={{ fontWeight: 600, flex: 1, minWidth: 0 }}
+                emptyToast="请输入空间名称"
+                clickToEdit={false}
+                startEditing={editingSpaceId === sp.id}
+                onEditEnd={() => setEditingSpaceId(null)}
+                onSave={async (name) => {
+                  await spaceApi.update(sp.id, { name });
+                  refresh();
+                }}
+              />
+              {/* 编辑小图标：点击进入名称编辑（行点击仍是切换空间） */}
+              <span
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditingSpaceId(sp.id);
+                }}
+                style={{
+                  fontSize: 13,
+                  color: 'var(--text-muted)',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  padding: '0 2px',
+                }}
+                title="修改名称"
+              >
+                ✏️
+              </span>
+              <span className="text-secondary" style={{ fontSize: 12, flexShrink: 0 }}>
                 {sp.ledgerCount ?? 0}
               </span>
               {managing && (

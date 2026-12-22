@@ -649,7 +649,8 @@ export default function Repayments() {
                       「{weekdayZh(new Date(it.dueDate + 'T00:00:00'))}」
                     </span>
                     <span
-                      style={{ color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                      style={{ color: 'var(--primary)', cursor: 'pointer', whiteSpace: 'nowrap', maxWidth: '100%', display: 'inline-block', verticalAlign: 'bottom' }}
+                      className="truncate"
                       onClick={() => it.loanId && navigate(`/loans/${it.loanId}`)}
                     >
                       {it.loanName}

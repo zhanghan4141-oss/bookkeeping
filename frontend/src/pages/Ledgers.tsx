@@ -170,7 +170,7 @@ export default function Ledgers() {
             style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
           >
             <span style={{ fontSize: 16 }}>{currentSpaceIcon}</span>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>{currentSpaceName}</span>
+            <span className="truncate" style={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 0 }}>{currentSpaceName}</span>
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>▾</span>
           </div>
         }
@@ -255,8 +255,9 @@ export default function Ledgers() {
           ))}
         </div>
 
-        <List style={{ borderRadius: 12, overflow: 'hidden' }}>
-          {sortedLedgers.map((l) => {
+        {sortedLedgers.length > 0 && (
+          <List style={{ borderRadius: 12, overflow: 'hidden' }}>
+            {sortedLedgers.map((l) => {
             const isSelected = selectedIds.includes(l.id);
             const s = summaryMap.get(l.id);
             return (
@@ -310,19 +311,26 @@ export default function Ledgers() {
                 }
                 extra={isSelected ? <span style={{ color: 'var(--primary)', fontSize: 13 }}>当前</span> : undefined}
               >
-                {l.name}
-                {(l.memberCount ?? 1) > 1 && (
-                  <span style={{ marginLeft: 6, fontSize: 12, color: 'var(--text-muted)' }}>
-                    👥 {l.memberCount}
-                  </span>
-                )}
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                  <span className="truncate" style={{ flex: 1, minWidth: 0 }}>{l.name}</span>
+                  {(l.memberCount ?? 1) > 1 && (
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)', flexShrink: 0 }}>
+                      👥 {l.memberCount}
+                    </span>
+                  )}
+                </div>
               </List.Item>
             );
           })}
-          {safeLedgers.length === 0 && (
-            <List.Item description="点击右上角新建账本开始记账">暂无账本</List.Item>
-          )}
-        </List>
+          </List>
+        )}
+        {sortedLedgers.length === 0 && (
+          <div style={{ textAlign: 'center', padding: '32px 0', color: 'var(--text-muted)', fontSize: 14 }}>
+            {safeLedgers.length === 0
+              ? '暂无账本，点击右上角新建账本开始记账'
+              : '该空间暂无账本，可切换空间或新建账本'}
+          </div>
+        )}
       </div>
 
       <Popup

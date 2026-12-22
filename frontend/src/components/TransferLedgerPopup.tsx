@@ -110,7 +110,7 @@ export default function TransferLedgerPopup({
               cursor: 'pointer',
             }}
           >
-            {l.name}
+            <span className="truncate">{l.name}</span>
           </div>
         ))}
         {available.length === 0 && (
