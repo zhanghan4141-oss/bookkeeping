@@ -17,6 +17,7 @@ import { usePopupBack } from '../hooks/usePopupBack';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { useLedgerSelectionStore } from '../stores/ledgerSelection';
 import type { Category, Ledger } from '../types';
+import { hapticTap } from '../lib/haptic';
 
 /** 格式化日期时间（本地时间，精确到分钟） */
 function formatDateTime(d: Date): string {
@@ -263,26 +264,39 @@ export default function TransactionForm({
 
         <div style={fieldStyle}>
           <div style={labelStyle}>时间 <span style={{ color: 'var(--expense)' }}>*</span></div>
-          <div style={inputWrapStyle}>
-            <DatePicker
-              precision="minute"
-              value={occurredAt}
-              tillNow
-              renderLabel={(type, data) => {
-                if (type === 'now') return '当前时间';
-                if (type === 'hour' || type === 'minute' || type === 'second') {
-                  return String(data).padStart(2, '0');
-                }
-                return String(data);
+          <div style={{ ...inputWrapStyle, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <DatePicker
+                precision="minute"
+                value={occurredAt}
+                tillNow
+                renderLabel={(type, data) => {
+                  if (type === 'now') return '当前时间';
+                  if (type === 'hour' || type === 'minute' || type === 'second') {
+                    return String(data).padStart(2, '0');
+                  }
+                  return String(data);
+                }}
+                onConfirm={(v) => v && setOccurredAt(v)}
+              >
+                {(value, actions) => (
+                  <div onClick={() => actions.open()}>
+                    <Input value={value ? formatDateTime(value) : ''} readOnly placeholder="现在" />
+                  </div>
+                )}
+              </DatePicker>
+            </div>
+            <Button
+              size="small"
+              fill="outline"
+              color="primary"
+              onClick={() => {
+                hapticTap();
+                setOccurredAt(new Date());
               }}
-              onConfirm={(v) => v && setOccurredAt(v)}
             >
-              {(value, actions) => (
-                <div onClick={() => actions.open()}>
-                  <Input value={value ? formatDateTime(value) : ''} readOnly placeholder="现在" />
-                </div>
-              )}
-            </DatePicker>
+              当前时间
+            </Button>
           </div>
         </div>
 

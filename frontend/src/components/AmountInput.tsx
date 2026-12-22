@@ -2,6 +2,7 @@ import { useContext, useState } from 'react';
 import { Popup, Toast } from 'antd-mobile';
 import { TabActiveContext } from './KeepAlive';
 import { formatMoney } from '../lib/format';
+import { hapticTap } from '../lib/haptic';
 
 interface AmountInputProps {
   value: string;
@@ -78,6 +79,7 @@ export default function AmountInput({ value, onChange, placeholder, title = '金
   };
 
   const press = (k: string) => {
+    hapticTap();
     setExpr((prev) => {
       if (k === 'backspace') return prev.slice(0, -1);
       if (k === '.') {
@@ -194,7 +196,10 @@ export default function AmountInput({ value, onChange, placeholder, title = '金
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <div
               style={{ ...keyBase, flex: 1, fontSize: 18 }}
-              onClick={() => setExpr('')}
+              onClick={() => {
+                hapticTap();
+                setExpr('');
+              }}
             >
               清除
             </div>
@@ -207,7 +212,10 @@ export default function AmountInput({ value, onChange, placeholder, title = '金
                 background: 'var(--primary)',
                 color: '#fff',
               }}
-              onClick={confirm}
+              onClick={() => {
+                hapticTap();
+                confirm();
+              }}
             >
               确定
             </div>

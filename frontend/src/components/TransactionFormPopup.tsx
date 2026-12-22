@@ -10,6 +10,7 @@ import { quickFillsForCategory } from '../lib/noteQuickFills';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
 import { invalidateFinancialData } from '../lib/invalidate';
+import { hapticTap } from '../lib/haptic';
 import type { Category } from '../types';
 
 export type TransactionFormInitial = {
@@ -143,9 +144,24 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
         )}
         <div style={{ marginBottom: 14 }}>
           <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>日期时间</div>
-          <DatePicker precision="minute" value={occurredAt} onConfirm={(v) => v && setOccurredAt(v)}>
-            {(value, actions) => <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>{value ? formatDateTime(value) : ''}</div>}
-          </DatePicker>
+          <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <DatePicker precision="minute" value={occurredAt} onConfirm={(v) => v && setOccurredAt(v)}>
+                {(value, actions) => <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>{value ? formatDateTime(value) : ''}</div>}
+              </DatePicker>
+            </div>
+            <Button
+              size="small"
+              fill="outline"
+              color="primary"
+              onClick={() => {
+                hapticTap();
+                setOccurredAt(new Date());
+              }}
+            >
+              当前时间
+            </Button>
+          </div>
         </div>
         <div style={{ marginBottom: 16 }}>
           <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>备注</div>
