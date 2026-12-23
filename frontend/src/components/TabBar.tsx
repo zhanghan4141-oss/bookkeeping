@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import KeepAlive from './KeepAlive';
 import TransactionForm from '../pages/TransactionForm';
 import { TabBar as AntdTabBar } from 'antd-mobile';
@@ -42,6 +44,26 @@ export default function TabBar() {
       setRecordOpen(true);
     }
   };
+
+  // 长按 App 图标快捷方式「记一笔」：通过 bookkeeping://record 唤起 → 直接弹出到记一笔
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let cleanup: (() => void) | undefined;
+    CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+      if (url.startsWith('bookkeeping://record')) toggleRecord();
+    }).then((h) => {
+      cleanup = () => h.remove();
+    });
+    // 冷启动：App 由 shortcut 拉起时拿启动 URL
+    CapacitorApp.getLaunchUrl().then((res) => {
+      const url = res?.url;
+      if (url?.startsWith('bookkeeping://record')) {
+        setTimeout(() => toggleRecord(), 300); // 等首屏渲染完成
+      }
+    });
+    return () => cleanup?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <>

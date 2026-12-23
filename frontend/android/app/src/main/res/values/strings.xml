@@ -7,4 +7,5 @@
     <string name="widget_title">待支出</string>
     <string name="widget_empty">打开 App 后自动同步未来待支出</string>
     <string name="widget_footer">更新于 %1$s · 点击打开</string>
+    <string name="shortcut_record">记一笔</string>
 </resources>

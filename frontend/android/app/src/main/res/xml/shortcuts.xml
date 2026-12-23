@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 长按 App 图标的静态快捷方式：记一笔 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="record"
+        android:enabled="true"
+        android:icon="@drawable/widget_bg"
+        android:shortcutShortLabel="@string/shortcut_record"
+        android:shortcutLongLabel="@string/shortcut_record">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="bookkeeping://record"
+            android:targetPackage="com.zhanghan.bookkeeping"
+            android:targetClass="com.zhanghan.bookkeeping.MainActivity" />
+    </shortcut>
+</shortcuts>
