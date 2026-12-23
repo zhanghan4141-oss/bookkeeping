@@ -59,14 +59,14 @@ export class LedgerController {
     return this.ledgerService.remove(id);
   }
 
-  /** 移动账本归属空间（仅账本 owner；共享账本 → 403） */
+  /** 移动账本归属空间（仅限移到当前用户自己的空间；成员可移动共享账本做个人归类） */
   @Put(':id/space')
   async moveSpace(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: MoveLedgerDto,
   ) {
-    await this.access.assertOwner(id, user.id);
+    await this.access.assertMember(id, user.id);
     return this.ledgerService.moveSpace(user.id, id, dto.spaceId ?? null);
   }
 

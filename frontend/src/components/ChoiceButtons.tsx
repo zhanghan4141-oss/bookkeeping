@@ -1,6 +1,7 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { Toast } from 'antd-mobile';
 
-export type Choice = { label: string; value: string };
+export type Choice = { label: string; value: string; extra?: ReactNode; disabled?: boolean };
 export type ChoiceGroup = { label: string; options: Choice[] };
 
 type Props = {
@@ -15,40 +16,50 @@ type Props = {
   onAdd?: () => void;
   /** 单选模式下点击已选中项可取消选择（回传空字符串 ''） */
   allowDeselect?: boolean;
+  /** 紧凑布局：小号内容宽度胶囊、左对齐换行（适合空间选择等条目少的场景） */
+  compact?: boolean;
 };
 
 /** 小选项集使用按钮，避免打开滚轮选择器。等宽网格排布（最后一行不再被拉宽），支持按组标题分组。 */
-export default function ChoiceButtons({ options = [], groups, value, onChange = () => undefined, multiple = false, disabled = false, onAdd, allowDeselect = false }: Props) {
-  // '' 是合法的「未分类/默认分组」选项值，须与 undefined/null（未选择）区分开
+export default function ChoiceButtons({ options = [], groups, value, onChange = () => undefined, multiple = false, disabled = false, onAdd, allowDeselect = false, compact = false }: Props) {
+  // '' 是合法的「未分类/默认空间」选项值，须与 undefined/null（未选择）区分开
   const selected = new Set(Array.isArray(value) ? value : value == null ? [] : [value]);
   const buttonStyle = (active: boolean): CSSProperties => ({
-    padding: '9px 12px',
+    padding: compact ? '5px 12px' : '9px 12px',
     borderRadius: 8,
     border: `1px solid ${active ? 'var(--primary)' : 'var(--border)'}`,
     background: active ? 'var(--primary-weak)' : 'var(--fill)',
     color: active ? 'var(--primary)' : 'var(--text-secondary)',
-    fontSize: 13,
+    fontSize: compact ? 12 : 13,
     lineHeight: 1.2,
     textAlign: 'center',
     cursor: disabled ? 'not-allowed' : 'pointer',
     opacity: disabled ? 0.55 : 1,
   });
-  const gridStyle: CSSProperties = {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(72px, 1fr))',
-    gap: 8,
-  };
+  const gridStyle: CSSProperties = compact
+    ? { display: 'flex', flexWrap: 'wrap', gap: 6 }
+    : {
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(72px, 1fr))',
+        gap: 8,
+      };
 
   const renderButton = (option: Choice) => {
     const active = selected.has(option.value);
+    // 已选中的禁用项仍显示为「选中」，而非置灰（避免用户以为未选中当前只读账本）
+    const optDisabled = (disabled || option.disabled) && !active;
     return (
       <div
         key={option.value}
         role="button"
         aria-pressed={active}
-        aria-disabled={disabled}
+        aria-disabled={optDisabled}
         onClick={() => {
           if (disabled) return;
+          if (option.disabled && !active) {
+            Toast.show({ content: '当前账本为只读' });
+            return;
+          }
           if (multiple) {
             const next = new Set(selected);
             if (active) next.delete(option.value);
@@ -58,9 +69,16 @@ export default function ChoiceButtons({ options = [], groups, value, onChange = 
             onChange(allowDeselect && active ? '' : option.value);
           }
         }}
-        style={buttonStyle(active)}
+        style={{
+          ...buttonStyle(active),
+          cursor: optDisabled ? 'not-allowed' : 'pointer',
+          opacity: optDisabled ? 0.5 : 1,
+        }}
       >
-        {option.label}
+        <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4 }}>
+          {option.label}
+          {option.extra}
+        </span>
       </div>
     );
   };

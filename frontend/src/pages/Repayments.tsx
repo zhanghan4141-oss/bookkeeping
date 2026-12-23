@@ -9,6 +9,7 @@ import { ledgerApi } from '../api/ledger';
 import { spaceApi } from '../api/space';
 import { useRepaymentLedgerSelection } from '../stores/repaymentLedgerSelection';
 import { useSpaceSelection } from '../stores/spaceSelection';
+import { SHARED_SPACE_ID } from '../lib/space';
 import LedgerSelectPopup, { NONE_LEDGER_MARKER } from '../components/LedgerSelectPopup';
 import ExpandableNote from '../components/ExpandableNote';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -131,7 +132,7 @@ export default function Repayments() {
   const deselectedIds = useRepaymentLedgerSelection((s) => s.deselectedIds);
   const setSelected = useRepaymentLedgerSelection((s) => s.setSelected);
   // 账本页当前所选空间：用于账本多选弹窗「仅当前空间默认展开」
-  const currentSpaceId = useSpaceSelection((s) => s.selectedSpaceId);
+  const selectedSpaceId = useSpaceSelection((s) => s.selectedSpaceId);
   const [showPicker, setShowPicker] = useState(false);
   const pageRef = useRef<HTMLDivElement>(null);
   // 截止日期选择弹窗
@@ -163,13 +164,23 @@ export default function Repayments() {
     queryFn: async () => (await spaceApi.list()).data as UserSpace[],
   });
 
-  // 当前空间（账本页所选空间）下的账本 id；null = 默认分组
+  // 账本页当前所选空间（兜底：持久化 id 已删除/跨账号残留时视为默认空间；共享空间哨兵保留）
+  const currentSpaceId =
+    selectedSpaceId === SHARED_SPACE_ID
+      ? SHARED_SPACE_ID
+      : selectedSpaceId && spaces.some((s) => s.id === selectedSpaceId)
+        ? selectedSpaceId
+        : null;
+
+  // 当前空间（账本页所选空间）下的账本 id；null = 默认空间、SHARED_SPACE_ID = 共享空间
   const currentSpaceLedgerIds = useMemo(() => {
     const spaceById = new Map(spaces.map((s) => [s.id, s] as const));
     return ledgers
       .filter((l) => {
-        const sid = l.role === 'owner' && l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
-        return sid === null ? currentSpaceId == null : sid === currentSpaceId;
+        const sid = l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
+        if (currentSpaceId === SHARED_SPACE_ID) return sid === null && l.role !== 'owner';
+        if (currentSpaceId === null) return sid === null && l.role === 'owner';
+        return sid === currentSpaceId;
       })
       .map((l) => l.id);
   }, [ledgers, spaces, currentSpaceId]);
@@ -400,6 +411,14 @@ export default function Repayments() {
     ledgers.forEach((l) => push(l.id));
     return result;
   }, [ledgers, effectiveSelectedIds, deselectedIds]);
+
+  // 账本 id → 角色，用于只读账本的标记按钮禁用
+  const roleByLedgerId = useMemo(
+    () => new Map(ledgers.map((l) => [l.id, l.role] as const)),
+    [ledgers],
+  );
+  const ledgerIsViewer = (ledgerId: string | undefined) =>
+    roleByLedgerId.get(ledgerId ?? '') === 'viewer';
 
   const pendingExpense = data?.pendingExpense;
 
@@ -680,7 +699,7 @@ export default function Repayments() {
                       </span>
                     )}
                   </div>
-                  <Button size="mini" color="primary" fill="outline" style={{ flexShrink: 0, marginLeft: 8 }} onClick={() => handleMarkClick(it, it.dueDate)}>
+                  <Button size="mini" color="primary" fill="outline" style={{ flexShrink: 0, marginLeft: 8, opacity: ledgerIsViewer(it.ledgerId) ? 0.5 : 1 }} onClick={() => { if (ledgerIsViewer(it.ledgerId)) { Toast.show({ content: '当前账本为只读' }); return; } handleMarkClick(it, it.dueDate); }}>
                     标记已还
                   </Button>
                 </div>
@@ -781,7 +800,7 @@ export default function Repayments() {
                           </span>
                         )}
                       </div>
-                      <Button size="mini" color="primary" fill="outline" style={{ flexShrink: 0, marginLeft: 8 }} onClick={() => handleMarkClick(it, it.dueDate)}>
+                      <Button size="mini" color="primary" fill="outline" style={{ flexShrink: 0, marginLeft: 8, opacity: ledgerIsViewer(it.ledgerId) ? 0.5 : 1 }} onClick={() => { if (ledgerIsViewer(it.ledgerId)) { Toast.show({ content: '当前账本为只读' }); return; } handleMarkClick(it, it.dueDate); }}>
                         标记已支
                       </Button>
                     </>

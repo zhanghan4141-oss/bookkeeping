@@ -17,7 +17,7 @@ export function resetUserSession() {
   useRepaymentLedgerSelection.setState({ selectedIds: [], deselectedIds: [] });
   useLedgerPeriodStore.setState({ period: 'month' });
   // 空间分组选择（useSpaceSelection）有意不重置：persist 记住上次使用的分组，
-  // 重新登录后仍回到该分组；跨账号时残留的 spaceId 会由 Ledgers 页兜底归默认分组。
+  // 重新登录后仍回到该分组；跨账号时残留的 spaceId 会由 Ledgers 页兜底归默认空间。
   localStorage.removeItem('ledger-detail-aggregation');
   localStorage.removeItem('ledger-detail-period');
   localStorage.removeItem('bookkeeping-repayment-enddate');

@@ -56,7 +56,7 @@ export class SpaceService {
     }
   }
 
-  /** 删除空间：账本的归类记录由 FK 级联删除（账本自动回默认分组） */
+  /** 删除空间：账本的归类记录由 FK 级联删除（账本自动回默认空间） */
   async remove(userId: string, id: string) {
     const sp = await this.prisma.userSpace.findFirst({ where: { userId, id } });
     if (!sp) throw new NotFoundException('空间不存在');

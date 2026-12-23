@@ -62,7 +62,7 @@ export class LedgerService {
 
       await this.seedCategories(ledger.id, dto.type, tx);
 
-      // 创建时可选归属空间（用户自己的空间；缺省 = 默认分组）
+      // 创建时可选归属空间（用户自己的空间；缺省 = 默认空间）
       if (dto.spaceId) {
         const sp = await tx.userSpace.findUnique({ where: { id: dto.spaceId } });
         if (!sp || sp.userId !== userId) throw new BadRequestException('空间不存在');
@@ -82,7 +82,7 @@ export class LedgerService {
       },
       orderBy: { createdAt: 'asc' },
     });
-    // 我拥有的账本 → 空间映射（共享账本不产生记录，恒默认分组）
+    // 我拥有的账本 → 空间映射（共享账本不产生记录，恒默认空间）
     const spaceRows = await this.prisma.ledgerSpace.findMany({
       where: { userId },
       select: { ledgerId: true, spaceId: true },
@@ -92,8 +92,8 @@ export class LedgerService {
       ...m.ledger,
       role: m.role,
       memberCount: m.ledger._count.members,
-      // 仅自己拥有（可归类）的账本带空间；共享账本恒 null
-      spaceId: m.role === 'owner' ? (spaceByLedger.get(m.ledger.id) ?? null) : null,
+      // 每用户自己的归类（自己拥有或共享的账本都可被归到自己的空间；未归类 = null）
+      spaceId: spaceByLedger.get(m.ledger.id) ?? null,
     }));
   }
 
@@ -132,8 +132,8 @@ export class LedgerService {
   }
 
   /**
-   * 移动账本归属空间（仅账本 owner；controller 已 assertOwner，共享账本在此被拒绝）。
-   * spaceId 为空 = 移回默认分组（删除归类记录）。
+   * 移动账本归属空间（仅限当前用户自己的空间；成员可移动共享账本做个人归类）。
+   * spaceId 为空 = 取消归类（回到默认空间 / 共享空间，按是否本人所有区分）。
    */
   async moveSpace(userId: string, ledgerId: string, spaceId?: string | null) {
     await this.prisma.$transaction(async (tx) => {
@@ -226,7 +226,7 @@ export class LedgerService {
         data: { role: 'owner' },
       });
 
-      // 转让后旧 owner 不再拥有账本（恒默认分组），清理其归类记录，
+      // 转让后旧 owner 不再拥有账本（恒默认空间），清理其归类记录，
       // 防止未来再次转让回时陈旧 spaceId「复活」
       await tx.ledgerSpace.deleteMany({
         where: { userId: owner.userId, ledgerId },

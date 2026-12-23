@@ -3,6 +3,8 @@ import { Checkbox, Popup } from 'antd-mobile';
 import type { Ledger, UserSpace } from '../types';
 import { TabActiveContext } from './KeepAlive';
 import { usePopupBack } from '../hooks/usePopupBack';
+import { SHARED_SPACE_ID } from '../lib/space';
+import { ROLE_BADGE, roleBadgeStyle } from '../lib/role';
 
 interface Props {
   visible: boolean;
@@ -19,18 +21,18 @@ interface Props {
   onSelectNone: () => void;
   /** 弹窗渲染容器（keep-alive 下渲染回页面内，避免 display:none 藏不住 portal） */
   getContainer?: () => HTMLElement;
-  /** 当前所在空间（账本页所选空间）；打开弹窗时该空间默认展开，其余折叠。null = 默认分组 */
+  /** 当前所在空间（账本页所选空间）；打开弹窗时该空间默认展开，其余折叠。null = 默认空间 */
   currentSpaceId?: string | null;
 }
 
 /** 表示「0 个账本」的哨兵 id：后端按 id 过滤时天然匹配不到任何账本 */
 export const NONE_LEDGER_MARKER = '__none__';
 
-type Group = { space: UserSpace | null; ledgers: Ledger[] };
+type Group = { space: UserSpace | null; shared: boolean; ledgers: Ledger[] };
 
 /**
  * 账本多选弹窗：用于还款/统计页面选择参与统计的账本。
- * 按空间分组展示（默认分组 + 各命名空间），组内选中置顶；选中状态由调用方传入。
+ * 按空间分组展示（默认空间 + 各命名空间），组内选中置顶；选中状态由调用方传入。
  */
 export default function LedgerSelectPopup({
   visible,
@@ -47,7 +49,7 @@ export default function LedgerSelectPopup({
 }: Props) {
   // 打开弹窗时冻结一次分组顺序；打开期间勾选不再重排
   const [frozenGroups, setFrozenGroups] = useState<Group[]>([]);
-  // 折叠的空间 key（默认分组 = __default__）；打开时重置为「仅当前空间展开」
+  // 折叠的空间 key（默认空间 = __default__）；打开时重置为「仅当前空间展开」
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   usePopupBack(visible, onClose);
@@ -59,11 +61,14 @@ export default function LedgerSelectPopup({
     if (!visible) return;
     const spaceById = new Map(safeSpaces.map((s) => [s.id, s] as const));
     const defaultLedgers: Ledger[] = [];
+    const sharedLedgers: Ledger[] = [];
     const bySpace = new Map<string, Ledger[]>();
     for (const l of safeLedgers) {
-      const sid = l.role === 'owner' && l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
-      if (sid === null) defaultLedgers.push(l);
-      else {
+      const sid = l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
+      if (sid === null) {
+        if (l.role === 'owner') defaultLedgers.push(l);
+        else sharedLedgers.push(l);
+      } else {
         const arr = bySpace.get(sid) ?? [];
         arr.push(l);
         bySpace.set(sid, arr);
@@ -75,17 +80,22 @@ export default function LedgerSelectPopup({
       return bSel - aSel;
     };
     const groups: Group[] = [];
-    if (defaultLedgers.length) groups.push({ space: null, ledgers: defaultLedgers.slice().sort(sortSel) });
+    if (defaultLedgers.length) groups.push({ space: null, shared: false, ledgers: defaultLedgers.slice().sort(sortSel) });
+    if (sharedLedgers.length) groups.push({ space: null, shared: true, ledgers: sharedLedgers.slice().sort(sortSel) });
     for (const s of safeSpaces) {
       const arr = bySpace.get(s.id);
-      if (arr && arr.length) groups.push({ space: s, ledgers: arr.slice().sort(sortSel) });
+      if (arr && arr.length) groups.push({ space: s, shared: false, ledgers: arr.slice().sort(sortSel) });
     }
     setFrozenGroups(groups);
     // 打开时重置折叠：仅当前空间展开，其余折叠
     const nextCollapsed = new Set<string>();
     for (const g of groups) {
-      const key = g.space?.id ?? '__default__';
-      const isCurrent = g.space ? g.space.id === currentSpaceId : currentSpaceId == null;
+      const key = g.shared ? SHARED_SPACE_ID : g.space?.id ?? '__default__';
+      const isCurrent = g.shared
+        ? currentSpaceId === SHARED_SPACE_ID
+        : g.space
+          ? g.space.id === currentSpaceId
+          : currentSpaceId == null;
       if (!isCurrent) nextCollapsed.add(key);
     }
     setCollapsed(nextCollapsed);
@@ -131,9 +141,13 @@ export default function LedgerSelectPopup({
         </div>
         <div style={{ maxHeight: '50vh', overflowY: 'auto' }}>
           {frozenGroups.map((g) => {
-            const gkey = g.space?.id ?? '__default__';
+            const gkey = g.shared ? SHARED_SPACE_ID : g.space?.id ?? '__default__';
             const isCollapsed = collapsed.has(gkey);
-            const isCurrent = g.space ? g.space.id === currentSpaceId : currentSpaceId == null;
+            const isCurrent = g.shared
+              ? currentSpaceId === SHARED_SPACE_ID
+              : g.space
+                ? g.space.id === currentSpaceId
+                : currentSpaceId == null;
             return (
               <div key={gkey}>
                 <div
@@ -161,8 +175,8 @@ export default function LedgerSelectPopup({
                   >
                     ▶
                   </span>
-                  <span>{g.space ? (g.space.icon || '🗂️') : '📂'}</span>
-                  <span className="truncate" style={{ flex: 1, minWidth: 0 }}>{g.space ? g.space.name : '默认分组'}</span>
+                  <span>{g.shared ? '👥' : g.space ? (g.space.icon || '🗂️') : '📂'}</span>
+                  <span className="truncate" style={{ flex: 1, minWidth: 0 }}>{g.shared ? '共享空间' : g.space ? g.space.name : '默认空间'}</span>
                   {isCurrent && (
                     <span
                       style={{
@@ -203,7 +217,17 @@ export default function LedgerSelectPopup({
                       }}
                       onClick={() => onToggle(l.id)}
                     >
-                      <span className="truncate" style={{ fontSize: 14, flex: 1, minWidth: 0 }}>{l.name}</span>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flex: 1, minWidth: 0 }}>
+                        {l.role !== 'owner' && (
+                          <>
+                            <span style={roleBadgeStyle('var(--primary)')}>共享</span>
+                            <span style={roleBadgeStyle(ROLE_BADGE[l.role ?? 'viewer']?.color ?? '#999')}>
+                              {ROLE_BADGE[l.role ?? 'viewer']?.label ?? '只读'}
+                            </span>
+                          </>
+                        )}
+                        <span className="truncate" style={{ fontSize: 14, flex: 1, minWidth: 0 }}>{l.name}</span>
+                      </div>
                       <Checkbox checked={selectedIds.includes(l.id)} />
                     </div>
                   ))}

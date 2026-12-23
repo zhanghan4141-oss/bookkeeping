@@ -139,6 +139,7 @@ export class RepaymentService {
       group.items.push({
         repaymentId: r.id,
         loanId: r.loan.id,
+        ledgerId: r.loan.ledgerId,
         loanName: r.loan.name,
         direction: r.loan.direction,
         repaymentCardNo: r.loan.repaymentCardNo,

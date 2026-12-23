@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Toast } from 'antd-mobile';
 
-export type SelectOption = { label: string; value: string };
+export type SelectOption = { label: string; value: string; extra?: ReactNode; disabled?: boolean };
 
 type Props = {
   value: string;
@@ -10,9 +10,11 @@ type Props = {
   onChange: (value: string) => void;
   placeholder?: string;
   /** 下拉菜单底部自定义条目（如「更多」「管理」）；点击后关闭下拉并触发 */
-  footer?: { label: string; onClick: () => void };
+  footer?: { label: string; onClick: () => void; disabled?: boolean };
   /** 选项末尾追加「+ 新增」条目（用于快速新增，如新增类别） */
   onAdd?: () => void;
+  /** onAdd 条目置灰不可点（如只读账本不可新增类别） */
+  addDisabled?: boolean;
   /** 打开前校验：返回提示文案则 Toast 提示且不打开（如「请先选择账本」） */
   onOpenCheck?: () => string | undefined;
 };
@@ -22,7 +24,7 @@ type Props = {
  * 用透明遮罩点击外部关闭；底部可放一个自定义条目。
  * 触发框靠近屏幕底部时自动翻转到上方展开，避免菜单被视口下沿裁掉。
  */
-export default function SelectDropdown({ value, options, onChange, placeholder = '请选择', footer, onAdd, onOpenCheck }: Props) {
+export default function SelectDropdown({ value, options, onChange, placeholder = '请选择', footer, onAdd, addDisabled, onOpenCheck }: Props) {
   const [open, setOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
@@ -86,8 +88,9 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
           cursor: 'pointer',
         }}
       >
-        <span style={{ color: current ? 'var(--text)' : 'var(--text-muted)', fontSize: 15 }}>
-          {current?.label ?? placeholder}
+        <span style={{ color: current ? 'var(--text)' : 'var(--text-muted)', fontSize: 15, display: 'inline-flex', alignItems: 'baseline', gap: 4 }}>
+          <span>{current?.label ?? placeholder}</span>
+          {current?.extra}
         </span>
         <span style={{ color: 'var(--text-muted)', fontSize: 13, marginLeft: 8 }}>▾</span>
       </div>
@@ -114,36 +117,65 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
                 overflowY: 'auto',
               }}
             >
-              {options.map((o) => (
-                <div
-                  key={o.value}
-                  role="button"
-                  onClick={() => {
-                    onChange(o.value);
-                    setOpen(false);
-                  }}
-                  style={{
-                    ...rowStyle,
-                    background: o.value === value ? 'var(--primary-weak)' : undefined,
-                    color: o.value === value ? 'var(--primary)' : 'var(--text)',
-                    fontWeight: o.value === value ? 600 : 400,
-                  }}
-                >
-                  <span>{o.label}</span>
-                  {o.value === value && <span style={{ fontSize: 13 }}>✓</span>}
-                </div>
-              ))}
+              {options.map((o) => {
+                const isSelected = o.value === value;
+                const isDisabled = !!o.disabled && !isSelected;
+                return (
+                  <div
+                    key={o.value}
+                    role="button"
+                    aria-disabled={isDisabled}
+                    onClick={() => {
+                      if (o.disabled && !isSelected) {
+                        setOpen(false);
+                        Toast.show({ content: '当前账本为只读' });
+                        return;
+                      }
+                      onChange(o.value);
+                      setOpen(false);
+                    }}
+                    style={{
+                      ...rowStyle,
+                      background: isSelected ? 'var(--primary-weak)' : undefined,
+                      color: isDisabled ? 'var(--text-muted)' : isSelected ? 'var(--primary)' : 'var(--text)',
+                      fontWeight: isSelected ? 600 : 400,
+                      opacity: isDisabled ? 0.5 : 1,
+                      cursor: isDisabled ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4 }}>
+                      <span>{o.label}</span>
+                      {o.extra}
+                    </span>
+                    {isSelected && <span style={{ fontSize: 13 }}>✓</span>}
+                  </div>
+                );
+              })}
               {options.length === 0 && (
                 <div style={{ ...rowStyle, color: 'var(--text-muted)', justifyContent: 'center' }}>暂无选项</div>
               )}
               {onAdd && (
                 <div
                   role="button"
+                  aria-disabled={addDisabled}
                   onClick={() => {
+                    if (addDisabled) {
+                      setOpen(false);
+                      Toast.show({ content: '当前账本为只读' });
+                      return;
+                    }
                     setOpen(false);
                     onAdd();
                   }}
-                  style={{ ...rowStyle, color: 'var(--primary)', borderTop: '1px solid var(--border)', marginTop: 4, paddingTop: 12 }}
+                  style={{
+                    ...rowStyle,
+                    color: addDisabled ? 'var(--text-muted)' : 'var(--primary)',
+                    borderTop: '1px solid var(--border)',
+                    marginTop: 4,
+                    paddingTop: 12,
+                    opacity: addDisabled ? 0.5 : 1,
+                    cursor: addDisabled ? 'not-allowed' : 'pointer',
+                  }}
                 >
                   <span>+ 新增类别</span>
                 </div>
@@ -151,16 +183,24 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
               {footer && (
                 <div
                   role="button"
+                  aria-disabled={footer.disabled}
                   onClick={() => {
+                    if (footer.disabled) {
+                      setOpen(false);
+                      Toast.show({ content: '当前账本为只读' });
+                      return;
+                    }
                     setOpen(false);
                     footer.onClick();
                   }}
                   style={{
                     ...rowStyle,
-                    color: 'var(--primary)',
+                    color: footer.disabled ? 'var(--text-muted)' : 'var(--primary)',
                     borderTop: '1px solid var(--border)',
                     marginTop: 4,
                     paddingTop: 12,
+                    opacity: footer.disabled ? 0.5 : 1,
+                    cursor: footer.disabled ? 'not-allowed' : 'pointer',
                   }}
                 >
                   <span>{footer.label}</span>

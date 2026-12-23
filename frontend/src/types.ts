@@ -9,7 +9,7 @@ export interface Ledger {
   memberCount?: number;
   updatedAt?: string;
   createdAt?: string;
-  /** 所属空间（仅我拥有的账本有值；共享账本恒 null = 默认分组） */
+  /** 所属空间（仅我拥有的账本有值；共享账本恒 null = 默认空间） */
   spaceId?: string | null;
 }
 

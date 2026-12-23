@@ -7,7 +7,9 @@ import { useAuthStore } from '../stores/auth';
 export const WIDGET_UPCOMING_KEY = 'widgetUpcoming';
 
 interface UpcomingItem {
-  /** MM-DD */
+  /** 完整日期 YYYY-MM-DD，仅用于排序 */
+  sort: string;
+  /** 展示日期 MM-DD（跨年小组件不显示年份） */
   d: string;
   /** 名称（贷款名+期数 / 计划名 / 备注/类别名） */
   n: string;
@@ -34,6 +36,7 @@ export async function syncUpcomingWidget() {
         const name = String(anyIt.loanName ?? '还款');
         const periodNo = anyIt.periodNo as number | undefined;
         items.push({
+          sort: g.date ?? '',
           d: (g.date ?? '').slice(5),
           n: `${name} 第${periodNo ?? '?'}期${anyIt.borrowerName ? ` · ${anyIt.borrowerName}` : ''}`,
           a: Number(anyIt.remain ?? 0),
@@ -50,6 +53,7 @@ export async function syncUpcomingWidget() {
           ? `${planName} 第${periodNo ?? '?'}期`
           : String(anyIt.note || anyIt.categoryName || '支出');
         items.push({
+          sort: g.date ?? '',
           d: (g.date ?? '').slice(5),
           n: name,
           a: Number(anyIt.amount ?? 0),
@@ -57,7 +61,7 @@ export async function syncUpcomingWidget() {
       }
     }
 
-    items.sort((a, b) => a.d.localeCompare(b.d));
+    items.sort((a, b) => a.sort.localeCompare(b.sort));
     const total =
       Math.round(((Number(data.totalAmount) || 0) + (Number(data.pendingExpense?.totalAmount) || 0)) * 100) / 100;
 
@@ -65,8 +69,8 @@ export async function syncUpcomingWidget() {
       u: Date.now(),
       t: total,
       c: items.length,
-      // 小组件为可滚动列表，最多带 30 条
-      items: items.slice(0, 30),
+      // 小组件为可滚动列表，最多带 30 条；只暴露展示字段，不含排序字段
+      items: items.slice(0, 30).map(({ d, n, a }) => ({ d, n, a })),
     };
     await Preferences.set({ key: WIDGET_UPCOMING_KEY, value: JSON.stringify(payload) });
   } catch {

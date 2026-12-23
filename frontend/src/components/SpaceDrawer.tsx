@@ -7,13 +7,16 @@ import InlineEditName from './InlineEditName';
 import { spaceApi } from '../api/space';
 import type { Ledger, UserSpace } from '../types';
 import { usePopupBack } from '../hooks/usePopupBack';
+import { SHARED_SPACE_ID } from '../lib/space';
 
 interface SpaceDrawerProps {
   open: boolean;
   onClose: () => void;
   spaces: UserSpace[];
-  /** 默认分组账本数（共享账本 + 我拥有但未归类） */
+  /** 默认空间账本数（我拥有但未归类） */
   defaultCount: number;
+  /** 共享空间账本数（非本人所有且未归类） */
+  sharedCount: number;
   currentSpaceId: string | null;
   onSelect: (id: string | null) => void;
   ledgers: Ledger[];
@@ -29,6 +32,7 @@ export default function SpaceDrawer({
   onClose,
   spaces,
   defaultCount,
+  sharedCount,
   currentSpaceId,
   onSelect,
   ledgers,
@@ -93,7 +97,7 @@ export default function SpaceDrawer({
   const handleDelete = async (sp: UserSpace) => {
     const ok = await new Promise((resolve) => {
       Dialog.confirm({
-        content: `删除空间「${sp.name}」？该空间的 ${sp.ledgerCount ?? 0} 个账本将回到默认分组，空间删除无法恢复。`,
+        content: `删除空间「${sp.name}」？该空间的 ${sp.ledgerCount ?? 0} 个账本将回到默认空间，空间删除无法恢复。`,
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),
       });
@@ -161,7 +165,7 @@ export default function SpaceDrawer({
           </div>
         </div>
 
-          {/* 默认分组（固定首位） */}
+          {/* 默认空间（固定首位） */}
           <div
             onClick={() => onSelect(null)}
             style={{
@@ -176,8 +180,27 @@ export default function SpaceDrawer({
             }}
           >
             <span style={{ fontSize: 18 }}>📂</span>
-            <span style={{ fontWeight: 600 }}>默认分组</span>
+            <span style={{ fontWeight: 600 }}>默认空间</span>
             <span className="text-secondary" style={{ fontSize: 12 }}>{defaultCount}</span>
+          </div>
+
+          {/* 共享空间（固定第二位） */}
+          <div
+            onClick={() => onSelect(SHARED_SPACE_ID)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: currentSpaceId === SHARED_SPACE_ID ? 'var(--primary-weak)' : 'var(--fill)',
+              cursor: 'pointer',
+              marginBottom: 8,
+            }}
+          >
+            <span style={{ fontSize: 18 }}>👥</span>
+            <span style={{ fontWeight: 600 }}>共享空间</span>
+            <span className="text-secondary" style={{ fontSize: 12 }}>{sharedCount}</span>
           </div>
 
           {/* 我的空间 */}

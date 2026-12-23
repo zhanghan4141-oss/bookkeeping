@@ -24,6 +24,7 @@ import AmountInput from '../components/AmountInput';
 import { hapticTap } from '../lib/haptic';
 import { useStatLedgerSelection } from '../stores/statLedgerSelection';
 import { useSpaceSelection } from '../stores/spaceSelection';
+import { SHARED_SPACE_ID } from '../lib/space';
 import { useThemeStore } from '../stores/themeStore';
 import { useThemeModeDark } from '../lib/theme';
 import { TabActiveContext } from '../components/KeepAlive';
@@ -340,7 +341,7 @@ export default function Stats() {
   const deselectedIds = useStatLedgerSelection((s) => s.deselectedIds);
   const setSelected = useStatLedgerSelection((s) => s.setSelected);
   // 账本页当前所选空间：用于账本多选弹窗「仅当前空间默认展开」
-  const currentSpaceId = useSpaceSelection((s) => s.selectedSpaceId);
+  const selectedSpaceId = useSpaceSelection((s) => s.selectedSpaceId);
 
   // 统计日期范围（默认当前公历月）
   const [range, setRange] = useState(() => monthRangeOf(new Date(), 'solar'));
@@ -353,18 +354,36 @@ export default function Stats() {
     queryFn: async () => (await ledgerApi.list()).data as Ledger[],
   });
 
+  // 账本 id → 角色，用于只读账本的流水不可编辑/删除
+  const roleByLedgerId = useMemo(
+    () => new Map(ledgers.map((l) => [l.id, l.role] as const)),
+    [ledgers],
+  );
+  const ledgerIsViewer = (ledgerId: string) =>
+    roleByLedgerId.get(ledgerId) === 'viewer';
+
   const { data: spaces = [] } = useQuery({
     queryKey: ['spaces'],
     queryFn: async () => (await spaceApi.list()).data as UserSpace[],
   });
 
-  // 当前空间（账本页所选空间）下的账本 id；null = 默认分组
+  // 账本页当前所选空间（兜底：持久化 id 已删除/跨账号残留时视为默认空间；共享空间哨兵保留）
+  const currentSpaceId =
+    selectedSpaceId === SHARED_SPACE_ID
+      ? SHARED_SPACE_ID
+      : selectedSpaceId && spaces.some((s) => s.id === selectedSpaceId)
+        ? selectedSpaceId
+        : null;
+
+  // 当前空间（账本页所选空间）下的账本 id；null = 默认空间、SHARED_SPACE_ID = 共享空间
   const currentSpaceLedgerIds = useMemo(() => {
     const spaceById = new Map(spaces.map((s) => [s.id, s] as const));
     return ledgers
       .filter((l) => {
-        const sid = l.role === 'owner' && l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
-        return sid === null ? currentSpaceId == null : sid === currentSpaceId;
+        const sid = l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
+        if (currentSpaceId === SHARED_SPACE_ID) return sid === null && l.role !== 'owner';
+        if (currentSpaceId === null) return sid === null && l.role === 'owner';
+        return sid === currentSpaceId;
       })
       .map((l) => l.id);
   }, [ledgers, spaces, currentSpaceId]);
@@ -480,10 +499,10 @@ export default function Stats() {
     });
   }, [categoryTxList, categoryKeyword, undoDelete.pendingId]);
 
-  // 可删除的流水（贷款/支出计划流水不可删，批量删除时排除）
+  // 可删除的流水（贷款/支出计划/只读账本流水不可删，批量删除时排除）
   const deletableCategoryTx = useMemo(
-    () => filteredCategoryTx.filter((t) => !t.loanId && !t.expensePlanId),
-    [filteredCategoryTx],
+    () => filteredCategoryTx.filter((t) => !t.loanId && !t.expensePlanId && !ledgerIsViewer(t.ledgerId)),
+    [filteredCategoryTx, roleByLedgerId],
   );
 
   const queryClient = useQueryClient();
@@ -610,7 +629,7 @@ export default function Stats() {
 
   // 长按进入批量选择模式（选中被长按的流水）
   const startLongPress = (t: Transaction) => {
-    if (!!t.loanId || !!t.expensePlanId) return;
+    if (!!t.loanId || !!t.expensePlanId || ledgerIsViewer(t.ledgerId)) return;
     clearLongPress();
     longPressTimer.current = setTimeout(() => {
       longPressTimer.current = null;
@@ -649,6 +668,10 @@ export default function Stats() {
     }
     if (t.expensePlanId) {
       Toast.show({ content: '支出计划流水由计划自动生成，请到支出计划详情中管理' });
+      return;
+    }
+    if (ledgerIsViewer(t.ledgerId)) {
+      Toast.show({ content: '当前账本为只读' });
       return;
     }
     openEditTx(t);
@@ -1313,7 +1336,7 @@ export default function Stats() {
               </div>
               {filteredCategoryTx.map((t) => {
                 const isLoanTx = !!t.loanId;
-                const isLockedTx = isLoanTx || !!t.expensePlanId; // 贷款/支出计划流水不可编辑、不可批量
+                const isLockedTx = isLoanTx || !!t.expensePlanId || ledgerIsViewer(t.ledgerId); // 贷款/支出计划/只读账本流水不可编辑、不可批量
                 const content = (
                   <div
                     onClick={() => handleRowClickTx(t)}
@@ -1424,7 +1447,7 @@ export default function Stats() {
                     </div>
                     {isExpanded && items.map((t) => {
                       const isLoanTx = !!t.loanId;
-                      const isLockedTx = isLoanTx || !!t.expensePlanId; // 贷款/支出计划流水不可编辑
+                      const isLockedTx = isLoanTx || !!t.expensePlanId || ledgerIsViewer(t.ledgerId); // 贷款/支出计划/只读账本流水不可编辑
                       const content = (
                         <div
                           key={t.id}

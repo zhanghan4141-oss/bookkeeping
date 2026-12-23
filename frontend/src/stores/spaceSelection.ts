@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 interface SpaceSelectionState {
-  /** 账本页当前所选空间；null = 默认分组（共享账本 + 我拥有但未归类的账本） */
+  /** 账本页当前所选空间；null = 默认空间（共享账本 + 我拥有但未归类的账本） */
   selectedSpaceId: string | null;
   setSpace: (id: string | null) => void;
 }

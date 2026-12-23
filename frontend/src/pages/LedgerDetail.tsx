@@ -11,6 +11,7 @@ import AmountInput from '../components/AmountInput';
 import ChoiceButtons from '../components/ChoiceButtons';
 import ClearableTextArea from '../components/ClearableTextArea';
 import InlineEditName from '../components/InlineEditName';
+import MoreActions from '../components/MoreActions';
 import { useBusy } from '../hooks/useBusy';
 import { usePopupBack } from '../hooks/usePopupBack';
 import { useStuck } from '../hooks/useStuck';
@@ -626,16 +627,12 @@ export default function LedgerDetail() {
         onBack={() => navigate(-1)}
         style={{ background: 'var(--card)' }}
         right={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <Button size="mini" fill="outline" loading={exportBusy} onClick={() => runExport(handleExport)}>
-              导出
-            </Button>
-            {!isViewer && (
-              <Button size="mini" fill="outline" onClick={openImport}>
-                导入
-              </Button>
-            )}
-          </div>
+          <MoreActions
+            items={[
+              { key: 'export', label: '导出', loading: exportBusy, onClick: () => runExport(handleExport) },
+              ...(!isViewer ? [{ key: 'import', label: '导入', onClick: openImport }] : []),
+            ]}
+          />
         }
       >
         <InlineEditName

@@ -18,6 +18,7 @@ import { usePopupBack } from '../hooks/usePopupBack';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { useLedgerSelectionStore } from '../stores/ledgerSelection';
 import { useSpaceSelection } from '../stores/spaceSelection';
+import { SHARED_SPACE_ID } from '../lib/space';
 import type { Category, Ledger, UserSpace } from '../types';
 import { hapticTap } from '../lib/haptic';
 
@@ -93,16 +94,25 @@ export default function TransactionForm({
     queryFn: async () => (await spaceApi.list()).data as UserSpace[],
   });
 
-  // 账本页当前所选空间（null = 默认分组）：记一笔的默认空间
+  // 账本页当前所选空间（null = 默认空间）：记一笔的默认空间
   const homeSpaceId = useSpaceSelection((s) => s.selectedSpaceId);
+  // 兜底：持久化空间 id 已删除/跨账号残留时视为默认空间（与账本页一致）；共享空间哨兵保留
+  const validHomeSpaceId =
+    homeSpaceId === SHARED_SPACE_ID
+      ? SHARED_SPACE_ID
+      : homeSpaceId && spaces.some((s) => s.id === homeSpaceId)
+        ? homeSpaceId
+        : null;
   // 弹窗内所选空间：未手动选择过时跟随账本页当前空间
   const [spaceId, setSpaceId] = useState<string | null | undefined>(undefined);
-  const effectiveSpaceId = spaceId === undefined ? homeSpaceId : spaceId;
+  const effectiveSpaceId = spaceId === undefined ? validHomeSpaceId : spaceId;
   const currentSpaceLedgers = useMemo(() => {
     const spaceById = new Map(spaces.map((s) => [s.id, s] as const));
     return ledgers.filter((l) => {
-      const sid = l.role === 'owner' && l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
-      return sid === null ? effectiveSpaceId == null : sid === effectiveSpaceId;
+      const sid = l.spaceId && spaceById.has(l.spaceId) ? l.spaceId : null;
+      if (effectiveSpaceId === SHARED_SPACE_ID) return sid === null && l.role !== 'owner';
+      if (effectiveSpaceId === null) return sid === null && l.role === 'owner';
+      return sid === effectiveSpaceId;
     });
   }, [ledgers, spaces, effectiveSpaceId]);
 
@@ -112,8 +122,19 @@ export default function TransactionForm({
   const inSpace = (id?: string) => !!id && currentSpaceLedgers.some((l) => l.id === id);
   const effectiveLedgerId =
     (inSpace(ledgerId) ? ledgerId : '') || (inSpace(selectedIds[0]) ? selectedIds[0] : '') || currentSpaceLedgers[0]?.id || '';
+  // 只读账本：不可记一笔（新增/编辑流水、类别等）
+  const isViewer = ledgers.find((l) => l.id === effectiveLedgerId)?.role === 'viewer';
   const [manageOpen, setManageOpen] = useState(false);
   const [quickAddType, setQuickAddType] = useState<'expense' | 'income' | null>(null);
+
+  // 重新打开弹窗时重置空间/账本的临时选择，重新跟随首页当前空间与账本
+  useEffect(() => {
+    if (visible) {
+      setSpaceId(undefined);
+      setLedgerId('');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
 
   const { data: categories = [], isLoading: categoriesLoading } = useQuery({
     queryKey: ['categories', effectiveLedgerId],
@@ -184,6 +205,10 @@ export default function TransactionForm({
 
   // thenClose=true：保存并关闭弹窗；false：保存后留在弹窗继续记下一笔（保留类型/账本/类别，清空金额/备注）
   const handleSubmit = async (thenClose: boolean) => {
+    if (isViewer) {
+      Toast.show({ content: '当前账本为只读' });
+      return;
+    }
     const amount = Number(draft.amount);
     try {
       if (!effectiveLedgerId) {
@@ -271,7 +296,8 @@ export default function TransactionForm({
             <SelectDropdown
               value={effectiveSpaceId ?? ''}
               options={[
-                { label: '默认分组', value: '' },
+                { label: '默认空间', value: '' },
+                { label: '共享空间', value: SHARED_SPACE_ID },
                 ...spaces.map((s) => ({ label: s.name, value: s.id })),
               ]}
               onChange={(v) => setSpaceId(v === '' ? null : v)}
@@ -363,8 +389,9 @@ export default function TransactionForm({
                 options={typeCategories.map((c) => ({ label: c.name, value: c.id }))}
                 onChange={setCategoryId}
                 placeholder="请选择类别"
-                footer={{ label: '管理', onClick: () => setManageOpen(true) }}
+                footer={{ label: '管理', onClick: () => setManageOpen(true), disabled: isViewer }}
                 onAdd={() => setQuickAddType(type)}
+                addDisabled={isViewer}
                 onOpenCheck={() => {
                   if (!effectiveLedgerId) return '请先选择账本';
                   if (typeCategories.length === 0) return '该账本暂无类别，请先新增类别';
@@ -460,10 +487,10 @@ export default function TransactionForm({
         }}
       >
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button block color="primary" style={{ flex: 1 }} onClick={() => handleSubmit(false)}>
+          <Button block color="primary" style={{ flex: 1, opacity: isViewer ? 0.5 : 1 }} onClick={() => handleSubmit(false)}>
             保存并继续
           </Button>
-          <Button block fill="outline" style={{ flex: 1 }} onClick={() => handleSubmit(true)}>
+          <Button block fill="outline" style={{ flex: 1, opacity: isViewer ? 0.5 : 1 }} onClick={() => handleSubmit(true)}>
             保存并关闭
           </Button>
         </div>

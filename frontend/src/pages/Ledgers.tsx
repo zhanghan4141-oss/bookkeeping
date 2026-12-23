@@ -16,6 +16,8 @@ import SpaceDrawer from '../components/SpaceDrawer';
 import { spaceApi } from '../api/space';
 import type { Ledger, LedgerSummary, StatOverview, UserSpace } from '../types';
 import { formatMoney } from '../lib/format';
+import { SHARED_SPACE_ID, spaceMatches } from '../lib/space';
+import { ROLE_BADGE, roleBadgeStyle } from '../lib/role';
 import { usePopupBack } from '../hooks/usePopupBack';
 
 const LEDGER_TYPE_ICON: Record<string, string> = {
@@ -68,7 +70,7 @@ export default function Ledgers() {
   const statsDeselectedIds = useHomeLedgerSelection((s) => s.deselectedIds);
   const toggleStatsCheck = useHomeLedgerSelection((s) => s.toggle);
 
-  // ===== 空间分组（个人私有；默认分组 = 共享账本 + 我拥有但未归类）=====
+  // ===== 空间分组（个人私有；默认空间 = 共享账本 + 我拥有但未归类）=====
   const selectedSpaceId = useSpaceSelection((s) => s.selectedSpaceId);
   const setSpace = useSpaceSelection((s) => s.setSpace);
 
@@ -78,12 +80,21 @@ export default function Ledgers() {
   });
   const safeSpaces = Array.isArray(spaces) ? spaces : [];
 
-  // persist 兜底：选中的空间已被删除 → 归默认分组（只做一次）
+  // persist 兜底：选中的空间已被删除 → 归默认空间（只做一次）；共享空间哨兵不参与校验
   const spaceIdSet = useMemo(() => new Set(safeSpaces.map((s) => s.id)), [safeSpaces]);
   const effSpaceId =
-    selectedSpaceId && spaceIdSet.has(selectedSpaceId) ? selectedSpaceId : null;
+    selectedSpaceId === SHARED_SPACE_ID
+      ? SHARED_SPACE_ID
+      : selectedSpaceId && spaceIdSet.has(selectedSpaceId)
+        ? selectedSpaceId
+        : null;
   useEffect(() => {
-    if (selectedSpaceId && safeSpaces.length > 0 && !spaceIdSet.has(selectedSpaceId)) {
+    if (
+      selectedSpaceId &&
+      selectedSpaceId !== SHARED_SPACE_ID &&
+      safeSpaces.length > 0 &&
+      !spaceIdSet.has(selectedSpaceId)
+    ) {
       setSpace(null);
     }
   }, [selectedSpaceId, safeSpaces, spaceIdSet]);
@@ -91,20 +102,25 @@ export default function Ledgers() {
   // 打开新建账本弹窗时，把「空间」同步为当前选中空间（initialValues 只在首次挂载生效，切换空间后不会自动更新）
   useEffect(() => {
     if (!showCreate) return;
-    createForm.setFieldsValue({ spaceId: effSpaceId ? [effSpaceId] : undefined });
+    createForm.setFieldsValue({ spaceId: effSpaceId && effSpaceId !== SHARED_SPACE_ID ? [effSpaceId] : [''] });
   }, [showCreate, effSpaceId, createForm]);
 
-  const spaceMatches = (l: Ledger, spaceId: string | null): boolean => {
-    const owned = l.role === 'owner';
-    if (!owned) return spaceId === null; // 共享账本恒默认分组
-    if (spaceId === null) return !l.spaceId; // 我拥有且未归类
-    return l.spaceId === spaceId;
-  };
   const filteredLedgers = safeLedgers.filter((l) => spaceMatches(l, effSpaceId));
   const defaultCount = safeLedgers.filter((l) => spaceMatches(l, null)).length;
+  const sharedCount = safeLedgers.filter((l) => spaceMatches(l, SHARED_SPACE_ID)).length;
   const currentSpace = safeSpaces.find((s) => s.id === effSpaceId);
-  const currentSpaceName = effSpaceId ? currentSpace?.name ?? '默认分组' : '默认分组';
-  const currentSpaceIcon = effSpaceId ? currentSpace?.icon ?? '🗂️' : '📂';
+  const currentSpaceName =
+    effSpaceId === SHARED_SPACE_ID
+      ? '共享空间'
+      : effSpaceId
+        ? currentSpace?.name ?? '默认空间'
+        : '默认空间';
+  const currentSpaceIcon =
+    effSpaceId === SHARED_SPACE_ID
+      ? '👥'
+      : effSpaceId
+        ? currentSpace?.icon ?? '🗂️'
+        : '📂';
 
   // 统计排除项：当前空间之外的账本 ∪ 手动取消勾选的账本（统计只看当前空间 ∩ 勾选）
   const inSpaceIds = new Set(filteredLedgers.map((l) => l.id));
@@ -323,7 +339,15 @@ export default function Ledgers() {
                 extra={isSelected ? <span style={{ color: 'var(--primary)', fontSize: 13 }}>当前</span> : undefined}
               >
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                  <span className="truncate" style={{ flex: 1, minWidth: 0 }}>{l.name}</span>
+                  {l.role !== 'owner' && (
+                    <>
+                      <span style={roleBadgeStyle('var(--primary)')}>共享</span>
+                      <span style={roleBadgeStyle(ROLE_BADGE[l.role ?? 'viewer']?.color ?? '#999')}>
+                        {ROLE_BADGE[l.role ?? 'viewer']?.label ?? '只读'}
+                      </span>
+                    </>
+                  )}
+                  <span className="truncate" style={{ minWidth: 0 }}>{l.name}</span>
                   {(l.memberCount ?? 1) > 1 && (
                     <span style={{ fontSize: 12, color: 'var(--text-muted)', flexShrink: 0 }}>
                       👥 {l.memberCount}
@@ -358,7 +382,7 @@ export default function Ledgers() {
             form={createForm}
             layout="vertical"
             onFinish={handleCreate}
-            initialValues={{ type: ['daily'], spaceId: effSpaceId ? [effSpaceId] : undefined }}
+            initialValues={{ type: ['daily'], spaceId: effSpaceId ? [effSpaceId] : [''] }}
             footer={
               <Button block type="submit" color="primary">
                 创建
@@ -372,7 +396,7 @@ export default function Ledgers() {
               <ChoiceButtons options={[{ label: '日常账本', value: 'daily' }, { label: '贷款账本', value: 'loan' }, { label: '自定义', value: 'custom' }]} />
             </Form.Item>
             <Form.Item name="spaceId" label="空间">
-              <ChoiceButtons options={[{ label: '默认分组', value: '' }, ...safeSpaces.map((s) => ({ label: s.name, value: s.id }))]} />
+              <ChoiceButtons compact options={[{ label: '默认空间', value: '' }, ...safeSpaces.map((s) => ({ label: s.name, value: s.id }))]} />
             </Form.Item>
           </Form>
         </div>
@@ -384,6 +408,7 @@ export default function Ledgers() {
         onClose={() => setDrawerOpen(false)}
         spaces={safeSpaces}
         defaultCount={defaultCount}
+        sharedCount={sharedCount}
         currentSpaceId={effSpaceId}
         ledgers={safeLedgers}
         onSelect={(id) => {

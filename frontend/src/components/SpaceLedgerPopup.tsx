@@ -4,6 +4,7 @@ import ChoiceButtons from './ChoiceButtons';
 import { ledgerApi } from '../api/ledger';
 import type { Ledger, UserSpace } from '../types';
 import { usePopupBack } from '../hooks/usePopupBack';
+import { SHARED_SPACE_ID } from '../lib/space';
 
 interface SpaceLedgerPopupProps {
   open: boolean;
@@ -18,8 +19,8 @@ const LEDGER_ICON: Record<string, string> = { daily: '📒', loan: '💰', custo
 
 /**
  * 「账本分组」管理：列出账本，每行选择归属空间。
- * - 我拥有的账本：可选 默认分组 / 我的空间（即选即移动）；
- * - 共享账本：固定默认分组，不可操作。
+ * - 我拥有的账本：可选 默认空间 / 我的空间（即选即移动）；
+ * - 共享账本：可选 共享空间 / 我的空间（即选即移动，做个人归类）。
  */
 export default function SpaceLedgerPopup({
   open,
@@ -52,10 +53,9 @@ export default function SpaceLedgerPopup({
 
   const safeLedgers = Array.isArray(ledgers) ? ledgers : [];
   const safeSpaces = Array.isArray(spaces) ? spaces : [];
-  const options = [
-    { label: '默认分组', value: '' },
-    ...safeSpaces.map((s) => ({ label: s.name, value: s.id })),
-  ];
+  const namedOptions = safeSpaces.map((s) => ({ label: s.name, value: s.id }));
+  const ownedOptions = [{ label: '默认空间', value: '' }, ...namedOptions];
+  const sharedOptions = [{ label: '共享空间', value: SHARED_SPACE_ID }, ...namedOptions];
 
   return (
     <Popup
@@ -68,7 +68,7 @@ export default function SpaceLedgerPopup({
       <div style={{ padding: 24 }}>
         <h3 style={{ marginBottom: 4 }}>账本分组</h3>
         <div className="text-secondary" style={{ fontSize: 13, marginBottom: 10 }}>
-          选择账本所属空间（共享账本固定默认分组）
+          选择账本所属空间
         </div>
         <List style={{ borderRadius: 12, overflow: 'hidden' }}>
           {safeLedgers.map((l) => {
@@ -82,19 +82,17 @@ export default function SpaceLedgerPopup({
                   </span>
                 }
                 description={
-                  owned ? (
-                    <div style={{ marginTop: 8 }}>
-                      <ChoiceButtons
-                        options={options}
-                        value={l.spaceId ?? ''}
-                        onChange={(v) => move(l, String(v) === '' ? null : String(v))}
-                      />
-                    </div>
-                  ) : (
-                    <div className="text-secondary" style={{ fontSize: 12 }}>
-                      共享账本（固定默认分组）
-                    </div>
-                  )
+                  <div style={{ marginTop: 8 }}>
+                    <ChoiceButtons
+                      compact
+                      options={owned ? ownedOptions : sharedOptions}
+                      value={owned ? (l.spaceId ?? '') : (l.spaceId ?? SHARED_SPACE_ID)}
+                      onChange={(v) => {
+                        const sv = String(v);
+                        move(l, sv === '' || sv === SHARED_SPACE_ID ? null : sv);
+                      }}
+                    />
+                  </div>
                 }
               >
                 <span className="truncate" style={{ display: 'block' }}>{l.name}</span>

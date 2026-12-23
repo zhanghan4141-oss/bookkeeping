@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Button, NavBar, ProgressBar } from 'antd-mobile';
+import { Button, NavBar, ProgressBar, Toast } from 'antd-mobile';
 import { AddOutline } from 'antd-mobile-icons';
 import { expensePlanApi } from '../api/expense';
-import type { ExpensePlan } from '../types';
+import { ledgerApi } from '../api/ledger';
+import type { ExpensePlan, Ledger } from '../types';
 import { formatMoney } from '../lib/format';
 
 const FREQUENCY_LABEL: Record<string, string> = {
@@ -46,6 +47,13 @@ export default function ExpensePlans() {
     queryKey: ['expense-plans', id],
     queryFn: async () => (await expensePlanApi.list(id)).data as ExpensePlan[],
   });
+
+  const { data: ledger } = useQuery({
+    queryKey: ['ledger', id],
+    queryFn: async () => (await ledgerApi.get(id)).data as Ledger,
+    enabled: !!id,
+  });
+  const isViewer = ledger?.role === 'viewer';
 
   // 勾选统计的计划：默认全选
   const [selected, setSelected] = useState<Set<string> | null>(null);
@@ -130,7 +138,7 @@ export default function ExpensePlans() {
             <Button size="mini" fill="outline" color={showSettled ? 'primary' : 'default'} onClick={() => setShowSettled((v) => !v)}>
               {showSettled ? '隐藏结清' : '显示结清'}
             </Button>
-            <Button size="mini" color="success" onClick={() => navigate(`/ledgers/${id}/expense-plans/new`)}>
+            <Button size="mini" color="success" style={{ opacity: isViewer ? 0.5 : 1 }} onClick={() => { if (isViewer) { Toast.show({ content: '当前账本为只读' }); return; } navigate(`/ledgers/${id}/expense-plans/new`); }}>
               <AddOutline /> 添加计划
             </Button>
           </div>

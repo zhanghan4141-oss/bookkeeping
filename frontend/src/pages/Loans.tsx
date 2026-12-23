@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Button, NavBar, ProgressBar, Toast } from 'antd-mobile';
-import { AddOutline, DownlandOutline } from 'antd-mobile-icons';
+import MoreActions from '../components/MoreActions';
 import { loanApi } from '../api/loan';
 import { ledgerApi } from '../api/ledger';
 import type { Ledger, Loan } from '../types';
@@ -123,6 +123,14 @@ export default function Loans() {
     return m;
   }, [ledgers]);
 
+  // 单账本模式：获取当前账本角色，用于禁用「添加贷款」
+  const { data: singleLedger } = useQuery({
+    queryKey: ['ledger', id],
+    queryFn: async () => (await ledgerApi.get(id)).data as Ledger,
+    enabled: !!id && !isMulti,
+  });
+  const isViewer = singleLedger?.role === 'viewer';
+
   const loans = useMemo(() => {
     if (isMulti) return loansResults.flatMap((r) => r.data ?? []);
     return loansResults[0]?.data ?? [];
@@ -214,16 +222,14 @@ export default function Loans() {
         onBack={() => navigate(-1)}
         style={{ background: 'var(--card)' }}
         right={
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
-            <Button size="mini" fill="outline" color="primary" loading={exporting} onClick={handleExport}>
-              <DownlandOutline /> 导出
-            </Button>
-            {!isMulti && (
-              <Button size="mini" color="primary" onClick={() => navigate(`/ledgers/${id}/loans/new`)}>
-                <AddOutline /> 添加贷款
-              </Button>
-            )}
-          </div>
+          <MoreActions
+            items={[
+              { key: 'export', label: '导出', loading: exporting, onClick: handleExport },
+              ...(!isMulti
+                ? [{ key: 'add', label: '添加贷款', disabled: isViewer, onClick: () => navigate(`/ledgers/${id}/loans/new`) }]
+                : []),
+            ]}
+          />
         }
       >
         贷款管理
