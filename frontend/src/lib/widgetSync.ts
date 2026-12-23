@@ -65,7 +65,8 @@ export async function syncUpcomingWidget() {
       u: Date.now(),
       t: total,
       c: items.length,
-      items: items.slice(0, 4),
+      // 小组件为可滚动列表，最多带 30 条
+      items: items.slice(0, 30),
     };
     await Preferences.set({ key: WIDGET_UPCOMING_KEY, value: JSON.stringify(payload) });
   } catch {

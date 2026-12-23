@@ -46,6 +46,12 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_upcoming_info" />
         </receiver>
+
+        <!-- 小组件可滚动列表数据服务 -->
+        <service
+            android:name=".UpcomingWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
     </application>
 
     <!-- Permissions -->
