@@ -1,9 +1,11 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Dialog, NavBar, Popup, SearchBar, SwipeAction, Toast } from 'antd-mobile';
+import { Button, DatePicker, Dialog, NavBar, Popup, PullToRefresh, SearchBar, SwipeAction, Toast } from 'antd-mobile';
 import { LeftOutline, RightOutline } from 'antd-mobile-icons';
 import { Lunar, LunarMonth, Solar } from 'lunar-javascript';
+import UndoToast from '../components/UndoToast';
+import { usePendingDelete } from '../hooks/usePendingDelete';
 import { statApi } from '../api/misc';
 import { ledgerApi } from '../api/ledger';
 import { spaceApi } from '../api/space';
@@ -23,6 +25,7 @@ import { hapticTap } from '../lib/haptic';
 import { useStatLedgerSelection } from '../stores/statLedgerSelection';
 import { useSpaceSelection } from '../stores/spaceSelection';
 import { useThemeStore } from '../stores/themeStore';
+import { useThemeModeDark } from '../lib/theme';
 import { TabActiveContext } from '../components/KeepAlive';
 import type { Category, Ledger, StatSummary, Transaction, UserSpace } from '../types';
 import { formatMoney } from '../lib/format';
@@ -313,7 +316,7 @@ export default function Stats() {
   const categoryScrollRef = useRef<HTMLDivElement>(null);
   const isActive = useContext(TabActiveContext);
   const themeColor = useThemeStore((s) => s.themeColor);
-  const darkMode = useThemeStore((s) => s.darkMode);
+  const darkMode = useThemeModeDark(useThemeStore((s) => s.themeMode));
   const [calendar, setCalendar] = useState<'solar' | 'lunar'>('solar');
   const [showRangePicker, setShowRangePicker] = useState(false);
 
@@ -458,18 +461,24 @@ export default function Stats() {
   // 搜索框是否聚焦（用于「有内容或聚焦时固定」）
   const [categorySearchFocused, setCategorySearchFocused] = useState(false);
 
+  // 「删除 + 撤销」：删除后立即从列表隐藏，4 秒内可撤销，超时才真正删除
+  const undoDelete = usePendingDelete();
+
   const filteredCategoryTx = useMemo(() => {
     const kw = categoryKeyword.trim();
-    if (!kw) return categoryTxList;
+    const base = undoDelete.pendingId
+      ? categoryTxList.filter((t) => t.id !== undoDelete.pendingId)
+      : categoryTxList;
+    if (!kw) return base;
     const isNum = /^\d+(\.\d+)?$/.test(kw);
     const num = isNum ? Number(kw) : null;
-    return categoryTxList.filter((t) => {
+    return base.filter((t) => {
       if (t.note?.includes(kw)) return true;
       if (t.category?.name?.includes(kw)) return true;
       if (num !== null && Number(t.amount) === num) return true;
       return false;
     });
-  }, [categoryTxList, categoryKeyword]);
+  }, [categoryTxList, categoryKeyword, undoDelete.pendingId]);
 
   // 可删除的流水（贷款/支出计划流水不可删，批量删除时排除）
   const deletableCategoryTx = useMemo(
@@ -567,28 +576,27 @@ export default function Stats() {
     setCopyingTx(t);
   };
 
-  const handleDeleteTx = async (t: Transaction) => {
-    const ok = await new Promise((resolve) => {
-      Dialog.confirm({
-        content: '删除这条流水？',
-        onConfirm: () => resolve(true),
-        onCancel: () => resolve(false),
-      });
-    });
-    if (!ok) return;
-    try {
-      await transactionApi.remove(t.id);
-      Toast.show({ content: '已删除' });
-      // 若该条在批量删除勾选集中，同步移出，避免「删除选中」再提交已删 id
-      setSelectedTxIds((prev) => {
-        const next = new Set(prev);
-        next.delete(t.id);
-        return next;
-      });
-      refreshCategoryTx();
-    } catch (e: any) {
-      Toast.show({ content: e.response?.data?.message ?? '删除失败' });
-    }
+  // 删除流水：不弹确认框，直接隐藏 + 撤销条（4 秒内可撤销，超时真正删除）
+  const handleDeleteTx = (t: Transaction) => {
+    hapticTap();
+    undoDelete.request(
+      t.id,
+      async () => {
+        try {
+          await transactionApi.remove(t.id);
+          // 若该条在批量删除勾选集中，同步移出，避免「删除选中」再提交已删 id
+          setSelectedTxIds((prev) => {
+            const next = new Set(prev);
+            next.delete(t.id);
+            return next;
+          });
+          refreshCategoryTx();
+        } catch (e: any) {
+          Toast.show({ content: e.response?.data?.message ?? '删除失败' });
+          refreshCategoryTx();
+        }
+      },
+    );
   };
 
   const toggleSelectTx = (id: string) => {
@@ -743,6 +751,8 @@ export default function Stats() {
   };
 
   // 左右箭头：整月/整季/整年区间按日历周期推进；普通自定义整体平移；「所有」不推进
+  // 手势滑动起点（卡片上横滑 = 切换上/下一周期）
+  const rangeSwipe = useRef<{ x: number; y: number } | null>(null);
   const shift = (delta: number) => {
     setRange((prev) => {
       if (!isCustom) {
@@ -988,8 +998,16 @@ export default function Stats() {
         统计
       </NavBar>
 
+      {/* 下拉刷新：统计汇总 + 类别流水 */}
+      <PullToRefresh onRefresh={async () => {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['stats'] }),
+          queryClient.invalidateQueries({ queryKey: ['ledgers'] }),
+          queryClient.invalidateQueries({ queryKey: ['spaces'] }),
+        ]);
+      }}>
       <div style={{ padding: 16 }}>
-        {/* 日期范围（左右平移 + 点击中间设置起止） */}
+        {/* 日期范围（左右平移 + 点击中间设置起止 + 手势左右滑动切换） */}
         <div
           style={{
             display: 'flex',
@@ -999,6 +1017,22 @@ export default function Stats() {
             borderRadius: 12,
             padding: '8px 16px',
             marginBottom: 8,
+            touchAction: 'pan-y',
+          }}
+          onTouchStart={(e) => {
+            rangeSwipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          }}
+          onTouchEnd={(e) => {
+            const s = rangeSwipe.current;
+            rangeSwipe.current = null;
+            if (!s) return;
+            const dx = e.changedTouches[0].clientX - s.x;
+            const dy = e.changedTouches[0].clientY - s.y;
+            // 横向滑动（左滑=下一周期，右滑=上一周期），纵向位移小才算
+            if (Math.abs(dx) > 60 && Math.abs(dy) < 50) {
+              hapticTap();
+              shift(dx < 0 ? 1 : -1);
+            }
           }}
         >
           <div onClick={() => shift(-1)} style={{ padding: '4px 8px', cursor: 'pointer' }}>
@@ -1127,6 +1161,10 @@ export default function Stats() {
           onOpen={openCategory}
         />
       </div>
+      </PullToRefresh>
+
+      {/* 删除撤销提示条 */}
+      <UndoToast pendingId={undoDelete.pendingId} label={undoDelete.label} onUndo={undoDelete.undo} />
 
       {/* 自定义日期范围弹窗 */}
       <Popup

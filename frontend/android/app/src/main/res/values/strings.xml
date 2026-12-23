@@ -4,4 +4,7 @@
     <string name="title_activity_main">记账本</string>
     <string name="package_name">com.zhanghan.bookkeeping</string>
     <string name="custom_url_scheme">com.zhanghan.bookkeeping</string>
+    <string name="widget_title">待支出</string>
+    <string name="widget_empty">打开 App 后自动同步未来待支出</string>
+    <string name="widget_footer">更新于 %1$s · 点击打开</string>
 </resources>

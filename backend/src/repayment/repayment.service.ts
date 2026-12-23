@@ -40,7 +40,7 @@ export class RepaymentService {
       },
       include: {
         loan: {
-          select: { id: true, name: true, ledgerId: true, direction: true, principal: true, repaymentMethod: true, repaymentCardNo: true },
+          select: { id: true, name: true, ledgerId: true, direction: true, principal: true, repaymentMethod: true, repaymentCardNo: true, borrowerName: true },
         },
       },
       orderBy: { dueDate: 'asc' },
@@ -142,6 +142,7 @@ export class RepaymentService {
         loanName: r.loan.name,
         direction: r.loan.direction,
         repaymentCardNo: r.loan.repaymentCardNo,
+        borrowerName: r.loan.borrowerName,
         periodNo: r.periodNo,
         kind: r.kind,
         remain: Math.round(remain * 100) / 100,
@@ -177,7 +178,7 @@ export class RepaymentService {
       include: {
         ledger: { select: { id: true, name: true } },
         category: { select: { id: true, name: true, icon: true } },
-        expensePlan: { select: { id: true, name: true, frequency: true } },
+        expensePlan: { select: { id: true, name: true, frequency: true, payeeName: true, repaymentCardNo: true } },
         expensePlanPeriod: { select: { id: true, periodNo: true } },
       },
       orderBy: { occurredAt: 'asc' },
@@ -208,6 +209,8 @@ export class RepaymentService {
         expensePlanPeriodId: e.expensePlanPeriodId,
         expensePlanName: e.expensePlan?.name,
         expensePlanFrequency: e.expensePlan?.frequency,
+        payeeName: e.expensePlan?.payeeName,
+        repaymentCardNo: e.expensePlan?.repaymentCardNo,
         expensePeriodNo: e.expensePlanPeriod?.periodNo,
       });
     }

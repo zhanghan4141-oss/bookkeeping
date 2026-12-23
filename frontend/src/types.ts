@@ -93,6 +93,7 @@ export interface Loan {
   status: 'active' | 'paid_off' | 'closed';
   note: string | null;
   repaymentCardNo: string | null;
+  borrowerName?: string | null;
   actualAnnualRate?: number | null;
   remainingPrincipal?: number;
   remainingInterest?: number;
@@ -126,6 +127,8 @@ export interface ExpensePlan {
   day: number;
   status: 'active' | 'completed' | 'closed';
   note: string | null;
+  payeeName?: string | null;
+  repaymentCardNo?: string | null;
   createdAt?: string;
   totalCount: number;
   paidCount: number;

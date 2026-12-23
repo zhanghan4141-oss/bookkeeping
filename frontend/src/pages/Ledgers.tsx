@@ -1,7 +1,7 @@
 import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Form, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, Form, Input, List, NavBar, Popup, PullToRefresh, Toast } from 'antd-mobile';
 import ChoiceButtons from '../components/ChoiceButtons';
 import { AddCircleOutline } from 'antd-mobile-icons';
 import { ledgerApi } from '../api/ledger';
@@ -187,6 +187,17 @@ export default function Ledgers() {
       >
       </NavBar>
 
+      {/* 下拉刷新：账本列表 + 汇总统计 */}
+      <PullToRefresh
+        onRefresh={async () => {
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['ledgers'] }),
+            queryClient.invalidateQueries({ queryKey: ['spaces'] }),
+            queryClient.invalidateQueries({ queryKey: ['ledger-summaries'] }),
+            queryClient.invalidateQueries({ queryKey: ['stats'] }),
+          ]);
+        }}
+      >
       <div style={{ padding: '16px' }}>
         <div
           style={{
@@ -332,6 +343,7 @@ export default function Ledgers() {
           </div>
         )}
       </div>
+      </PullToRefresh>
 
       <Popup
         visible={showCreate}

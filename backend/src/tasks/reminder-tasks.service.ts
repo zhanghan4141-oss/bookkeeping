@@ -12,12 +12,12 @@ export class ReminderTasksService {
     private readonly mailService: MailService,
   ) {}
 
-  /** 每日 00:00 自动结清「还款日已过」的期 */
+  /** 每日 00:00 自动结清「还款日/支出到期日已过」的期 */
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   async settleExpiredJob() {
-    this.logger.log('开始自动结清过期还款期');
+    this.logger.log('开始自动结清过期还款期/支出期');
     await this.settleExpired();
-    this.logger.log('过期还款期结清完成');
+    this.logger.log('过期还款期/支出期结清完成');
   }
 
   /** 每日 08:00 发送还款提醒 */
@@ -44,6 +44,14 @@ export class ReminderTasksService {
       SET \`status\` = 'paid', \`paidAmount\` = \`totalAmount\`, \`paidDate\` = \`dueDate\`
       WHERE \`dueDate\` < ${today}
         AND \`status\` IN ('pending', 'partial', 'overdue')
+    `;
+    // 支出计划：到期日已过的未支出期自动记为已支出（paidDate=到期日；流水时间本就在该日）。
+    // 与 expense-plan.service 的读时兜底（autoMarkExpired）口径一致，这里补上无访问时的定时兜底
+    await this.prisma.$executeRaw`
+      UPDATE \`ExpensePlanPeriod\` p
+      JOIN \`ExpensePlan\` e ON e.\`id\` = p.\`planId\`
+      SET p.\`status\` = 'paid', p.\`paidDate\` = p.\`dueDate\`
+      WHERE e.\`status\` = 'active' AND p.\`dueDate\` < ${today} AND p.\`status\` = 'pending'
     `;
   }
 

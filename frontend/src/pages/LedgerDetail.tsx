@@ -20,11 +20,14 @@ import {
   Dialog,
   NavBar,
   Popup,
+  PullToRefresh,
   SearchBar,
   SwipeAction,
   Toast,
 } from 'antd-mobile';
-import { LeftOutline, PayCircleOutline, RightOutline, TagOutline, UserOutline } from 'antd-mobile-icons';
+import UndoToast from '../components/UndoToast';
+import { usePendingDelete } from '../hooks/usePendingDelete';
+import { LeftOutline, RightOutline, TagOutline, UserOutline } from 'antd-mobile-icons';
 import { ledgerApi } from '../api/ledger';
 import { spaceApi } from '../api/space';
 import { categoryApi } from '../api/category';
@@ -216,12 +219,19 @@ export default function LedgerDetail() {
     },
   });
 
-  // 搜索筛选（前端过滤）；未开启「显示未来」时先过滤掉今天之后的流水
+  // 「删除 + 撤销」：删除后立即从列表隐藏，4 秒内可撤销，超时才真正删除
+  const undoDelete = usePendingDelete();
+
+  // 搜索筛选（前端过滤）；未开启「显示未来」时先过滤掉今天之后的流水；
+  // 待删除（撤销窗口内）的流水也先隐藏
   const filtered = useMemo(() => {
     let list = transactions;
     if (!showFuture) {
       const today = formatDate(new Date());
       list = list.filter((t) => formatDate(new Date(t.occurredAt)) <= today);
+    }
+    if (undoDelete.pendingId) {
+      list = list.filter((t) => t.id !== undoDelete.pendingId);
     }
     const kw = keyword.trim();
     if (!kw) return list;
@@ -237,7 +247,7 @@ export default function LedgerDetail() {
         (num !== null && Number(t.amount) === num)
       );
     });
-  }, [transactions, keyword, searchField, showFuture]);
+  }, [transactions, keyword, searchField, showFuture, undoDelete.pendingId]);
 
   // 可删除的流水（贷款/支出计划流水不可删，批量删除时排除）
   const deletableFiltered = useMemo(
@@ -402,29 +412,31 @@ export default function LedgerDetail() {
     setCopying(t);
   };
 
-  // 删除流水
-  const handleDelete = async (t: Transaction) => {
-    const ok = await new Promise((resolve) => {
-      Dialog.confirm({
-        content: '删除这条流水？',
-        onConfirm: () => resolve(true),
-        onCancel: () => resolve(false),
-      });
-    });
-    if (!ok) return;
-    try {
-      await transactionApi.remove(t.id);
-      Toast.show({ content: '已删除' });
-      // 若该条在批量删除勾选集中，同步移出，避免「删除选中」再提交已删 id
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(t.id);
-        return next;
-      });
-      refreshAll();
-    } catch (e: any) {
-      Toast.show({ content: e.response?.data?.message ?? '删除失败' });
+  // 删除流水：不弹确认框，直接隐藏 + 底部撤销条（4 秒内可撤销，超时真正删除）
+  const handleDelete = (t: Transaction) => {
+    if (isViewer) {
+      Toast.show({ content: '仅查看成员不可删除流水' });
+      return;
     }
+    hapticTap();
+    undoDelete.request(
+      t.id,
+      async () => {
+        try {
+          await transactionApi.remove(t.id);
+          // 若该条在批量删除勾选集中，同步移出，避免「删除选中」再提交已删 id
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(t.id);
+            return next;
+          });
+          refreshAll();
+        } catch (e: any) {
+          Toast.show({ content: e.response?.data?.message ?? '删除失败' });
+          refreshAll();
+        }
+      },
+    );
   };
 
   // 切换批量勾选
@@ -641,6 +653,16 @@ export default function LedgerDetail() {
         />
       </NavBar>
 
+      {/* 下拉刷新：流水 + 统计 + 贷款/计划 */}
+      <PullToRefresh onRefresh={async () => {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['ledger', id] }),
+          queryClient.invalidateQueries({ queryKey: ['transactions', id] }),
+          queryClient.invalidateQueries({ queryKey: ['categories', id] }),
+          queryClient.invalidateQueries({ queryKey: ['loans', id] }),
+          queryClient.invalidateQueries({ queryKey: ['expense-plans', id] }),
+        ]);
+      }}>
       <div style={{ padding: '16px 16px 0' }}>
         <div
           style={{
@@ -793,10 +815,10 @@ export default function LedgerDetail() {
             <TagOutline /> 分类
           </Button>
           <Button block size="small" color="primary" onClick={() => navigate(`/ledgers/${id}/loans`)}>
-            <PayCircleOutline /> 贷款 <span style={{ fontSize: 11 }}>{loans.length}</span>
+            贷款 <span style={{ fontSize: 11 }}>{loans.length}</span>
           </Button>
           <Button block size="small" color="success" onClick={() => navigate(`/ledgers/${id}/expense-plans`)}>
-            <PayCircleOutline /> 支出 <span style={{ fontSize: 11 }}>{plans.length}</span>
+            支出 <span style={{ fontSize: 11 }}>{plans.length}</span>
           </Button>
         </div>
 
@@ -1138,6 +1160,10 @@ export default function LedgerDetail() {
           </div>
         )}
       </div>
+      </PullToRefresh>
+
+      {/* 删除撤销提示条 */}
+      <UndoToast pendingId={undoDelete.pendingId} label={undoDelete.label} onUndo={undoDelete.undo} />
 
       {/* 转移流水弹窗 */}
       <TransferLedgerPopup

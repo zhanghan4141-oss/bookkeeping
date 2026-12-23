@@ -126,6 +126,7 @@ model Loan {
   status          String   @default("active") // active | paid_off | closed
   note            String?
   repaymentCardNo String? // 还款卡号
+  borrowerName    String? @db.VarChar(64) // 贷款人（还款对象姓名）
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -172,6 +173,8 @@ model ExpensePlan {
   day          Int      @default(1) // 每周期扣款日 1-31（季/年默认 = startDate 的 day）
   status       String   @default("active") // active | completed | closed
   note         String?
+  payeeName      String? @db.VarChar(64) // 贷款人（收款对象姓名）
+  repaymentCardNo String? @db.VarChar(32) // 还款卡号
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

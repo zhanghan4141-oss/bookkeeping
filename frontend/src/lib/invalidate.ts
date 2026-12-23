@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { syncReminderNotifications } from './reminderNotifications';
+import { syncUpcomingWidgetIfNative } from './widgetSync';
 
 /**
  * 财务数据变更后统一失效相关缓存，避免「操作完要手动刷新才显示最新数据」。
@@ -19,4 +20,6 @@ export function invalidateFinancialData(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: ['categories'] });
   // 财务数据变更后重排还款本地通知（原生 App 端）
   void syncReminderNotifications();
+  // 财务数据变更后刷新桌面小组件的「未来待支出」（原生 App 端）
+  void syncUpcomingWidgetIfNative();
 }

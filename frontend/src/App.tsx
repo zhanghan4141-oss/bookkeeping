@@ -4,9 +4,11 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { useAuthStore } from './stores/auth';
 import { useThemeStore } from './stores/themeStore';
+import { useThemeModeDark } from './lib/theme';
 import { checkAppUpdate } from './lib/appUpdate';
 import { applyTheme } from './lib/applyTheme';
 import { syncReminderNotifications } from './lib/reminderNotifications';
+import { syncUpcomingWidgetIfNative } from './lib/widgetSync';
 import { closeTopOverlay } from './lib/overlayStack';
 import Login from './pages/Login';
 import Ledgers from './pages/Ledgers';
@@ -28,6 +30,7 @@ import ExpensePlanForm from './pages/ExpensePlanForm';
 import TabBar from './components/TabBar';
 import GlobalLoading from './components/GlobalLoading';
 import AppUpdateOverlay from './components/AppUpdateOverlay';
+import AppLockGate from './components/AppLockGate';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { accessToken } = useAuthStore();
@@ -43,9 +46,10 @@ export default function App() {
   const location = useLocation();
   const accessToken = useAuthStore((s) => s.accessToken);
   const themeColor = useThemeStore((s) => s.themeColor);
-  const darkMode = useThemeStore((s) => s.darkMode);
+  const themeMode = useThemeStore((s) => s.themeMode);
+  const darkMode = useThemeModeDark(themeMode);
 
-  // 主题变化时应用（切换主题色 / 深色模式）
+  // 主题变化时应用（切换主题色 / 深色模式，含跟随系统切换）
   useEffect(() => {
     applyTheme({ themeColor, darkMode });
   }, [themeColor, darkMode]);
@@ -86,12 +90,16 @@ export default function App() {
     checkAppUpdate();
   }, []);
 
-  // 还款到期本地通知：登录后 + 回到前台时重排（网页端跳过）
+  // 还款到期本地通知 + 桌面小组件数据：登录后 + 回到前台时同步（通知仅原生端；小组件数据原生端写入）
   useEffect(() => {
-    if (!Capacitor.isNativePlatform() || !accessToken) return;
+    if (!accessToken) return;
     syncReminderNotifications();
+    syncUpcomingWidgetIfNative();
     const onVisible = () => {
-      if (document.visibilityState === 'visible') syncReminderNotifications();
+      if (document.visibilityState === 'visible') {
+        syncReminderNotifications();
+        syncUpcomingWidgetIfNative();
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
@@ -134,6 +142,8 @@ export default function App() {
       </Routes>
       <GlobalLoading />
       <AppUpdateOverlay />
+      {/* 应用锁：启用后启动/回前台需输密码（登录页不渲染，未启用为 null） */}
+      {accessToken && <AppLockGate />}
     </>
   );
 }

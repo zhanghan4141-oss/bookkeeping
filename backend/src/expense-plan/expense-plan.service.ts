@@ -64,6 +64,8 @@ export class ExpensePlanService {
           startDate: new Date(dto.startDate),
           day: dto.day,
           note: dto.note,
+          payeeName: dto.payeeName?.trim() || null,
+          repaymentCardNo: dto.repaymentCardNo?.trim() || null,
         },
       });
       for (const p of entries) {
@@ -199,6 +201,8 @@ export class ExpensePlanService {
       if (dto.day !== undefined) data.day = dto.day;
       if (dto.termCount !== undefined) data.termCount = dto.termCount;
       if (dto.note !== undefined) data.note = dto.note;
+      if (dto.payeeName !== undefined) data.payeeName = dto.payeeName.trim() || null;
+      if (dto.repaymentCardNo !== undefined) data.repaymentCardNo = dto.repaymentCardNo.trim() || null;
       if (dto.status !== undefined) data.status = dto.status;
       await tx.expensePlan.update({ where: { id }, data });
 

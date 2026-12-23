@@ -70,6 +70,27 @@ export default function ExpensePlanDetail() {
     queryFn: async () => (await spaceApi.list()).data as UserSpace[],
   });
 
+  // 点击姓名/卡号复制到剪贴板
+  const copyText = async (text: string, tip: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      Toast.show({ content: tip });
+    } catch {
+      Toast.show({ content: '复制失败' });
+    }
+  };
+
   const handleMark = async () => {
     if (!paying) return;
     const amount = Number(payAmount);
@@ -378,6 +399,34 @@ export default function ExpensePlanDetail() {
             {' · '}
             <span style={{ whiteSpace: 'nowrap' }}>{plan.status === 'completed' ? '已完成' : plan.status === 'closed' ? '已关闭' : '进行中'}</span>
           </div>
+          {(plan.payeeName || plan.repaymentCardNo) && (
+            <div className="text-secondary" style={{ fontSize: 13, marginTop: 4 }}>
+              {plan.payeeName && (
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  姓名{' '}
+                  <span
+                    onClick={() => copyText(plan.payeeName!, '已复制姓名')}
+                    style={{ color: 'var(--primary)', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    {plan.payeeName}
+                  </span>
+                </span>
+              )}
+              {plan.payeeName && plan.repaymentCardNo && ' · '}
+              {plan.repaymentCardNo && (
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  卡号{' '}
+                  <span
+                    onClick={() => copyText(plan.repaymentCardNo!, '已复制卡号')}
+                    style={{ color: 'var(--primary)', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    {plan.repaymentCardNo}
+                  </span>
+                  <span style={{ color: 'var(--text-muted)', marginLeft: 6, fontSize: 11 }}>点击复制</span>
+                </span>
+              )}
+            </div>
+          )}
           {plan.note && (
             <div className="text-secondary" style={{ fontSize: 13, marginTop: 4, color: '#722ed1' }}>
               备注：{plan.note}

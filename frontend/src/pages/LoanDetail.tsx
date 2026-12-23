@@ -243,6 +243,29 @@ export default function LoanDetail() {
     }
   };
 
+  // 点击贷款人姓名复制到剪贴板
+  const copyBorrowerName = async () => {
+    const text = loan?.borrowerName;
+    if (!text) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      Toast.show({ content: '已复制姓名' });
+    } catch {
+      Toast.show({ content: '复制失败' });
+    }
+  };
+
   // 导出还款计划（Excel）：走 axios 带 token 拉 blob 再下载。
   // 不能用 window.open —— 浏览器导航不带 Authorization，被全局 JwtAuthGuard 拦截会 401。
   const handleExportPlan = async () => {
@@ -750,18 +773,32 @@ export default function LoanDetail() {
             {' · '}
             <span style={{ whiteSpace: 'nowrap' }}>{loan.repaymentMethod === 'equal_installment' ? '等额本息' : loan.repaymentMethod === 'equal_principal' ? '等额本金' : loan.repaymentMethod === 'interest_first' ? '先息后本' : '自定义'}</span>
           </div>
-          {loan.repaymentCardNo && (
+          {(loan.repaymentCardNo || loan.borrowerName) && (
             <div className="text-secondary" style={{ fontSize: 13, marginTop: 4 }}>
-              <span style={{ whiteSpace: 'nowrap' }}>
-                还款卡号{' '}
-                <span
-                  onClick={copyCardNo}
-                  style={{ color: 'var(--primary)', fontWeight: 600, cursor: 'pointer' }}
-                >
-                  {loan.repaymentCardNo}
+              {loan.borrowerName && (
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  贷款人{' '}
+                  <span
+                    onClick={copyBorrowerName}
+                    style={{ color: 'var(--primary)', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    {loan.borrowerName}
+                  </span>
                 </span>
-                <span style={{ color: 'var(--text-muted)', marginLeft: 6, fontSize: 11 }}>点击复制</span>
-              </span>
+              )}
+              {loan.borrowerName && loan.repaymentCardNo && ' · '}
+              {loan.repaymentCardNo && (
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  还款卡号{' '}
+                  <span
+                    onClick={copyCardNo}
+                    style={{ color: 'var(--primary)', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    {loan.repaymentCardNo}
+                  </span>
+                  <span style={{ color: 'var(--text-muted)', marginLeft: 6, fontSize: 11 }}>点击复制</span>
+                </span>
+              )}
             </div>
           )}
           <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>

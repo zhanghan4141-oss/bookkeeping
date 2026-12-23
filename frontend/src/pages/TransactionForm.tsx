@@ -133,6 +133,7 @@ export default function TransactionForm({
     queryFn: async () =>
       (await transactionApi.list(effectiveLedgerId, { type })).data as {
         categoryId?: string;
+        amount?: string | number;
         loanId?: string;
         expensePlanId?: string;
       }[],
@@ -140,33 +141,49 @@ export default function TransactionForm({
   });
   const recentCategoryId = recentTx?.find((t) => t.categoryId && !t.loanId && !t.expensePlanId)?.categoryId;
 
+  // 当前类别的常用金额：该账本该类别历史流水中出现最多的金额（前 3 个，跳过自动生成流水）
+  const frequentAmounts = useMemo(() => {
+    if (type === 'transfer' || !categoryId) return [];
+    const counts = new Map<number, number>();
+    for (const t of recentTx ?? []) {
+      if (t.categoryId !== categoryId || t.loanId || t.expensePlanId) continue;
+      const a = Math.round(Number(t.amount) * 100) / 100;
+      if (a > 0) counts.set(a, (counts.get(a) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([a]) => a);
+  }, [recentTx, categoryId, type]);
+
   // 当前选中类别的常用备注快捷词
   const selectedCategoryName = typeCategories.find((c) => c.id === categoryId)?.name;
   const quickFills = quickFillsForCategory(selectedCategoryName);
 
   // 类别加载或类型切换时，默认选中最近使用的类别（无记录则选第一个）
   const prevTypeRef = useRef(type);
+  // 「+ 新增类别」刚创建的 id：列表刷新完成前不参与「失效重置」
+  const justAddedCategoryId = useRef<string | null>(null);
   useEffect(() => {
-    const typeChanged = prevTypeRef.current !== type;
     prevTypeRef.current = type;
     if (!visible || type === 'transfer' || categoriesLoading) return;
     if (typeCategories.length === 0) {
       setCategoryId('');
       return;
     }
-    // 若当前选中类别不在新类型列表中，则重置；
-    // 但「+ 新增类别」刚设置的新 id 可能尚未出现在（仍在刷新的）列表里，此时不应重置
+    // 当前选中类别不在列表中 → 重置为最近使用/第一个；
+    // 但「+ 新增类别」刚设置的新 id 可能尚未出现在（仍在刷新的）列表里，此时不应重置；
+    // （草稿里残留的其他账本类别 id 也在此被清掉，避免显示「请选择类别」却提交了失效类别）
     const exists = typeCategories.some((c) => c.id === categoryId);
-    if (!exists && (typeChanged || !categoryId)) {
-      // 优先最近使用的类别（该账本该类型最近一笔），其次第一个类别
+    const isJustAdded = !!categoryId && justAddedCategoryId.current === categoryId;
+    if (!exists && !isJustAdded) {
       const recentValid = recentCategoryId && typeCategories.some((c) => c.id === recentCategoryId)
         ? recentCategoryId
         : typeCategories[0].id;
+      justAddedCategoryId.current = null;
       setCategoryId(recentValid);
     }
   }, [visible, typeCategories, type, categoryId, categoriesLoading, recentCategoryId]);
 
-  const handleSubmit = async () => {
+  // thenClose=true：保存并关闭弹窗；false：保存后留在弹窗继续记下一笔（保留类型/账本/类别，清空金额/备注）
+  const handleSubmit = async (thenClose: boolean) => {
     const amount = Number(draft.amount);
     try {
       if (!effectiveLedgerId) {
@@ -191,9 +208,16 @@ export default function TransactionForm({
       });
       // 失效流水查询 + 统计，让账本详情页立即刷新
       invalidateFinancialData(queryClient);
-      clearDraft();
-      Toast.show({ content: '已记账' });
-      onClose();
+      if (thenClose) {
+        clearDraft();
+        onClose();
+      } else {
+        // 连续记账：清空金额/备注、时间重置为现在，其余保持便于快速记下一笔
+        setAmount('');
+        setNote('');
+        setOccurredAt(new Date());
+        Toast.show({ content: '已记账 ✓ 可继续记下一笔' });
+      }
     } catch (e: any) {
       Toast.show({ content: e.response?.data?.message ?? '记账失败' });
     }
@@ -300,6 +324,31 @@ export default function TransactionForm({
           </div>
           <div style={inputWrapStyle}>
             <AmountInput value={draft.amount ?? ''} onChange={setAmount} placeholder="0.00" alignToTabBar />
+            {frequentAmounts.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                {frequentAmounts.map((a) => (
+                  <div
+                    key={a}
+                    role="button"
+                    onClick={() => {
+                      hapticTap();
+                      setAmount(String(a));
+                    }}
+                    style={{
+                      padding: '5px 12px',
+                      borderRadius: 14,
+                      border: `1px solid ${Number(draft.amount) === a ? 'var(--primary)' : 'var(--border)'}`,
+                      background: Number(draft.amount) === a ? 'var(--primary-weak)' : 'var(--fill)',
+                      color: Number(draft.amount) === a ? 'var(--primary)' : 'var(--text-secondary)',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ¥{a}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -410,9 +459,14 @@ export default function TransactionForm({
           flexShrink: 0,
         }}
       >
-        <Button block color="primary" size="large" onClick={handleSubmit}>
-          保存
-        </Button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Button block color="primary" style={{ flex: 1 }} onClick={() => handleSubmit(false)}>
+            保存并继续
+          </Button>
+          <Button block fill="outline" style={{ flex: 1 }} onClick={() => handleSubmit(true)}>
+            保存并关闭
+          </Button>
+        </div>
       </div>
 
       <CategoryManagerPopup
@@ -427,7 +481,10 @@ export default function TransactionForm({
         ledgerId={effectiveLedgerId}
         type={quickAddType ?? 'expense'}
         onClose={() => setQuickAddType(null)}
-        onCreated={(c) => setCategoryId(c.id)}
+        onCreated={(c) => {
+          justAddedCategoryId.current = c.id;
+          setCategoryId(c.id);
+        }}
         alignToTabBar
       />
     </Popup>

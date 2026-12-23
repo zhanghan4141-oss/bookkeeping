@@ -94,6 +94,7 @@ interface LoanFormState {
   method: string;
   startDate: string;
   note: string;
+  borrowerName: string;
   repaymentCardNo: string;
 }
 
@@ -114,6 +115,7 @@ export default function LoanForm() {
     method: 'equal_installment',
     startDate: formatDate(new Date()),
     note: '',
+    borrowerName: '',
     repaymentCardNo: '',
   });
 
@@ -161,6 +163,7 @@ export default function LoanForm() {
         startDate: existingLoan.startDate.slice(0, 10),
         note: existingLoan.note ?? '',
         repaymentCardNo: existingLoan.repaymentCardNo ?? '',
+        borrowerName: existingLoan.borrowerName ?? '',
       });
       setInitializedId(existingLoan.id);
     }
@@ -228,6 +231,7 @@ export default function LoanForm() {
         name: form.name,
         repaymentMethod: form.method,
         note: form.note || undefined,
+        borrowerName: form.borrowerName.trim() || undefined,
         repaymentCardNo: form.repaymentCardNo.trim() || undefined,
       };
       // 新建或编辑自定义贷款时带基础字段；编辑非自定义（未切到自定义）不带，
@@ -338,9 +342,15 @@ export default function LoanForm() {
           <Input placeholder="可选" maxLength={191} value={form.note} onChange={(v) => set('note', v)} clearable onlyShowClearWhenFocus={false} />
         </div>
 
-        <div style={fieldWrap}>
-          <div style={labelStyle}>还款卡号</div>
-          <Input placeholder="选填" maxLength={32} value={form.repaymentCardNo} onChange={(v) => set('repaymentCardNo', v)} clearable onlyShowClearWhenFocus={false} />
+        <div style={{ ...fieldWrap, display: 'flex', gap: 12 }}>
+          <div style={{ width: 110, flexShrink: 0 }}>
+            <div style={labelStyle}>贷款人</div>
+            <Input placeholder="选填" maxLength={64} value={form.borrowerName} onChange={(v) => set('borrowerName', v)} clearable onlyShowClearWhenFocus={false} />
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={labelStyle}>还款卡号</div>
+            <Input placeholder="选填" maxLength={32} value={form.repaymentCardNo} onChange={(v) => set('repaymentCardNo', v)} clearable onlyShowClearWhenFocus={false} />
+          </div>
         </div>
 
         <Button block type="submit" color="primary" size="large" onClick={onSubmit} style={{ marginTop: 8 }}>

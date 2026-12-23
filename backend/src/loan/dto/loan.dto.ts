@@ -95,6 +95,11 @@ export class CreateLoanDto {
   repaymentCardNo?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(64, { message: '贷款人不能超过 64 个字符' })
+  borrowerName?: string;
+
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CustomPeriodDto)
@@ -154,6 +159,11 @@ export class UpdateLoanDto {
   @IsString()
   @MaxLength(32, { message: '还款卡号不能超过 32 个字符' })
   repaymentCardNo?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64, { message: '贷款人不能超过 64 个字符' })
+  borrowerName?: string;
 
   @IsOptional()
   @IsIn(['active', 'paid_off', 'closed'])

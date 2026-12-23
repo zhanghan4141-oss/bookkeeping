@@ -403,6 +403,36 @@ export default function Repayments() {
 
   const pendingExpense = data?.pendingExpense;
 
+  // 点击待还款/计划待支出金额复制「姓名 换行 卡号 换行 金额」（手机银行转账可识别姓名/卡号/金额）
+  const copyTransfer = async (name: string | null | undefined, cardNo: string | null | undefined, amount: number) => {
+    const parts = [name?.trim(), cardNo?.trim(), amount.toFixed(2)].filter(Boolean);
+    const text = parts.join('\n');
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      hapticTap();
+      Toast.show({
+        content: (
+          <div style={{ whiteSpace: 'pre-line' }}>
+            {`已复制\n${text}`}
+          </div>
+        ),
+      });
+    } catch {
+      Toast.show({ content: '复制失败' });
+    }
+  };
+
   // 按尺度合并分组（注入每笔原始日期 dueDate 供明细展示与标记已还使用）
   const groupedRepay = useMemo(
     () => groupByScale(data?.daily ?? [], repayScale),
@@ -588,37 +618,6 @@ export default function Repayments() {
         </div>
         {groupedRepay.map((d: any) => {
           const isExpanded = expandedRepay.has(d.date);
-          // 点击本期金额复制「卡号 换行 金额」（手机银行转账可识别：卡号框/金额框分别自动填充）
-          const copyTransfer = async (it: any) => {
-            const amount = it.totalAmount.toFixed(2);
-            const text = it.repaymentCardNo
-              ? `${it.repaymentCardNo}\n${amount}`
-              : amount;
-            try {
-              if (navigator.clipboard?.writeText) {
-                await navigator.clipboard.writeText(text);
-              } else {
-                const ta = document.createElement('textarea');
-                ta.value = text;
-                ta.style.position = 'fixed';
-                ta.style.opacity = '0';
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand('copy');
-                ta.remove();
-              }
-              hapticTap();
-              Toast.show({
-                content: (
-                  <div style={{ whiteSpace: 'pre-line' }}>
-                    {`已复制\n${text}`}
-                  </div>
-                ),
-              });
-            } catch {
-              Toast.show({ content: '复制失败' });
-            }
-          };
           return (
             <div key={d.date} style={{ background: 'var(--card)', borderRadius: 12, overflow: 'hidden', marginBottom: 8 }}>
               <div
@@ -668,8 +667,8 @@ export default function Repayments() {
                   </div>
                   <div
                     style={{ flexShrink: 0, marginLeft: 8, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', cursor: 'pointer' }}
-                    onClick={() => copyTransfer(it)}
-                    title="点击复制卡号和金额"
+                    onClick={() => copyTransfer(it.borrowerName, it.repaymentCardNo, it.totalAmount)}
+                    title="点击复制姓名、卡号和金额"
                   >
                     <span style={{ whiteSpace: 'nowrap' }}>
                       本期{' '}
@@ -677,7 +676,7 @@ export default function Repayments() {
                     </span>
                     {it.repaymentCardNo && (
                       <span style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                        （尾号 <span style={{ color: 'var(--primary)' }}>{it.repaymentCardNo.slice(-4)}</span> 点击复制）
+                        （尾号 <span style={{ color: 'var(--primary)' }}>{it.repaymentCardNo.slice(-4)}</span>）
                       </span>
                     )}
                   </div>
@@ -768,9 +767,20 @@ export default function Repayments() {
                   </div>
                   {it.expensePlanId && (
                     <>
-                      <span style={{ whiteSpace: 'nowrap', flexShrink: 0, marginLeft: 8 }}>
-                        <span style={{ color: 'var(--purple)', fontSize: 15, fontWeight: 600 }}>¥{formatMoney(it.amount)}</span>
-                      </span>
+                      <div
+                        style={{ flexShrink: 0, marginLeft: 8, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', cursor: 'pointer' }}
+                        onClick={() => copyTransfer(it.payeeName, it.repaymentCardNo, it.amount)}
+                        title="点击复制姓名、卡号和金额"
+                      >
+                        <span style={{ whiteSpace: 'nowrap' }}>
+                          <span style={{ color: 'var(--purple)', fontSize: 15, fontWeight: 600 }}>¥{formatMoney(it.amount)}</span>
+                        </span>
+                        {it.repaymentCardNo && (
+                          <span style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                            （尾号 <span style={{ color: 'var(--primary)' }}>{it.repaymentCardNo.slice(-4)}</span>）
+                          </span>
+                        )}
+                      </div>
                       <Button size="mini" color="primary" fill="outline" style={{ flexShrink: 0, marginLeft: 8 }} onClick={() => handleMarkClick(it, it.dueDate)}>
                         标记已支
                       </Button>

@@ -71,6 +71,7 @@ export class LoanService {
           repaymentMethod: dto.repaymentMethod,
           note: dto.note,
           repaymentCardNo: dto.repaymentCardNo,
+          borrowerName: dto.borrowerName?.trim() || null,
           repayments: {
             create: plan.map((p) => ({
               periodNo: p.periodNo,
@@ -1365,6 +1366,7 @@ export class LoanService {
     if (dto.direction !== undefined) data.direction = dto.direction;
     if (dto.note !== undefined) data.note = dto.note;
     if (dto.repaymentCardNo !== undefined) data.repaymentCardNo = dto.repaymentCardNo;
+    if (dto.borrowerName !== undefined) data.borrowerName = dto.borrowerName.trim() || null;
     if (dto.status !== undefined) data.status = dto.status;
     if (methodChanged && targetMethod === 'custom') {
       data.repaymentMethod = 'custom';

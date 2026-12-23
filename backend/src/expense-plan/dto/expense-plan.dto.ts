@@ -55,6 +55,16 @@ export class CreateExpensePlanDto {
   @IsString()
   @MaxLength(191, { message: '备注不能超过 191 个字符' })
   note?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64, { message: '贷款人不能超过 64 个字符' })
+  payeeName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32, { message: '还款卡号不能超过 32 个字符' })
+  repaymentCardNo?: string;
 }
 
 export class UpdateExpensePlanDto {
@@ -103,6 +113,16 @@ export class UpdateExpensePlanDto {
   @IsString()
   @MaxLength(191, { message: '备注不能超过 191 个字符' })
   note?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64, { message: '贷款人不能超过 64 个字符' })
+  payeeName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32, { message: '还款卡号不能超过 32 个字符' })
+  repaymentCardNo?: string;
 }
 
 export class MarkPeriodDto {

@@ -1,9 +1,10 @@
 import { useContext, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Checkbox, Input, List, NavBar, Popup, Stepper, Switch, Toast } from 'antd-mobile';
+import { Button, Checkbox, ImageViewer, Input, List, NavBar, Popup, Stepper, Switch, Toast } from 'antd-mobile';
 import PopupChoice from '../components/PopupChoice';
 import InlineEditName from '../components/InlineEditName';
+import PinPad from '../components/PinPad';
 import { Capacitor } from '@capacitor/core';
 import api from '../api/client';
 import { authApi } from '../api/auth';
@@ -13,8 +14,11 @@ import { checkAppUpdate } from '../lib/appUpdate';
 import { downloadApk } from '../lib/downloadApk';
 import { compressImageToDataUrl } from '../lib/imageCompress';
 import { formatDate } from '../lib/format';
+import { hashPin } from '../lib/pinHash';
+import { hapticTap } from '../lib/haptic';
 import { TabActiveContext } from '../components/KeepAlive';
 import { useAuthStore } from '../stores/auth';
+import { useAppLockStore, useLockGateStore } from '../stores/appLock';
 import { useThemeStore, THEME_COLORS } from '../stores/themeStore';
 import { useBusy } from '../hooks/useBusy';
 import { usePopupBack } from '../hooks/usePopupBack';
@@ -29,9 +33,9 @@ export default function Settings() {
   const isActive = useContext(TabActiveContext);
   const logout = useAuthStore((s) => s.logout);
   const themeColor = useThemeStore((s) => s.themeColor);
-  const darkMode = useThemeStore((s) => s.darkMode);
+  const themeMode = useThemeStore((s) => s.themeMode);
   const setThemeColor = useThemeStore((s) => s.setThemeColor);
-  const setDarkMode = useThemeStore((s) => s.setDarkMode);
+  const setThemeMode = useThemeStore((s) => s.setThemeMode);
   const [showExport, setShowExport] = useState(false);
   const [exportLedgerIds, setExportLedgerIds] = useState<string[]>([]);
   const [exportFormat, setExportFormat] = useState<'excel' | 'json'>('excel');
@@ -51,6 +55,8 @@ export default function Settings() {
   });
 
   const handleLogout = () => {
+    // 退出登录后重新上锁（应用锁开启时，重新登录需再次解锁）
+    useLockGateStore.getState().lock();
     logout();
     navigate('/login', { replace: true });
   };
@@ -95,6 +101,65 @@ export default function Settings() {
     setExportLedgerIds([]);
     setExportFormat('excel');
     setShowExport(true);
+  };
+
+  // ===== 应用锁设置（开/关/改密码，PIN 弹窗流程）=====
+  const appLockEnabled = useAppLockStore((s) => s.enabled);
+  // set1=输入新密码 set2=再次确认 off=验证后关闭 change=验证旧密码后重设
+  const [lockMode, setLockMode] = useState<'set1' | 'set2' | 'off' | 'change' | null>(null);
+  const [lockFirstPin, setLockFirstPin] = useState('');
+  const [lockError, setLockError] = useState(false);
+  const [lockAttempt, setLockAttempt] = useState(0);
+
+  usePopupBack(lockMode !== null, () => {
+    setLockMode(null);
+    setLockError(false);
+    setLockFirstPin('');
+  });
+
+  const handleLockPin = async (pin: string) => {
+    const { pinHash, setPin: savePin, clearPin: removePin } = useAppLockStore.getState();
+    if (lockMode === 'set1') {
+      setLockFirstPin(pin);
+      setLockError(false);
+      setLockAttempt((a) => a + 1);
+      setLockMode('set2');
+      return;
+    }
+    if (lockMode === 'set2') {
+      if (pin !== lockFirstPin) {
+        Toast.show({ content: '两次输入不一致，请重新设置' });
+        setLockFirstPin('');
+        setLockError(true);
+        setLockAttempt((a) => a + 1);
+        setLockMode('set1');
+        return;
+      }
+      savePin(await hashPin(pin));
+      // 刚开启不立即上锁（用户正在设置中），下次启动/回前台生效
+      useLockGateStore.getState().unlock();
+      setLockMode(null);
+      setLockFirstPin('');
+      Toast.show({ content: '应用锁已开启' });
+      return;
+    }
+    // off / change：先验证当前密码
+    if ((await hashPin(pin)) !== pinHash) {
+      setLockError(true);
+      setLockAttempt((a) => a + 1);
+      return;
+    }
+    if (lockMode === 'off') {
+      removePin();
+      setLockMode(null);
+      Toast.show({ content: '应用锁已关闭' });
+      return;
+    }
+    // change → 进入重设流程
+    setLockError(false);
+    setLockAttempt((a) => a + 1);
+    setLockFirstPin('');
+    setLockMode('set1');
   };
 
   const toggleExportLedger = (id: string) => {
@@ -170,7 +235,7 @@ export default function Settings() {
           style={{
             background: 'var(--card)',
             borderRadius: 12,
-            padding: 16,
+            padding: '6px 16px',
             marginBottom: 12,
             display: 'flex',
             alignItems: 'center',
@@ -181,37 +246,75 @@ export default function Settings() {
           <div style={{ minWidth: 0 }}>
             <InlineEditName
               value={user?.nickname ?? ''}
-              style={{ fontSize: 20, fontWeight: 700, display: 'inline-block', maxWidth: 220 }}
+              style={{ fontSize: 22, fontWeight: 700, display: 'inline-block', maxWidth: 220 }}
               emptyToast="昵称不能为空"
               onSave={handleNicknameSave}
             />
-            <div className="text-secondary" style={{ fontSize: 13 }}>{user?.email}</div>
+            <div className="text-secondary" style={{ fontSize: 14 }}>{user?.email}</div>
           </div>
-          {/* 头像：点击选择图片（压缩为 data URL 保存） */}
-          <div
-            role="button"
-            onClick={() => avatarInputRef.current?.click()}
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: '50%',
-              flexShrink: 0,
-              overflow: 'hidden',
-              background: 'var(--primary-weak)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              color: 'var(--primary)',
-              fontSize: 22,
-              fontWeight: 700,
-            }}
-          >
-            {user?.avatarUrl ? (
-              <img src={user.avatarUrl} alt="头像" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            ) : (
-              <span>{(user?.nickname ?? '?').slice(0, 1)}</span>
-            )}
+          {/* 头像：点击查看大图（无头像时点击=设置）；右下角相机角标更换头像。
+              88px 大头像通过上下负边距溢出到卡片外，卡片高度相应缩小 */}
+          <div style={{ position: 'relative', width: 88, height: 88, flexShrink: 0, margin: '-14px 0' }}>
+            <div
+              role="button"
+              onClick={() => {
+                if (user?.avatarUrl) {
+                  ImageViewer.show({
+                    image: user.avatarUrl,
+                    getContainer: () => pageRef.current ?? document.body,
+                  });
+                } else {
+                  avatarInputRef.current?.click();
+                }
+              }}
+              style={{
+                width: '100%',
+                height: '100%',
+                borderRadius: '50%',
+                overflow: 'hidden',
+                background: 'var(--primary-weak)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                color: 'var(--primary)',
+                fontSize: 32,
+                fontWeight: 700,
+              }}
+            >
+              {user?.avatarUrl ? (
+                <img src={user.avatarUrl} alt="头像" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                <span>{(user?.nickname ?? '?').slice(0, 1)}</span>
+              )}
+            </div>
+            {/* 相机角标：点击更换头像 */}
+            <div
+              role="button"
+              title="更换头像"
+              onClick={(e) => {
+                e.stopPropagation();
+                avatarInputRef.current?.click();
+              }}
+              style={{
+                position: 'absolute',
+                right: -2,
+                bottom: -2,
+                width: 26,
+                height: 26,
+                borderRadius: '50%',
+                background: 'var(--primary)',
+                border: '2px solid var(--card)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 13,
+                cursor: 'pointer',
+                lineHeight: 1,
+              }}
+            >
+              📷
+            </div>
           </div>
         </div>
         <input
@@ -332,10 +435,62 @@ export default function Settings() {
             主题色
           </List.Item>
           <List.Item
-            extra={<Switch checked={darkMode} onChange={setDarkMode} />}
+            extra={
+              <div style={{ display: 'flex', gap: 8 }}>
+                {([
+                  ['system', '跟随系统'],
+                  ['light', '浅色'],
+                  ['dark', '深色'],
+                ] as const).map(([m, label]) => (
+                  <div
+                    key={m}
+                    role="button"
+                    onClick={() => setThemeMode(m)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 12,
+                      background: themeMode === m ? 'var(--primary)' : 'var(--fill)',
+                      color: themeMode === m ? '#fff' : 'var(--text-secondary)',
+                      fontSize: 12,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {label}
+                  </div>
+                ))}
+              </div>
+            }
           >
             深色模式
           </List.Item>
+          <List.Item
+            extra={
+              <Switch
+                checked={appLockEnabled}
+                onChange={(v) => {
+                  hapticTap();
+                  if (v) {
+                    setLockMode('set1');
+                  } else {
+                    setLockMode('off');
+                  }
+                }}
+              />
+            }
+          >
+            应用锁
+          </List.Item>
+          {appLockEnabled && (
+            <List.Item
+              onClick={() => {
+                hapticTap();
+                setLockMode('change');
+              }}
+              extra={<span style={{ color: 'var(--text-muted)', fontSize: 13 }}>›</span>}
+            >
+              修改应用锁密码
+            </List.Item>
+          )}
           <List.Item
             onClick={() => navigate('/settings/ledgers')}
             extra={<span style={{ color: 'var(--text-muted)', fontSize: 13 }}>›</span>}
@@ -419,6 +574,39 @@ export default function Settings() {
           <Button block color="primary" loading={exportBusy} onClick={() => runExport(doExport)}>
             导出
           </Button>
+        </div>
+      </Popup>
+
+      {/* 应用锁密码弹窗（开/关/改密码共用） */}
+      <Popup
+        visible={lockMode !== null}
+        onMaskClick={() => {
+          setLockMode(null);
+          setLockError(false);
+          setLockFirstPin('');
+        }}
+        getContainer={() => pageRef.current ?? document.body}
+        disableBodyScroll={isActive}
+        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+      >
+        <div style={{ padding: 24, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <h3 style={{ marginBottom: 4 }}>
+            {lockMode === 'set1' && '设置 4 位数字密码'}
+            {lockMode === 'set2' && '再次输入确认'}
+            {lockMode === 'off' && '输入密码关闭应用锁'}
+            {lockMode === 'change' && '输入当前密码'}
+          </h3>
+          <div
+            style={{
+              fontSize: 13,
+              color: lockError ? 'var(--expense)' : 'var(--text-muted)',
+              marginBottom: 20,
+              minHeight: 18,
+            }}
+          >
+            {lockError ? '密码错误，请重试' : lockMode === 'set2' ? '与上次输入一致才能开启' : '启用后打开 App 需输入密码'}
+          </div>
+          <PinPad key={`${lockMode}-${lockAttempt}`} error={lockError} onComplete={handleLockPin} />
         </div>
       </Popup>
     </div>
