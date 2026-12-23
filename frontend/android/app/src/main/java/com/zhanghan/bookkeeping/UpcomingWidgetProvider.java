@@ -62,18 +62,11 @@ public class UpcomingWidgetProvider extends AppWidgetProvider {
                 time.isEmpty() ? "" : context.getString(R.string.widget_footer, time)
             );
 
-            // 可滚动列表：RemoteViewsService 填充（Android 12+ 需显式指定可变 flag）
+            // 可滚动列表：显式 Intent 绑定 RemoteViewsService（全版本通用写法；
+            // (int, PendingIntent) 重载在 compileSdk 36 中不存在）
             Intent listIntent = new Intent(context, UpcomingWidgetService.class);
             listIntent.setData(android.net.Uri.parse(listIntent.toUri(Intent.URI_INTENT_SCHEME)));
-            PendingIntent listPendingIntent;
-            if (android.os.Build.VERSION.SDK_INT >= 31) {
-                listPendingIntent = PendingIntent.getService(
-                    context, 0, listIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
-            } else {
-                listPendingIntent = PendingIntent.getService(
-                    context, 0, listIntent, PendingIntent.FLAG_UPDATE_CURRENT);
-            }
-            views.setRemoteAdapter(R.id.widget_list, listPendingIntent);
+            views.setRemoteAdapter(R.id.widget_list, listIntent);
             // 列表行点击通过 PendingIntentTemplate 打开 App：
             // 行内 fill-in 意图要求模板可变（Android 12+ 必须 FLAG_MUTABLE，否则 fill-in 失效）
             views.setPendingIntentTemplate(R.id.widget_list, launchIntent(context, true));
