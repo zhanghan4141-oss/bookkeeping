@@ -230,6 +230,7 @@ export default function SpaceDrawer({
                 onEditEnd={() => setEditingSpaceId(null)}
                 onSave={async (name) => {
                   await spaceApi.update(sp.id, { name });
+                  Toast.show({ content: '已保存' });
                   refresh();
                 }}
               />

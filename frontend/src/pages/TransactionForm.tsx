@@ -236,6 +236,7 @@ export default function TransactionForm({
       if (thenClose) {
         clearDraft();
         onClose();
+        Toast.show({ content: '已记账 ✓' });
       } else {
         // 连续记账：清空金额/备注、时间重置为现在，其余保持便于快速记下一笔
         setAmount('');
