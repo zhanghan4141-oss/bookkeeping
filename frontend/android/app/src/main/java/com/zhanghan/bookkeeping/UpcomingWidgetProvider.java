@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
@@ -60,9 +61,9 @@ public class UpcomingWidgetProvider extends AppWidgetProvider {
                 views.setTextViewText(R.id.widget_count, "");
                 views.setTextViewText(R.id.widget_row_0, context.getString(R.string.widget_empty));
                 for (int i = 1; i < MAX_ROWS; i++) {
-                    views.setViewVisibility(rowId(i), RemoteViews.GONE);
+                    views.setViewVisibility(rowId(i), View.GONE);
                 }
-                views.setViewVisibility(R.id.widget_row_0, RemoteViews.VISIBLE);
+                views.setViewVisibility(R.id.widget_row_0, View.VISIBLE);
                 views.setTextViewText(R.id.widget_footer, "");
                 return;
             }
@@ -89,9 +90,9 @@ public class UpcomingWidgetProvider extends AppWidgetProvider {
                         row,
                         String.format(Locale.CHINA, "%s  %s  ¥%.2f", date, name, amount)
                     );
-                    views.setViewVisibility(row, RemoteViews.VISIBLE);
+                    views.setViewVisibility(row, View.VISIBLE);
                 } else {
-                    views.setViewVisibility(row, RemoteViews.GONE);
+                    views.setViewVisibility(row, View.GONE);
                 }
             }
 
