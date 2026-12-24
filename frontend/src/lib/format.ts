@@ -8,6 +8,16 @@ export function formatMoney(n: number | string): string {
   });
 }
 
+/** 卡号显示：每 4 位加一个 '-'，便于输入识别（存储/提交仍为纯数字） */
+export function formatCardNo(raw: string): string {
+  return raw.replace(/\D/g, '').replace(/(.{4})/g, '$1-').replace(/-$/, '');
+}
+
+/** 卡号去格式化：去掉所有非数字字符 */
+export function unformatCardNo(input: string): string {
+  return input.replace(/\D/g, '');
+}
+
 /** 本地日期格式化：YYYY-MM-DD。避免 toISOString 转 UTC 导致日期提前一天 */
 export function formatDate(d: Date): string {
   const y = d.getFullYear();

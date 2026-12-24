@@ -308,12 +308,13 @@ export default function Settings() {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: 13,
+                fontSize: 16,
+                fontWeight: 600,
                 cursor: 'pointer',
                 lineHeight: 1,
               }}
             >
-              📷
+              +
             </div>
           </div>
         </div>

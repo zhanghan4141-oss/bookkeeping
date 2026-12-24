@@ -60,6 +60,8 @@ export default function MoreActions({ items }: { items: MoreActionItem[] }) {
                 boxShadow: '0 6px 16px rgba(0,0,0,.14)',
                 padding: 4,
                 minWidth: 120,
+                maxHeight: '50vh',
+                overflowY: 'auto',
               }}
             >
               {items.map((item) => (

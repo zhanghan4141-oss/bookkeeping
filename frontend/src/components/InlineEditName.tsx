@@ -22,7 +22,7 @@ type Props = {
 };
 
 /**
- * 点击即改名称：单击文字原地变为多行自适应输入框（自动聚焦/全选），回车或失焦保存，Esc 取消。
+ * 双击即改名称：双击文字原地变为多行自适应输入框（自动聚焦/全选），回车或失焦保存，Esc 取消。
  * 用于标题栏/卡片上的名称快速修改；长内容编辑时自动多行撑开，看得全。
  * clickToEdit=false 时点击文字不编辑（行点击另有用途，如切换空间），由外部 startEditing 触发。
  */
@@ -144,7 +144,7 @@ export default function InlineEditName({
     <span
       className={className}
       style={{ ...style, cursor: clickToEdit ? 'pointer' : undefined }}
-      onClick={(e) => {
+      onDoubleClick={(e) => {
         if (!clickToEdit) return;
         e.stopPropagation();
         hapticTap();

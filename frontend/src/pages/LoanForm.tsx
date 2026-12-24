@@ -5,7 +5,7 @@ import { Button, DatePicker, Input, NavBar, Toast } from 'antd-mobile';
 import PopupChoice from '../components/PopupChoice';
 import { loanApi } from '../api/loan';
 import { invalidateFinancialData } from '../lib/invalidate';
-import { formatDate, formatMoney } from '../lib/format';
+import { formatCardNo, formatDate, formatMoney, unformatCardNo } from '../lib/format';
 import type { Loan } from '../types';
 
 const METHODS = [
@@ -349,7 +349,7 @@ export default function LoanForm() {
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={labelStyle}>还款卡号</div>
-            <Input placeholder="选填" maxLength={32} value={form.repaymentCardNo} onChange={(v) => set('repaymentCardNo', v)} clearable onlyShowClearWhenFocus={false} />
+            <Input placeholder="选填" maxLength={39} value={formatCardNo(form.repaymentCardNo)} onChange={(v) => set('repaymentCardNo', unformatCardNo(v))} clearable onlyShowClearWhenFocus={false} />
           </div>
         </div>
 

@@ -1,10 +1,10 @@
 /**
  * 头像图片压缩：读取本地图片文件 → 居中裁方形 → 缩放至 targetSize → JPEG data URL。
- * 产出 ~10-30KB 的字符串，直接存 avatarUrl（data URL），无需对象存储/静态目录。
+ * 直接存 avatarUrl（data URL），无需对象存储/静态目录；512px 兼顾放大查看的清晰度与存储体积。
  */
 export function compressImageToDataUrl(
   file: File,
-  targetSize = 160,
+  targetSize = 512,
   quality = 0.85,
 ): Promise<string> {
   return new Promise((resolve, reject) => {

@@ -345,8 +345,8 @@ export default function TransactionForm({
           ))}
         </div>
 
-        <div style={fieldStyle}>
-          <div style={labelStyle}>
+        <div style={{ ...fieldStyle, alignItems: 'flex-start' }}>
+          <div style={{ ...labelStyle, marginTop: 6 }}>
             金额 <span style={{ color: 'var(--expense)' }}>*</span>
           </div>
           <div style={inputWrapStyle}>

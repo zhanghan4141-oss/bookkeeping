@@ -26,7 +26,7 @@ type Props = {
  */
 export default function SelectDropdown({ value, options, onChange, placeholder = '请选择', footer, onAdd, addDisabled, onOpenCheck }: Props) {
   const [open, setOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const current = options.find((o) => o.value === value);
@@ -39,12 +39,13 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
       return;
     }
     const rect = triggerRef.current?.getBoundingClientRect();
-    if (rect) setMenuPos({ top: rect.bottom + 4, left: rect.left, width: rect.width });
+    if (rect) setMenuPos({ top: rect.bottom + 4, left: rect.left, width: rect.width, maxHeight: window.innerHeight * 0.5 });
     setOpen(true);
   };
 
-  // 打开后测量菜单实际高度（useLayoutEffect 在绘制前执行，翻转无闪烁）：
-  // 触发框下方空间不足时，把菜单改到上方展开。
+  // 打开后测量菜单内容高度与上下可用空间（useLayoutEffect 在绘制前执行，翻转无闪烁）：
+  // 下方放得下则下方展开；否则翻到上方；两侧都不够时取空间更大的一侧并把高度裁剪到该侧，
+  // 保证菜单永不超过视口可视范围。
   useLayoutEffect(() => {
     if (!open) return;
     const trigger = triggerRef.current;
@@ -52,14 +53,26 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
     if (!trigger || !menu) return;
     const tRect = trigger.getBoundingClientRect();
     const viewportH = window.innerHeight;
-    const spaceBelow = viewportH - tRect.bottom - 4;
-    if (menu.offsetHeight > spaceBelow) {
-      setMenuPos({
-        top: Math.max(4, tRect.top - menu.offsetHeight - 4),
-        left: tRect.left,
-        width: tRect.width,
-      });
+    const GAP = 4;
+    const spaceBelow = viewportH - tRect.bottom - GAP;
+    const spaceAbove = tRect.top - GAP;
+    const naturalH = menu.scrollHeight;
+    let top: number;
+    let maxHeight: number;
+    if (naturalH <= spaceBelow) {
+      top = tRect.bottom + GAP;
+      maxHeight = spaceBelow;
+    } else if (naturalH <= spaceAbove) {
+      top = tRect.top - naturalH - GAP;
+      maxHeight = naturalH;
+    } else if (spaceBelow >= spaceAbove) {
+      top = tRect.bottom + GAP;
+      maxHeight = spaceBelow;
+    } else {
+      top = GAP;
+      maxHeight = spaceAbove;
     }
+    setMenuPos({ top, left: tRect.left, width: tRect.width, maxHeight });
   }, [open]);
 
   const rowStyle: CSSProperties = {
@@ -113,7 +126,7 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
                 borderRadius: 8,
                 boxShadow: '0 6px 16px rgba(0,0,0,.14)',
                 padding: 4,
-                maxHeight: '50vh',
+                maxHeight: menuPos?.maxHeight,
                 overflowY: 'auto',
               }}
             >
