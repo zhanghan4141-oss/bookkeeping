@@ -124,7 +124,7 @@ export default function TabBar() {
             style={{
               position: 'absolute',
               left: '50%',
-              top: -14,
+              top: 0,
               transform: 'translateX(-50%)',
               width: 48,
               height: 48,
