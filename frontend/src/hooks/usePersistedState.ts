@@ -36,6 +36,12 @@ export function usePersistedState<T>(
     } catch {
       // ignore
     }
+    // 同时重置内存中的 state，否则下次打开仍残留上次填写的值（只删 localStorage 不够）
+    setState(
+      typeof initialValue === 'function'
+        ? (initialValue as () => T)()
+        : initialValue,
+    );
   };
 
   return [state, setState, clear];

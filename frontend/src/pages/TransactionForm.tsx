@@ -449,7 +449,7 @@ export default function TransactionForm({
               rows={1}
               autoSize={{ minRows: 1, maxRows: 8 }}
               maxLength={191}
-              value={draft.note}
+              value={draft.note ?? ''}
               onChange={setNote}
             />
             {quickFills.length > 0 && (
