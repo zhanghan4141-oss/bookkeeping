@@ -2,7 +2,8 @@ import { useContext, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Dialog, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, DatePicker, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { confirm } from '../lib/confirm';
 import { MoreOutline } from 'antd-mobile-icons';
 import { TabActiveContext } from '../components/KeepAlive';
 import { loanApi } from '../api/loan';
@@ -177,7 +178,7 @@ export default function LoanDetail() {
 
   const handleUndo = async (r: LoanRepayment) => {
     const ok = await new Promise((resolve) => {
-      Dialog.confirm({ content: `撤销第${r.periodNo}期还款？`, onConfirm: () => resolve(true), onCancel: () => resolve(false) });
+      confirm({ content: `撤销第${r.periodNo}期还款？`, onConfirm: () => resolve(true), onCancel: () => resolve(false) });
     });
     if (!ok) return;
     try {
@@ -193,7 +194,7 @@ export default function LoanDetail() {
   const handleUndoPrepay = async (r: LoanRepayment) => {
     if (!loan) return;
     const ok = await new Promise((resolve) => {
-      Dialog.confirm({
+      confirm({
         content: '撤销该笔提前还款？其对应流水将被删除。',
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),
@@ -296,7 +297,7 @@ export default function LoanDetail() {
   // 删除贷款（二次确认）
   const handleDeleteLoan = async () => {
     const ok = await new Promise((resolve) => {
-      Dialog.confirm({
+      confirm({
         content: '确定删除该贷款？删除后贷款及其还款计划、相关流水将全部删除，不可恢复。',
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),
@@ -355,7 +356,7 @@ export default function LoanDetail() {
         return;
       }
       // 达到结清金额：弹窗确认直接结清
-      Dialog.confirm({
+      confirm({
         content:
           `提前还款金额 ¥${formatMoney(amount)}` +
           ` 已达到结清金额（¥${formatMoney(settleAmount || remainingP)}），` +
@@ -460,7 +461,7 @@ export default function LoanDetail() {
       setEditingPlan(true);
     };
     if (hasPaid) {
-      Dialog.confirm({
+      confirm({
         content: '已有已还的期，修改已还期的金额可能导致还款状态变化，确认继续？',
         onConfirm: doStart,
       });
@@ -485,7 +486,7 @@ export default function LoanDetail() {
       setEditingPlan(false);
       return;
     }
-    Dialog.confirm({
+    confirm({
       content: '有未保存的修改，放弃修改并退出？',
       cancelText: '继续编辑',
       confirmText: '放弃修改',
@@ -534,7 +535,7 @@ export default function LoanDetail() {
     const loanPrincipal = Math.round(Number(loan?.principal ?? 0) * 100) / 100;
     const diff = Math.round((totalPrincipal - loanPrincipal) * 100) / 100;
     if (Math.abs(diff) > 0.005) {
-      Dialog.confirm({
+      confirm({
         content:
           diff > 0
             ? `本金总额超出 ¥${formatMoney(diff)}，确定保存吗？`
@@ -627,7 +628,7 @@ export default function LoanDetail() {
       );
     }
     if (warnings.length > 0) {
-      Dialog.confirm({
+      confirm({
         content: `${warnings.join('；')}，确定保存吗？`,
         confirmText: '继续保存',
         cancelText: '取消',
@@ -838,7 +839,7 @@ export default function LoanDetail() {
               const setRow = (patch: Partial<EditPlanRow>) =>
                 setEditPeriods((prev) => prev.map((x, j) => (j === i ? { ...x, ...patch } : x) as EditPlanRow));
               const removeRow = () => {
-                Dialog.confirm({
+                confirm({
                   content: '撤销该笔提前还款？其对应流水将被删除。',
                   onConfirm: () => setEditPeriods((prev) => prev.filter((_, j) => j !== i)),
                 });

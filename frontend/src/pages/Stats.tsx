@@ -1,7 +1,8 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Dialog, NavBar, Popup, PullToRefresh, SearchBar, SwipeAction, Toast } from 'antd-mobile';
+import { Button, DatePicker, NavBar, Popup, PullToRefresh, SearchBar, SwipeAction, Toast } from 'antd-mobile';
+import { confirm } from '../lib/confirm';
 import { LeftOutline, RightOutline } from 'antd-mobile-icons';
 import { Lunar, LunarMonth, Solar } from 'lunar-javascript';
 import UndoToast from '../components/UndoToast';
@@ -696,7 +697,7 @@ export default function Stats() {
   const handleBatchDeleteTx = async () => {
     if (selectedTxIds.size === 0) return;
     const ok = await new Promise((resolve) => {
-      Dialog.confirm({
+      confirm({
         content: `删除选中的 ${selectedTxIds.size} 条流水？`,
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),

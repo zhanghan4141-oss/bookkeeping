@@ -1,7 +1,8 @@
 import { useContext, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Dialog, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { confirm } from '../lib/confirm';
 import ChoiceButtons from '../components/ChoiceButtons';
 import { AddOutline } from 'antd-mobile-icons';
 import { TabActiveContext } from '../components/KeepAlive';
@@ -93,7 +94,7 @@ export default function Members() {
 
   const handleRemove = async (member: LedgerMember) => {
     const ok = await new Promise((resolve) => {
-      Dialog.confirm({
+      confirm({
         content: `移除成员「${member.user.nickname || member.user.email}」？`,
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),
@@ -133,7 +134,7 @@ export default function Members() {
   // 成员自行退出账本（owner 不可退出）
   const handleLeave = async () => {
     const ok = await new Promise((resolve) => {
-      Dialog.confirm({
+      confirm({
         content: '退出账本后你将无法查看该账本的数据，确定退出？',
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),

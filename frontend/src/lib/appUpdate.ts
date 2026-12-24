@@ -3,7 +3,8 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { FileOpener } from '@capacitor-community/file-opener';
 import { Directory, Filesystem } from '@capacitor/filesystem';
-import { Dialog, Toast } from 'antd-mobile';
+import { Toast } from 'antd-mobile';
+import { confirm } from './confirm';
 import { useAppUpdateStore } from '../stores/appUpdateStore';
 
 const DEFAULT_ORIGIN = 'https://bookkeeping.zhangyuning.xyz';
@@ -105,7 +106,7 @@ export async function checkAppUpdate(options: CheckAppUpdateOptions = {}) {
 
     const apkUrl = m.apkUrl.startsWith('http') ? m.apkUrl : origin + m.apkUrl;
     const fileName = `bookkeeping-${m.version}.apk`;
-    Dialog.confirm({
+    confirm({
       title: `发现新版本 v${m.version}`,
       content: `${installed ? `当前版本 v${installed} → ` : ''}${m.note || '是否立即下载更新？'}`,
       confirmText: '立即下载',

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Dialog, Input, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, DatePicker, Input, NavBar, Popup, Toast } from 'antd-mobile';
+import { confirm } from '../lib/confirm';
 import { repaymentApi } from '../api/misc';
 import { loanApi } from '../api/loan';
 import { expensePlanApi } from '../api/expense';
@@ -341,7 +342,7 @@ export default function Repayments() {
       setMarkDate('');
     };
     if (daysN > 3) {
-      Dialog.confirm({
+      confirm({
         title: '提前标记确认',
         content: isPlan
           ? `该期还有 ${daysN} 天才到期，标记支出会把这笔支出记到今天 ${formatDate(new Date())}，确定继续吗？`

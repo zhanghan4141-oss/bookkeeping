@@ -2,7 +2,8 @@ import { useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Dialog, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, DatePicker, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { confirm } from '../lib/confirm';
 import { MoreOutline } from 'antd-mobile-icons';
 import { TabActiveContext } from '../components/KeepAlive';
 import { expensePlanApi } from '../api/expense';
@@ -116,7 +117,7 @@ export default function ExpensePlanDetail() {
 
   const handleUndo = async (period: ExpensePlanPeriod) => {
     const ok = await new Promise<boolean>((resolve) => {
-      Dialog.confirm({
+      confirm({
         content: `撤销第${period.periodNo}期支出？撤销后该期流水将恢复为待支出。`,
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),
@@ -162,7 +163,7 @@ export default function ExpensePlanDetail() {
       setEditingPlan(false);
       return;
     }
-    Dialog.confirm({
+    confirm({
       content: '有未保存的修改，放弃修改并退出？',
       cancelText: '继续编辑',
       confirmText: '放弃修改',
@@ -227,7 +228,7 @@ export default function ExpensePlanDetail() {
     };
     // 编辑已支出期 → 弹窗提醒（不阻止修改，确认后仍可保存）
     if (editingRow.status === 'paid') {
-      Dialog.confirm({
+      confirm({
         content: '该期已支出，修改金额/日期会同步调整对应流水，确定保存吗？',
         confirmText: '继续保存',
         cancelText: '取消',
@@ -295,7 +296,7 @@ export default function ExpensePlanDetail() {
   // 删除支出计划（二次确认）
   const handleDelete = async () => {
     const ok = await new Promise<boolean>((resolve) => {
-      Dialog.confirm({
+      confirm({
         content: '确定删除该支出计划？删除后计划及其全部支出流水将删除，不可恢复。',
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),

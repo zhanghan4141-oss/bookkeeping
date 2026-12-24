@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Dialog, Input, Popup, Toast } from 'antd-mobile';
+import { Button, Input, Popup, Toast } from 'antd-mobile';
+import { confirm } from '../lib/confirm';
 import { TabActiveContext } from './KeepAlive';
 import SpaceLedgerPopup from './SpaceLedgerPopup';
 import InlineEditName from './InlineEditName';
@@ -96,7 +97,7 @@ export default function SpaceDrawer({
 
   const handleDelete = async (sp: UserSpace) => {
     const ok = await new Promise((resolve) => {
-      Dialog.confirm({
+      confirm({
         content: `删除空间「${sp.name}」？该空间的 ${sp.ledgerCount ?? 0} 个账本将回到默认空间，空间删除无法恢复。`,
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),

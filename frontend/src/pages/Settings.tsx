@@ -39,10 +39,12 @@ export default function Settings() {
   const [showExport, setShowExport] = useState(false);
   const [exportLedgerIds, setExportLedgerIds] = useState<string[]>([]);
   const [exportFormat, setExportFormat] = useState<'excel' | 'json'>('excel');
+  const [viewerOpen, setViewerOpen] = useState(false);
   // 全量导出耗时较长，按钮转圈防重复点击
   const { busy: exportBusy, run: runExport } = useBusy();
 
   usePopupBack(showExport, () => setShowExport(false));
+  usePopupBack(viewerOpen, () => setViewerOpen(false));
 
   const { data: setting, refetch } = useQuery({
     queryKey: ['settings', 'reminder'],
@@ -259,10 +261,7 @@ export default function Settings() {
               role="button"
               onClick={() => {
                 if (user?.avatarUrl) {
-                  ImageViewer.show({
-                    image: user.avatarUrl,
-                    getContainer: () => pageRef.current ?? document.body,
-                  });
+                  setViewerOpen(true);
                 } else {
                   avatarInputRef.current?.click();
                 }
@@ -610,6 +609,14 @@ export default function Settings() {
           <PinPad key={`${lockMode}-${lockAttempt}`} error={lockError} onComplete={handleLockPin} />
         </div>
       </Popup>
+
+      {/* 头像大图查看（声明式，走 usePopupBack，返回键先关图） */}
+      <ImageViewer
+        image={user?.avatarUrl ?? ''}
+        visible={viewerOpen}
+        onClose={() => setViewerOpen(false)}
+        getContainer={() => pageRef.current ?? document.body}
+      />
     </div>
   );
 }

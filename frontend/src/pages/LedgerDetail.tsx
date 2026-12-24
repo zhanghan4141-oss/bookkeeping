@@ -18,7 +18,6 @@ import { useStuck } from '../hooks/useStuck';
 import {
   Button,
   DatePicker,
-  Dialog,
   NavBar,
   Popup,
   PullToRefresh,
@@ -26,6 +25,7 @@ import {
   SwipeAction,
   Toast,
 } from 'antd-mobile';
+import { confirm } from '../lib/confirm';
 import UndoToast from '../components/UndoToast';
 import { usePendingDelete } from '../hooks/usePendingDelete';
 import { LeftOutline, RightOutline, TagOutline, UserOutline } from 'antd-mobile-icons';
@@ -531,7 +531,7 @@ export default function LedgerDetail() {
   const handleBatchDelete = async () => {
     if (selectedIds.size === 0) return;
     const ok = await new Promise((resolve) => {
-      Dialog.confirm({
+      confirm({
         content: `删除选中的 ${selectedIds.size} 条流水？`,
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),
