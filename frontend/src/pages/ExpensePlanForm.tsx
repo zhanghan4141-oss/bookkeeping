@@ -230,7 +230,7 @@ export default function ExpensePlanForm() {
 
         <div style={fieldWrap}>
           <div style={labelStyle}>每期金额（元）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="1200" value={form.periodAmount} onChange={(v) => set('periodAmount', v)} clearable onlyShowClearWhenFocus={false} />
+          <Input type="number" placeholder="如：1200" value={form.periodAmount} onChange={(v) => set('periodAmount', v)} clearable onlyShowClearWhenFocus={false} />
         </div>
 
         <div style={fieldWrap}>

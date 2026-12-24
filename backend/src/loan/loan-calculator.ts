@@ -138,17 +138,22 @@ export function generateRepaymentPlan(params: {
   if (method === 'equal_principal') {
     const monthlyPrincipal = principal / termMonths;
     let remaining = principal;
+    let principalSum = 0;
     for (let i = 0; i < termMonths; i++) {
       const interest = remaining * monthlyRate;
-      const principalPart = monthlyPrincipal;
+      // 最后一期本金 = 本金 − 已累加本金，保证各期本金之和精确等于本金
+      const principalPart = i === termMonths - 1 ? principal - principalSum : monthlyPrincipal;
+      const pa = round2(principalPart);
+      principalSum += pa;
+      const ia = round2(interest);
       periods.push({
         periodNo: i + 1,
         dueDate: getDueDate(i),
-        principalAmount: round2(principalPart),
-        interestAmount: round2(interest),
-        totalAmount: round2(principalPart + interest),
+        principalAmount: pa,
+        interestAmount: ia,
+        totalAmount: round2(pa + ia),
       });
-      remaining -= monthlyPrincipal;
+      remaining -= pa;
     }
     return periods;
   }
@@ -158,12 +163,14 @@ export function generateRepaymentPlan(params: {
     for (let i = 0; i < termMonths; i++) {
       const isLast = i === termMonths - 1;
       const principalPart = isLast ? principal : 0;
+      const pa = round2(principalPart);
+      const ia = round2(monthlyInterest);
       periods.push({
         periodNo: i + 1,
         dueDate: getDueDate(i),
-        principalAmount: round2(principalPart),
-        interestAmount: round2(monthlyInterest),
-        totalAmount: round2(monthlyInterest + principalPart),
+        principalAmount: pa,
+        interestAmount: ia,
+        totalAmount: round2(pa + ia),
       });
     }
     return periods;
@@ -172,13 +179,17 @@ export function generateRepaymentPlan(params: {
   // equal_installment（等额本息）
   if (monthlyRate === 0) {
     const monthlyPayment = principal / termMonths;
+    let principalSum = 0;
     for (let i = 0; i < termMonths; i++) {
+      const principalPart = i === termMonths - 1 ? principal - principalSum : monthlyPayment;
+      const pa = round2(principalPart);
+      principalSum += pa;
       periods.push({
         periodNo: i + 1,
         dueDate: getDueDate(i),
-        principalAmount: round2(monthlyPayment),
+        principalAmount: pa,
         interestAmount: 0,
-        totalAmount: round2(monthlyPayment),
+        totalAmount: pa,
       });
     }
     return periods;
@@ -189,21 +200,25 @@ export function generateRepaymentPlan(params: {
     (principal * monthlyRate * factor) / (factor - 1);
 
   let remaining = principal;
+  let principalSum = 0;
   for (let i = 0; i < termMonths; i++) {
     const interest = remaining * monthlyRate;
     let principalPart = monthlyPayment - interest;
-    // 最后一期校正，确保本金归零
+    // 最后一期本金 = 本金 − 已累加本金，保证本金归零且各期本金之和精确等于本金
     if (i === termMonths - 1) {
-      principalPart = remaining;
+      principalPart = principal - principalSum;
     }
+    const pa = round2(principalPart);
+    principalSum += pa;
+    const ia = round2(interest);
     periods.push({
       periodNo: i + 1,
       dueDate: getDueDate(i),
-      principalAmount: round2(principalPart),
-      interestAmount: round2(interest),
-      totalAmount: round2(principalPart + interest),
+      principalAmount: pa,
+      interestAmount: ia,
+      totalAmount: round2(pa + ia),
     });
-    remaining -= principalPart;
+    remaining -= pa;
   }
   return periods;
 }

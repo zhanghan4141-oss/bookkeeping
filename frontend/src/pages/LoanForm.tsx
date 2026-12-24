@@ -43,21 +43,27 @@ function calcPlan(params: {
   const { principal, annualRate, termMonths, repaymentDay, startDate, method } = params;
   const r = annualRate / 100 / 12;
   const list: { dueDate: string; principal: number; interest: number; total: number }[] = [];
-  const push = (i: number, principal: number, interest: number) => {
+  const push = (i: number, principalPart: number, interest: number): number => {
+    const p = round2(principalPart);
+    const it = round2(interest);
     list.push({
       dueDate: dueDateOf(startDate, i + 1, repaymentDay),
-      principal: round2(principal),
-      interest: round2(interest),
-      total: round2(principal + interest),
+      principal: p,
+      interest: it,
+      total: round2(p + it),
     });
+    return p;
   };
   if (method === 'equal_principal') {
     const mp = principal / termMonths;
     let remain = principal;
+    let principalSum = 0;
     for (let i = 0; i < termMonths; i++) {
       const interest = remain * r;
-      push(i, mp, interest);
-      remain -= mp;
+      const principalPart = i === termMonths - 1 ? principal - principalSum : mp;
+      const paid = push(i, principalPart, interest);
+      principalSum += paid;
+      remain -= paid;
     }
   } else if (method === 'interest_first') {
     const mi = principal * r;
@@ -68,17 +74,23 @@ function calcPlan(params: {
   } else {
     if (r === 0) {
       const mp = principal / termMonths;
-      for (let i = 0; i < termMonths; i++) push(i, mp, 0);
+      let principalSum = 0;
+      for (let i = 0; i < termMonths; i++) {
+        const principalPart = i === termMonths - 1 ? principal - principalSum : mp;
+        principalSum += push(i, principalPart, 0);
+      }
     } else {
       const f = Math.pow(1 + r, termMonths);
       const monthly = (principal * r * f) / (f - 1);
       let remain = principal;
+      let principalSum = 0;
       for (let i = 0; i < termMonths; i++) {
         const interest = remain * r;
         let p = monthly - interest;
-        if (i === termMonths - 1) p = remain;
-        push(i, p, interest);
-        remain -= p;
+        if (i === termMonths - 1) p = principal - principalSum;
+        const paid = push(i, p, interest);
+        principalSum += paid;
+        remain -= paid;
       }
     }
   }
@@ -278,17 +290,17 @@ export default function LoanForm() {
 
         <div style={fieldWrap}>
           <div style={labelStyle}>本金（元）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="100000" value={form.principal} onChange={(v) => set('principal', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
+          <Input type="number" placeholder="如：100000" value={form.principal} onChange={(v) => set('principal', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
         </div>
 
         <div style={fieldWrap}>
           <div style={labelStyle}>年利率（%）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="4.9" value={form.annualRate} onChange={(v) => set('annualRate', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
+          <Input type="number" placeholder="如：4.9" value={form.annualRate} onChange={(v) => set('annualRate', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
         </div>
 
         <div style={fieldWrap}>
           <div style={labelStyle}>期数（月）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="12" value={form.termMonths} onChange={(v) => set('termMonths', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
+          <Input type="number" placeholder="如：12" value={form.termMonths} onChange={(v) => set('termMonths', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
         </div>
 
         <div style={fieldWrap}>
