@@ -209,14 +209,14 @@ export default function TransactionForm({
       Toast.show({ content: '当前账本为只读' });
       return;
     }
-    const amount = Number(draft.amount);
+    const amount = draft.amount ? Number(draft.amount) : 0;
     try {
       if (!effectiveLedgerId) {
         Toast.show({ content: '请选择账本' });
         return;
       }
-      if (!draft.amount || amount < 0) {
-        Toast.show({ content: '请输入金额' });
+      if (amount < 0) {
+        Toast.show({ content: '金额不能为负' });
         return;
       }
       if (type !== 'transfer' && !categoryId) {
