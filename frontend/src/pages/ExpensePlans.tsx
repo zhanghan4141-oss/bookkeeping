@@ -99,7 +99,11 @@ export default function ExpensePlans() {
   }, [sortedPlans, kw]);
   const visiblePlans = showSettled ? searchedPlans : searchedPlans.filter((p) => p.status === 'active');
 
-  const totals = computeTotals(plans.filter((p) => selectedSet.has(p.id)));
+  // 统计基数：搜索时只统计搜索命中的计划（勾选仍可在结果内微调）
+  const totals = useMemo(
+    () => computeTotals(plans.filter((p) => selectedSet.has(p.id) && (!kw || searchedPlans.some((s) => s.id === p.id)))),
+    [plans, selectedSet, kw, searchedPlans],
+  );
 
   return (
     <div className="page" ref={pageRef}>
@@ -162,7 +166,7 @@ export default function ExpensePlans() {
           </div>
         </div>
 
-        {/* 搜索框：统一匹配名称 / 卡号 / 金额 / 姓名 */}
+        {/* 搜索框：统一匹配名称 / 卡号 / 金额 / 姓名（文字居中） */}
         <div style={{ marginBottom: 8 }}>
           <Input
             placeholder="搜索计划（名称 / 卡号 / 金额 / 姓名）"
@@ -170,7 +174,7 @@ export default function ExpensePlans() {
             onChange={setSearch}
             clearable
             onlyShowClearWhenFocus={false}
-            style={{ background: 'var(--card)', borderRadius: 8 }}
+            style={{ background: 'var(--card)', borderRadius: 8, '--text-align': 'center' }}
           />
         </div>
 

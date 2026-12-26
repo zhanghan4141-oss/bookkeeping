@@ -487,8 +487,8 @@ export default function LoanForm() {
                       </span>
                     )}
                   </div>
-                  {/* 第二行：本金 */}
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                  {/* 第二行：本金，整体右移，与日期输入框左对齐 */}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 70 }}>
                     <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>本金</span>
                     <Input
                       type="number"
@@ -499,8 +499,8 @@ export default function LoanForm() {
                       style={{ flex: 1, minWidth: 0, background: 'var(--card)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                     />
                   </div>
-                  {/* 第三行：利息 */}
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                  {/* 第三行：利息，整体右移，与日期输入框左对齐 */}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 70 }}>
                     <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
                     <Input
                       type="number"

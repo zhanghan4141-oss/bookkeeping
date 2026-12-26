@@ -231,7 +231,12 @@ export default function Loans() {
     [searchedLoans, showSettled],
   );
 
-  const totals = computeTotals(loans.filter((l) => selectedSet.has(l.id)));
+  // 统计基数：搜索时只统计搜索命中的贷款（勾选仍可在结果内微调）
+  const totalsSource = useMemo(
+    () => loans.filter((l) => selectedSet.has(l.id) && (!kw || searchedLoans.some((s) => s.id === l.id))),
+    [loans, selectedSet, kw, searchedLoans],
+  );
+  const totals = computeTotals(totalsSource);
 
   return (
     <div className="page" ref={pageRef}>
@@ -314,7 +319,7 @@ export default function Loans() {
           </div>
         </div>
 
-        {/* 搜索框：统一匹配名称 / 卡号 / 本金 */}
+        {/* 搜索框：统一匹配名称 / 卡号 / 本金（文字居中） */}
         <div style={{ marginBottom: 8 }}>
           <Input
             placeholder="搜索贷款（名称 / 卡号 / 本金）"
@@ -322,7 +327,7 @@ export default function Loans() {
             onChange={setSearch}
             clearable
             onlyShowClearWhenFocus={false}
-            style={{ background: 'var(--card)', borderRadius: 8 }}
+            style={{ background: 'var(--card)', borderRadius: 8, '--text-align': 'center' }}
           />
         </div>
 

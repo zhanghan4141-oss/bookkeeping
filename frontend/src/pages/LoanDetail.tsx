@@ -853,7 +853,7 @@ export default function LoanDetail() {
               onChange={setPlanSearch}
               clearable
               onlyShowClearWhenFocus={false}
-              style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 8, '--font-size': '13px' }}
+              style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 8, '--font-size': '13px', '--text-align': 'center' }}
             />
           </div>
         )}
@@ -913,8 +913,8 @@ export default function LoanDetail() {
                         </div>
                         <span onClick={removeRow} style={{ fontSize: 16, color: 'var(--expense)', flexShrink: 0, padding: '0 2px', lineHeight: 1 }}>×</span>
                       </div>
-                      {/* 第二行：本金 */}
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                      {/* 第二行：本金，整体右移，与日期输入框左对齐 */}
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 70 }}>
                         <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>本金</span>
                         <Input
                           type="number"
@@ -925,8 +925,8 @@ export default function LoanDetail() {
                           style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                         />
                       </div>
-                      {/* 第三行：利息 */}
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                      {/* 第三行：利息，整体右移，与日期输入框左对齐 */}
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 70 }}>
                         <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
                         <Input
                           type="number"
@@ -966,8 +966,8 @@ export default function LoanDetail() {
                         </DatePicker>
                       </div>
                     </div>
-                    {/* 第二行：本金 */}
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                    {/* 第二行：本金，整体右移，与日期输入框左对齐 */}
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 62 }}>
                       <span style={{ width: 56, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>本金</span>
                       <Input
                         type="number"
@@ -978,8 +978,8 @@ export default function LoanDetail() {
                         style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                       />
                     </div>
-                    {/* 第三行：利息 */}
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                    {/* 第三行：利息，整体右移，与日期输入框左对齐 */}
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 62 }}>
                       <span style={{ width: 56, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
                       <Input
                         type="number"
