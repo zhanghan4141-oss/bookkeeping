@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Checkbox, DatePicker, Input, Modal, NavBar, Toast } from 'antd-mobile';
@@ -157,6 +157,30 @@ export default function ExpensePlanForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.startDate, form.periodAmount, form.termCount, form.unlimited, form.frequency, form.day, planTouched, isEdit]);
 
+  // 期数字段变化 → 已编辑过的计划也跟随增删行（保留已填内容）
+  const lastTermRef = useRef(form.termCount);
+  useEffect(() => {
+    if (isEdit || form.unlimited) { lastTermRef.current = form.termCount; return; }
+    const prev = lastTermRef.current;
+    lastTermRef.current = form.termCount;
+    if (prev === form.termCount || !planTouched) return;
+    const before = Number(prev);
+    const after = Number(form.termCount);
+    if (!before || !after || before < 1 || after < 1) return;
+    setPlanRows((rows) => {
+      if (after > before) {
+        // 增期：沿用最后一期的日期步进
+        const step = UNIT_MONTHS[form.frequency] ?? 1;
+        return [...rows, ...Array.from({ length: after - before }, (_, k) => ({
+          dueDate: dueDateOfUnit(rows[rows.length - 1]?.dueDate ?? form.startDate, step * (k + 1), Number(form.day) || 1),
+          amount: '',
+        }))];
+      }
+      return rows.slice(0, after);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.termCount]);
+
   // 逐期草稿（刷新不丢）：期数一致才恢复
   useEffect(() => {
     if (isEdit) return;
@@ -211,7 +235,18 @@ export default function ExpensePlanForm() {
       if (idx === -1) return [...prev, row];
       return [...prev.slice(0, idx), row, ...prev.slice(idx)];
     });
+    // 期数字段自动同步为实际预览行数（不限模式除外）
+    if (!form.unlimited) set('termCount', String(Number(form.termCount) + 1 || planRows.length + 1));
     setAddPlanVisible(false);
+  };
+  // 删除预览行：期数字段自动同步
+  const removePlanRow = (idx: number) => {
+    setPlanTouched(true);
+    setPlanRows((prev) => prev.filter((_, j) => j !== idx));
+    if (!form.unlimited) {
+      const n = Number(form.termCount);
+      if (n > 1) set('termCount', String(n - 1));
+    }
   };
 
   const onSubmit = async () => {
@@ -395,7 +430,7 @@ export default function ExpensePlanForm() {
             {(planExpanded ? planRows : planRows.slice(0, 8)).map((p, i) => (
               <div key={i} style={{ marginBottom: 8 }}>
                 <div style={{ borderRadius: 6, padding: '4px 6px' }}>
-                  {/* 第一行：期号 + 日期 */}
+                  {/* 第一行：期号 + 日期 + 删除 */}
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     <span style={{ width: 56, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>第{i + 1}期</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -413,6 +448,12 @@ export default function ExpensePlanForm() {
                         )}
                       </DatePicker>
                     </div>
+                    <span
+                      onClick={() => removePlanRow(i)}
+                      style={{ fontSize: 16, color: 'var(--expense)', flexShrink: 0, padding: '0 2px', lineHeight: 1, cursor: 'pointer' }}
+                    >
+                      ×
+                    </span>
                   </div>
                   {/* 第二行：金额，整体右移，与日期输入框左对齐 */}
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 62 }}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, DatePicker, Input, Modal, NavBar, Toast } from 'antd-mobile';
@@ -242,6 +242,48 @@ export default function LoanForm() {
     setPlanRows(rows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.termMonths, form.startDate, form.repaymentDay, isCustom, isEdit, planTouched]);
+
+  // 期数字段变化 → 已编辑过的计划也跟随增删普通期（保留提前还款与已填内容）
+  const lastTermRef = useRef(form.termMonths);
+  useEffect(() => {
+    if (isEdit || !isCustom || !planTouched) { lastTermRef.current = form.termMonths; return; }
+    const prev = lastTermRef.current;
+    lastTermRef.current = form.termMonths;
+    if (prev === form.termMonths) return;
+    const before = Number(prev);
+    const after = Number(form.termMonths);
+    if (!before || !after || before < 1 || after < 1) return;
+    setPlanRows((rows) => {
+      const periodRows = rows.filter((r) => r.kind === 'period');
+      const prepayRows = rows.filter((r) => r.kind === 'prepay');
+      let newPeriods: PlanRow[];
+      if (after > before) {
+        // 增期：在末尾补普通期（沿用相邻两期的月度步进）
+        const last = periodRows[periodRows.length - 1];
+        const step = periodRows.length >= 2 ? monthShift(periodRows[periodRows.length - 2].dueDate, last?.dueDate ?? form.startDate) : 1;
+        const baseDate = last?.dueDate ?? form.startDate;
+        newPeriods = [...periodRows, ...Array.from({ length: after - before }, (_, k) => ({
+          kind: 'period' as const,
+          dueDate: dueDateOf(baseDate, step * (k + 1), Number(form.repaymentDay)),
+          principal: '',
+          interest: '',
+        }))];
+      } else {
+        // 减期：从末尾去掉普通期
+        newPeriods = periodRows.slice(0, after);
+      }
+      // 按日期混排（提前还款插回正确位置）
+      return [...newPeriods, ...prepayRows].sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.termMonths]);
+
+  /** 计算两个 YYYY-MM-DD 之间相隔的月数（步进用） */
+  function monthShift(fromD: string, toD: string): number {
+    const [fy, fm] = fromD.split('-').map(Number);
+    const [ty, tm] = toD.split('-').map(Number);
+    return (ty - fy) * 12 + (tm - fm) || 1;
+  }
 
   const setPlanRow = (idx: number, patch: Partial<PlanRow>) =>
     setPlanRows((prev) => prev.map((x, j) => (j === idx ? { ...x, ...patch } : x)));
@@ -507,9 +549,9 @@ export default function LoanForm() {
                       </span>
                     )}
                   </div>
-                  {/* 第二行：本金 */}
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
-                    <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>本金</span>
+                  {/* 第二行：本金+利息同一行，左缘对齐日期输入框（与第一行错位） */}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 70 }}>
+                    <span style={{ width: 32, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>本金</span>
                     <Input
                       type="number"
                       placeholder="0"
@@ -518,10 +560,7 @@ export default function LoanForm() {
                       clearable
                       style={{ flex: 1, minWidth: 0, background: 'var(--card)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                     />
-                  </div>
-                  {/* 第三行：利息 */}
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
-                    <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
+                    <span style={{ width: 32, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
                     <Input
                       type="number"
                       placeholder="0"
