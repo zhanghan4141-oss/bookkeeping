@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Input, NavBar, Toast } from 'antd-mobile';
+import { Button, DatePicker, Input, Modal, NavBar, Toast } from 'antd-mobile';
 import PopupChoice from '../components/PopupChoice';
 import { loanApi } from '../api/loan';
 import { invalidateFinancialData } from '../lib/invalidate';
@@ -247,11 +247,31 @@ export default function LoanForm() {
     setPlanRows((prev) => prev.map((x, j) => (j === idx ? { ...x, ...patch } : x)));
   const removePlanRow = (idx: number) =>
     setPlanRows((prev) => prev.filter((_, j) => j !== idx));
-  const addPlanRow = () =>
-    setPlanRows((prev) => [
-      ...prev,
-      { kind: 'prepay', dueDate: formatDate(new Date()), principal: '', interest: '' },
-    ]);
+  // 「添加计划」：弹窗输入日期/本金/利息，按日期插入到正确位置（不追加到末尾）
+  const [addPlanVisible, setAddPlanVisible] = useState(false);
+  const [addPlanDate, setAddPlanDate] = useState(formatDate(new Date()));
+  const [addPlanPrincipal, setAddPlanPrincipal] = useState('');
+  const [addPlanInterest, setAddPlanInterest] = useState('');
+  const openAddPlan = () => {
+    setAddPlanDate(formatDate(new Date()));
+    setAddPlanPrincipal('');
+    setAddPlanInterest('');
+    setAddPlanVisible(true);
+  };
+  const confirmAddPlan = () => {
+    if (!addPlanDate) {
+      Toast.show({ content: '请选择日期' });
+      return;
+    }
+    setPlanTouched(true);
+    setPlanRows((prev) => {
+      const row: PlanRow = { kind: 'prepay', dueDate: addPlanDate, principal: addPlanPrincipal, interest: addPlanInterest };
+      const idx = prev.findIndex((x) => x.dueDate > addPlanDate);
+      if (idx === -1) return [...prev, row];
+      return [...prev.slice(0, idx), row, ...prev.slice(idx)];
+    });
+    setAddPlanVisible(false);
+  };
 
   const methodOptions = useMemo(() => {
     if (isEdit && isCustom) return METHODS.filter((m) => m.value === 'custom');
@@ -452,7 +472,7 @@ export default function LoanForm() {
                 还款计划（{planRows.filter((r) => r.kind === 'period').length} 期
                 {planRows.some((r) => r.kind === 'prepay') ? ` + ${planRows.filter((r) => r.kind === 'prepay').length} 笔额外` : ''}）
               </span>
-              <Button size="mini" color="primary" fill="outline" onClick={addPlanRow}>添加计划</Button>
+              <Button size="mini" color="primary" fill="outline" onClick={openAddPlan}>添加计划</Button>
             </div>
             {(planExpanded ? planRows : planRows.slice(0, 8)).map((p, i) => (
               <div key={i} style={{ marginBottom: 8 }}>
@@ -487,8 +507,8 @@ export default function LoanForm() {
                       </span>
                     )}
                   </div>
-                  {/* 第二行：本金，整体右移，与日期输入框左对齐 */}
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 70 }}>
+                  {/* 第二行：本金 */}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
                     <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>本金</span>
                     <Input
                       type="number"
@@ -499,8 +519,8 @@ export default function LoanForm() {
                       style={{ flex: 1, minWidth: 0, background: 'var(--card)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                     />
                   </div>
-                  {/* 第三行：利息，整体右移，与日期输入框左对齐 */}
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 70 }}>
+                  {/* 第三行：利息 */}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
                     <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
                     <Input
                       type="number"
@@ -558,6 +578,36 @@ export default function LoanForm() {
             </div>
           </div>
         )}
+
+        {/* 添加计划弹窗：输入日期/本金/利息，按日期插入到正确位置 */}
+        <Modal
+          visible={addPlanVisible}
+          onClose={() => setAddPlanVisible(false)}
+          title="添加计划（提前还款）"
+          content={
+            <div style={{ paddingTop: 8 }}>
+              <div className="text-secondary" style={{ fontSize: 12, marginBottom: 4 }}>日期</div>
+              <DatePicker
+                value={new Date(addPlanDate)}
+                onConfirm={(v) => v && setAddPlanDate(formatDate(v))}
+              >
+                {(_value, actions) => (
+                  <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 6, padding: '8px 10px', fontSize: 14 }}>
+                    {addPlanDate || '选择日期'}
+                  </div>
+                )}
+              </DatePicker>
+              <div className="text-secondary" style={{ fontSize: 12, marginBottom: 4, marginTop: 10 }}>本金（元）</div>
+              <Input type="number" placeholder="如：5000" value={addPlanPrincipal} onChange={setAddPlanPrincipal} clearable onlyShowClearWhenFocus={false} />
+              <div className="text-secondary" style={{ fontSize: 12, marginBottom: 4, marginTop: 10 }}>利息（元）</div>
+              <Input type="number" placeholder="如：100" value={addPlanInterest} onChange={setAddPlanInterest} clearable onlyShowClearWhenFocus={false} />
+            </div>
+          }
+          actions={[
+            { key: 'cancel', text: '取消', onClick: () => setAddPlanVisible(false) },
+            { key: 'ok', text: '添加', primary: true, onClick: confirmAddPlan },
+          ]}
+        />
       </div>
     </div>
   );

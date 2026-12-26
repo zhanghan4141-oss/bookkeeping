@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Checkbox, DatePicker, Input, NavBar, Toast } from 'antd-mobile';
+import { Button, Checkbox, DatePicker, Input, Modal, NavBar, Toast } from 'antd-mobile';
 import PopupChoice from '../components/PopupChoice';
 import SelectDropdown from '../components/SelectDropdown';
 import { expensePlanApi } from '../api/expense';
@@ -190,6 +190,29 @@ export default function ExpensePlanForm() {
     setPlanTouched(true);
     setPlanRows((prev) => prev.map((x, j) => (j === idx ? { ...x, ...patch } : x)));
   };
+  // 「添加计划」：弹窗输入日期/金额，按日期插入到正确位置（不追加到末尾）
+  const [addPlanVisible, setAddPlanVisible] = useState(false);
+  const [addPlanDate, setAddPlanDate] = useState(formatDate(new Date()));
+  const [addPlanAmount, setAddPlanAmount] = useState('');
+  const openAddPlan = () => {
+    setAddPlanDate(formatDate(new Date()));
+    setAddPlanAmount('');
+    setAddPlanVisible(true);
+  };
+  const confirmAddPlan = () => {
+    if (!addPlanDate) {
+      Toast.show({ content: '请选择日期' });
+      return;
+    }
+    setPlanTouched(true);
+    setPlanRows((prev) => {
+      const row = { dueDate: addPlanDate, amount: addPlanAmount };
+      const idx = prev.findIndex((x) => x.dueDate > addPlanDate);
+      if (idx === -1) return [...prev, row];
+      return [...prev.slice(0, idx), row, ...prev.slice(idx)];
+    });
+    setAddPlanVisible(false);
+  };
 
   const onSubmit = async () => {
     if (!form.name.trim()) {
@@ -363,9 +386,12 @@ export default function ExpensePlanForm() {
 
         {planRows.length > 0 && (
           <div style={{ background: 'var(--fill)', borderRadius: 12, padding: 16, marginTop: 16 }}>
-            <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8, whiteSpace: 'nowrap' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <div className="text-secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
               计划（共 {form.unlimited ? '不限' : `${form.termCount} 期`}，默认每期 ¥{formatMoney(Number(form.periodAmount))}，可逐期修改）
             </div>
+            <Button size="mini" color="primary" fill="outline" onClick={openAddPlan} style={{ flexShrink: 0, marginLeft: 8 }}>添加计划</Button>
+          </div>
             {(planExpanded ? planRows : planRows.slice(0, 8)).map((p, i) => (
               <div key={i} style={{ marginBottom: 8 }}>
                 <div style={{ borderRadius: 6, padding: '4px 6px' }}>
@@ -413,6 +439,34 @@ export default function ExpensePlanForm() {
             )}
           </div>
         )}
+
+        {/* 添加计划弹窗：输入日期/金额，按日期插入到正确位置 */}
+        <Modal
+          visible={addPlanVisible}
+          onClose={() => setAddPlanVisible(false)}
+          title="添加计划"
+          content={
+            <div style={{ paddingTop: 8 }}>
+              <div className="text-secondary" style={{ fontSize: 12, marginBottom: 4 }}>日期</div>
+              <DatePicker
+                value={new Date(addPlanDate)}
+                onConfirm={(v) => v && setAddPlanDate(formatDate(v))}
+              >
+                {(_value, actions) => (
+                  <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 6, padding: '8px 10px', fontSize: 14 }}>
+                    {addPlanDate || '选择日期'}
+                  </div>
+                )}
+              </DatePicker>
+              <div className="text-secondary" style={{ fontSize: 12, marginBottom: 4, marginTop: 10 }}>金额（元）</div>
+              <Input type="number" placeholder={form.periodAmount || '如：1200'} value={addPlanAmount} onChange={setAddPlanAmount} clearable onlyShowClearWhenFocus={false} />
+            </div>
+          }
+          actions={[
+            { key: 'cancel', text: '取消', onClick: () => setAddPlanVisible(false) },
+            { key: 'ok', text: '添加', primary: true, onClick: confirmAddPlan },
+          ]}
+        />
       </div>
     </div>
   );
