@@ -26,6 +26,8 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
 
 /** 编辑还款计划时的一行：普通期与提前还款都编辑本金/利息 */
 type EditPlanRow = {
+  /** 已有计划行 ID：提交时带回后端按行更新（缺失 = 新增行） */
+  id?: string;
   kind: 'period' | 'prepay';
   periodNo?: number;
   dueDate: string;
@@ -70,6 +72,9 @@ export default function LoanDetail() {
   const [editPeriods, setEditPeriods] = useState<EditPlanRow[]>([]);
   // 编辑初始基准（返回键判断「是否有未保存修改」）
   const initialEditRef = useRef<EditPlanRow[]>([]);
+  // 计划列表筛选：只看未还 + 搜索
+  const [unpaidOnly, setUnpaidOnly] = useState(false);
+  const [planSearch, setPlanSearch] = useState('');
   // 长按手势定时器
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 耗时操作按钮 loading
@@ -210,8 +215,8 @@ export default function LoanDetail() {
           const principal = P === 0 && I === 0 ? Number(x.totalAmount) : P;
           const interest = P === 0 && I === 0 ? 0 : I;
           return x.kind === 'prepay'
-            ? { kind: 'prepay' as const, dueDate: x.dueDate.slice(0, 10), principal, interest }
-            : { kind: 'period' as const, dueDate: x.dueDate.slice(0, 10), principal, interest };
+            ? { id: x.id, kind: 'prepay' as const, dueDate: x.dueDate.slice(0, 10), principal, interest }
+            : { id: x.id, kind: 'period' as const, dueDate: x.dueDate.slice(0, 10), principal, interest };
         });
       await loanApi.updateRepayments(id, full);
       Toast.show({ content: '已撤销' });
@@ -421,6 +426,7 @@ export default function LoanDetail() {
     const doStart = () => {
       const rows = loan.repayments.map((r): EditPlanRow => {
           const base = {
+            id: r.id,
             dueDate: r.dueDate.slice(0, 10),
             diverged: r.diverged,
             paidAmount: r.paidAmount,
@@ -517,8 +523,8 @@ export default function LoanDetail() {
     }
     const payload = editPeriods.map((p) =>
       p.kind === 'prepay'
-        ? { kind: 'prepay' as const, dueDate: p.dueDate, principal: Number(p.principal), interest: Number(p.interest || 0) }
-        : { kind: 'period' as const, dueDate: p.dueDate, principal: Number(p.principal), interest: Number(p.interest) },
+        ? { id: p.id, kind: 'prepay' as const, dueDate: p.dueDate, principal: Number(p.principal), interest: Number(p.interest || 0) }
+        : { id: p.id, kind: 'period' as const, dueDate: p.dueDate, principal: Number(p.principal), interest: Number(p.interest) },
     );
     const doSave = async () => {
       try {
@@ -595,8 +601,8 @@ export default function LoanDetail() {
         interest = P === 0 && I === 0 ? 0 : I;
       }
       return r.kind === 'prepay'
-        ? { kind: 'prepay' as const, dueDate, principal, interest }
-        : { kind: 'period' as const, dueDate, principal, interest };
+        ? { id: r.id, kind: 'prepay' as const, dueDate, principal, interest }
+        : { id: r.id, kind: 'period' as const, dueDate, principal, interest };
     });
     const doSave = async () => {
       try {
@@ -813,7 +819,7 @@ export default function LoanDetail() {
           </div>
         </div>
 
-        {/* 还款计划标题 + 编辑计划按钮（仅自定义） */}
+        {/* 还款计划标题 + 编辑计划按钮（仅自定义） + 未还筛选 + 搜索 */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center' }}>
             <span style={{ fontWeight: 600 }}>还款计划</span>
@@ -830,6 +836,27 @@ export default function LoanDetail() {
             )}
           </span>
         </div>
+        {!editingPlan && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+            <Button
+              size="small"
+              fill={unpaidOnly ? 'solid' : 'outline'}
+              color={unpaidOnly ? 'primary' : 'default'}
+              onClick={() => setUnpaidOnly((v) => !v)}
+              style={{ flexShrink: 0 }}
+            >
+              未还
+            </Button>
+            <Input
+              placeholder="搜索计划（期数/日期/金额）"
+              value={planSearch}
+              onChange={setPlanSearch}
+              clearable
+              onlyShowClearWhenFocus={false}
+              style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 8, '--font-size': '13px' }}
+            />
+          </div>
+        )}
 
         {/* 编辑模式：每期日期+金额可编辑 */}
         {editingPlan ? (
@@ -862,14 +889,70 @@ export default function LoanDetail() {
               if (p.kind === 'prepay') {
                 return (
                   <div key={i} style={{ marginBottom: 8 }}>
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: isPaid ? '#f9f0ff' : undefined, borderRadius: 6, padding: '4px 6px' }}>
-                      <span style={{ width: 56, fontSize: 13, color: 'var(--purple)', flexShrink: 0 }}>
-                        提前还款
+                    <div style={{ background: isPaid ? '#f9f0ff' : undefined, borderRadius: 6, padding: '4px 6px' }}>
+                      {/* 第一行：标签 + 日期 + 删除 */}
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <span style={{ width: 64, fontSize: 13, color: 'var(--purple)', flexShrink: 0 }}>
+                          提前还款
+                        </span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <DatePicker
+                            value={p.dueDate ? new Date(p.dueDate) : new Date()}
+                            max={new Date()}
+                            onConfirm={(v) => {
+                              const date = formatDate(v);
+                              setRow({ dueDate: date });
+                            }}
+                          >
+                            {(_value, actions) => (
+                              <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', fontSize: 13, textAlign: 'center' }}>
+                                {p.dueDate || '日期'}
+                              </div>
+                            )}
+                          </DatePicker>
+                        </div>
+                        <span onClick={removeRow} style={{ fontSize: 16, color: 'var(--expense)', flexShrink: 0, padding: '0 2px', lineHeight: 1 }}>×</span>
+                      </div>
+                      {/* 第二行：本金 */}
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                        <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>本金</span>
+                        <Input
+                          type="number"
+                          placeholder="本金"
+                          value={p.principal}
+                          onChange={(v) => setRow({ principal: v })}
+                          clearable
+                          style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
+                        />
+                      </div>
+                      {/* 第三行：利息 */}
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                        <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
+                        <Input
+                          type="number"
+                          placeholder="利息"
+                          value={p.interest}
+                          onChange={(v) => setRow({ interest: v })}
+                          clearable
+                          style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
+                        />
+                      </div>
+                    </div>
+                    {actualInfo}
+                  </div>
+                );
+              }
+              return (
+                <div key={i} style={{ marginBottom: 8 }}>
+                  <div style={{ background: p.diverged ? '#f9f0ff' : undefined, borderRadius: 6, padding: '4px 6px' }}>
+                    {/* 第一行：期号 + 日期 */}
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <span style={{ width: 56, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>
+                        第{p.periodNo}期{isPaid ? '✓' : ''}
                       </span>
-                      <div style={{ width: 92, flexShrink: 0 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
                         <DatePicker
                           value={p.dueDate ? new Date(p.dueDate) : new Date()}
-                          max={new Date()}
                           onConfirm={(v) => {
                             const date = formatDate(v);
                             setRow({ dueDate: date });
@@ -882,7 +965,10 @@ export default function LoanDetail() {
                           )}
                         </DatePicker>
                       </div>
-                      <span style={{ fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>本金</span>
+                    </div>
+                    {/* 第二行：本金 */}
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                      <span style={{ width: 56, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>本金</span>
                       <Input
                         type="number"
                         placeholder="本金"
@@ -891,7 +977,10 @@ export default function LoanDetail() {
                         clearable
                         style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                       />
-                      <span style={{ fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
+                    </div>
+                    {/* 第三行：利息 */}
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                      <span style={{ width: 56, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
                       <Input
                         type="number"
                         placeholder="利息"
@@ -900,52 +989,7 @@ export default function LoanDetail() {
                         clearable
                         style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                       />
-                      <span onClick={removeRow} style={{ fontSize: 16, color: 'var(--expense)', flexShrink: 0, padding: '0 2px', lineHeight: 1 }}>×</span>
                     </div>
-                    {actualInfo}
-                  </div>
-                );
-              }
-              return (
-                <div key={i} style={{ marginBottom: 8 }}>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: p.diverged ? '#f9f0ff' : undefined, borderRadius: 6, padding: '4px 6px' }}>
-                    {/* 单行：期号 + 缩窄日期 + 本金 + 利息 */}
-                    <span style={{ width: 56, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>
-                      第{p.periodNo}期{isPaid ? '✓' : ''}
-                    </span>
-                    <div style={{ width: 92, flexShrink: 0 }}>
-                      <DatePicker
-                        value={p.dueDate ? new Date(p.dueDate) : new Date()}
-                        onConfirm={(v) => {
-                          const date = formatDate(v);
-                          setRow({ dueDate: date });
-                        }}
-                      >
-                        {(_value, actions) => (
-                          <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', fontSize: 13, textAlign: 'center' }}>
-                            {p.dueDate || '日期'}
-                          </div>
-                        )}
-                      </DatePicker>
-                    </div>
-                    <span style={{ fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>本金</span>
-                    <Input
-                      type="number"
-                      placeholder="本金"
-                      value={p.principal}
-                      onChange={(v) => setRow({ principal: v })}
-                      clearable
-                      style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
-                    />
-                    <span style={{ fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
-                    <Input
-                      type="number"
-                      placeholder="利息"
-                      value={p.interest}
-                      onChange={(v) => setRow({ interest: v })}
-                      clearable
-                      style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
-                    />
                   </div>
                   {actualInfo}
                 </div>
@@ -976,7 +1020,26 @@ export default function LoanDetail() {
               >
                 放款
               </List.Item>
-              {loan.repayments.map((r) => {
+              {(() => {
+                // 筛选：未还（paid 之外都算未还）；搜索：期数/日期/金额/备注
+                const kw = planSearch.trim().toLowerCase();
+                return loan.repayments
+                  .filter((r) => (unpaidOnly ? r.status !== 'paid' : true))
+                  .filter((r) => {
+                    if (!kw) return true;
+                    const no = r.kind === 'period' ? String(r.periodNo) : '';
+                    const haystack = [
+                      no,
+                      r.dueDate.slice(0, 10),
+                      formatMoney(Number(r.totalAmount)),
+                      String(Number(r.totalAmount)),
+                      String(Number(r.principalAmount)),
+                      String(Number(r.interestAmount)),
+                      r.note ?? '',
+                    ].join(' ').toLowerCase();
+                    return haystack.includes(kw);
+                  })
+                  .map((r) => {
                 if (r.kind === 'prepay') {
                   // 时间未到（未来日期）的提前还款为 pending → 显示「待还」，与各期状态口径一致
                   const st = STATUS_MAP[r.status] ?? STATUS_MAP.pending;
@@ -1080,7 +1143,8 @@ export default function LoanDetail() {
                   </List.Item>
                   </div>
                 );
-              })}
+                  });
+              })()}
             </List>
             {/* 计划汇总：持续时间 + 九项统计 */}
             <div style={{ background: 'var(--card)', borderRadius: 12, padding: 16, marginTop: 12 }}>

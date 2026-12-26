@@ -110,6 +110,14 @@ interface LoanFormState {
   repaymentCardNo: string;
 }
 
+/** 自定义计划编辑行：与 LoanDetail 编辑计划的格式一致（无 id = 新建） */
+type PlanRow = {
+  kind: 'period' | 'prepay';
+  dueDate: string;
+  principal: string;
+  interest: string;
+};
+
 export default function LoanForm() {
   const { id, ledgerId } = useParams();
   const navigate = useNavigate();
@@ -187,6 +195,64 @@ export default function LoanForm() {
   // 编辑非自定义贷款：基础信息只读，还款方式只能保持当前或切到自定义
   const isEditNonCustom = isEdit && !isCustom;
 
+  // ===== 自定义计划行（仅新建自定义贷款）：默认最后一期还本，可编辑/增删 =====
+  const [planRows, setPlanRows] = useState<PlanRow[]>([]);
+  const [planExpanded, setPlanExpanded] = useState(false);
+  const [planTouched, setPlanTouched] = useState(false);
+  // 计划行草稿（刷新不丢）
+  const PLAN_DRAFT_KEY = 'loanForm:planDraft';
+  useEffect(() => {
+    if (isEdit || !isCustom || planRows.length === 0) return;
+    try {
+      localStorage.setItem(PLAN_DRAFT_KEY, JSON.stringify({ rows: planRows, termMonths: form.termMonths }));
+    } catch {
+      // ignore
+    }
+  }, [planRows, form.termMonths, isEdit, isCustom]);
+  // 草稿恢复：期数一致才恢复（否则按新参数重算默认）
+  useEffect(() => {
+    if (isEdit || !isCustom) return;
+    try {
+      const raw = localStorage.getItem(PLAN_DRAFT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { rows: PlanRow[]; termMonths: string };
+        if (parsed.rows?.length && parsed.termMonths === form.termMonths) {
+          setPlanRows(parsed.rows);
+          setPlanTouched(true);
+          return;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 期数/开始日期/还款日变化 → 未手动编辑过时重算默认行（最后一期还本）
+  useEffect(() => {
+    if (isEdit || !isCustom || planTouched) return;
+    const n = Number(form.termMonths);
+    if (!n || n < 1 || n > 360) return;
+    const rows: PlanRow[] = Array.from({ length: n }, (_, i) => ({
+      kind: 'period',
+      dueDate: dueDateOf(form.startDate, i + 1, Number(form.repaymentDay)),
+      principal: '',
+      interest: '',
+    }));
+    setPlanRows(rows);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.termMonths, form.startDate, form.repaymentDay, isCustom, isEdit, planTouched]);
+
+  const setPlanRow = (idx: number, patch: Partial<PlanRow>) =>
+    setPlanRows((prev) => prev.map((x, j) => (j === idx ? { ...x, ...patch } : x)));
+  const removePlanRow = (idx: number) =>
+    setPlanRows((prev) => prev.filter((_, j) => j !== idx));
+  const addPlanRow = () =>
+    setPlanRows((prev) => [
+      ...prev,
+      { kind: 'prepay', dueDate: formatDate(new Date()), principal: '', interest: '' },
+    ]);
+
   const methodOptions = useMemo(() => {
     if (isEdit && isCustom) return METHODS.filter((m) => m.value === 'custom');
     if (isEdit && !isCustom) {
@@ -255,7 +321,15 @@ export default function LoanForm() {
         payload.termMonths = Number(form.termMonths);
         payload.repaymentDay = Number(form.repaymentDay);
       }
-      // 自定义方式不传 customPeriods，后端会自动按等额本息生成默认计划
+      // 新建自定义贷款：提交页面上编辑好的计划（默认最后一期还本）
+      if (!isEdit && isCustom && planRows.length > 0) {
+        payload.customPeriods = planRows.map((r) => ({
+          kind: r.kind,
+          dueDate: r.dueDate,
+          principal: Number(r.principal || 0),
+          interest: Number(r.interest || 0),
+        }));
+      }
       if (isEdit) {
         await loanApi.update(id!, payload);
       } else {
@@ -263,6 +337,7 @@ export default function LoanForm() {
         // 创建成功后清除草稿
         try {
           localStorage.removeItem(DRAFT_KEY);
+          localStorage.removeItem(PLAN_DRAFT_KEY);
         } catch {
           // ignore
         }
@@ -345,7 +420,7 @@ export default function LoanForm() {
         )}
         {isCustom && !isEdit && (
           <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8 }}>
-            到期日将按等额本息规则自动生成，创建后可在贷款详情中填写每期本金/利息和日期
+            默认最后一期还本，可直接编辑每期本金/利息，或点「添加计划」增加提前还款
           </div>
         )}
 
@@ -369,25 +444,103 @@ export default function LoanForm() {
           {isEdit ? '保存' : '创建'}
         </Button>
 
-        {plan && (
+        {/* 自定义新建：可编辑计划（默认最后一期还本），可直接添加计划行 */}
+        {!isEdit && isCustom && planRows.length > 0 && (
           <div style={{ background: 'var(--fill)', borderRadius: 12, padding: 16, marginTop: 16 }}>
-            <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8 }}>
-              {isCustom
-                ? `还款计划（共 ${plan.length} 期，本金/利息创建后填写）`
-                : '还款计划预览'}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <span className="text-secondary" style={{ fontSize: 12 }}>
+                还款计划（{planRows.filter((r) => r.kind === 'period').length} 期
+                {planRows.some((r) => r.kind === 'prepay') ? ` + ${planRows.filter((r) => r.kind === 'prepay').length} 笔额外` : ''}）
+              </span>
+              <Button size="mini" color="primary" fill="outline" onClick={addPlanRow}>添加计划</Button>
             </div>
-            {!isCustom && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-                <div>
-                  <div className="text-secondary" style={{ fontSize: 12 }}>还款总额</div>
-                  <div style={{ fontSize: 20, fontWeight: 700 }}>¥{formatMoney(totalRepay)}</div>
-                </div>
-                <div>
-                  <div className="text-secondary" style={{ fontSize: 12 }}>总利息</div>
-                  <div style={{ fontSize: 20, fontWeight: 700, color: '#faad14' }}>¥{formatMoney(totalInterest)}</div>
+            {(planExpanded ? planRows : planRows.slice(0, 8)).map((p, i) => (
+              <div key={i} style={{ marginBottom: 8 }}>
+                <div style={{ borderRadius: 6, padding: '4px 6px', background: p.kind === 'prepay' ? '#f9f0ff' : undefined }}>
+                  {/* 第一行：期号/标签 + 日期（+删除） */}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <span style={{ width: 64, fontSize: 13, color: p.kind === 'prepay' ? 'var(--purple)' : 'var(--text-secondary)', flexShrink: 0 }}>
+                      {p.kind === 'prepay' ? '提前还款' : `第${planRows.slice(0, i + 1).filter((x) => x.kind === 'period').length}期`}
+                    </span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <DatePicker
+                        value={p.dueDate ? new Date(p.dueDate) : new Date()}
+                        onConfirm={(v) => {
+                          const d = formatDate(v);
+                          setPlanRow(i, { dueDate: d });
+                          setPlanTouched(true);
+                        }}
+                      >
+                        {(_v, actions) => (
+                          <div onClick={() => actions.open()} style={{ background: 'var(--card)', borderRadius: 6, padding: '6px 8px', fontSize: 13, textAlign: 'center' }}>
+                            {p.dueDate || '日期'}
+                          </div>
+                        )}
+                      </DatePicker>
+                    </div>
+                    {p.kind === 'prepay' && (
+                      <span
+                        onClick={() => { setPlanTouched(true); removePlanRow(i); }}
+                        style={{ fontSize: 16, color: 'var(--expense)', flexShrink: 0, padding: '0 2px', lineHeight: 1, cursor: 'pointer' }}
+                      >
+                        ×
+                      </span>
+                    )}
+                  </div>
+                  {/* 第二行：本金 */}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                    <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>本金</span>
+                    <Input
+                      type="number"
+                      placeholder="0"
+                      value={p.principal}
+                      onChange={(v) => { setPlanRow(i, { principal: v }); setPlanTouched(true); }}
+                      clearable
+                      style={{ flex: 1, minWidth: 0, background: 'var(--card)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
+                    />
+                  </div>
+                  {/* 第三行：利息 */}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                    <span style={{ width: 64, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>利息</span>
+                    <Input
+                      type="number"
+                      placeholder="0"
+                      value={p.interest}
+                      onChange={(v) => { setPlanRow(i, { interest: v }); setPlanTouched(true); }}
+                      clearable
+                      style={{ flex: 1, minWidth: 0, background: 'var(--card)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
+                    />
+                  </div>
                 </div>
               </div>
+            ))}
+            {planRows.length > 8 && (
+              <div
+                onClick={() => setPlanExpanded((v) => !v)}
+                style={{ textAlign: 'center', fontSize: 13, color: 'var(--primary)', padding: '8px 0', cursor: 'pointer' }}
+              >
+                {planExpanded ? '收起' : `显示更多（共 ${planRows.length} 条）`}
+              </div>
             )}
+          </div>
+        )}
+
+        {/* 普通模式：等额本息等计划预览 */}
+        {plan && !isCustom && (
+          <div style={{ background: 'var(--fill)', borderRadius: 12, padding: 16, marginTop: 16 }}>
+            <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8 }}>
+              还款计划预览
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+              <div>
+                <div className="text-secondary" style={{ fontSize: 12 }}>还款总额</div>
+                <div style={{ fontSize: 20, fontWeight: 700 }}>¥{formatMoney(totalRepay)}</div>
+              </div>
+              <div>
+                <div className="text-secondary" style={{ fontSize: 12 }}>总利息</div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#faad14' }}>¥{formatMoney(totalInterest)}</div>
+              </div>
+            </div>
             <div style={{ maxHeight: 360, overflowY: 'auto' }}>
               {plan.map((p, i) => (
                 <div key={i} style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
@@ -395,15 +548,11 @@ export default function LoanForm() {
                     <span>第{i + 1}期</span>
                     <span className="text-secondary">{p.dueDate}</span>
                   </div>
-                  {isCustom ? (
-                    <div className="text-secondary" style={{ fontSize: 12, marginTop: 2 }}>金额待填写</div>
-                  ) : (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginTop: 2, color: 'var(--text-secondary)' }}>
-                      <span style={{ whiteSpace: 'nowrap' }}>本金 ¥{formatMoney(p.principal)}</span>
-                      <span style={{ whiteSpace: 'nowrap' }}>利息 ¥{formatMoney(p.interest)}</span>
-                      <span style={{ fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap' }}>¥{formatMoney(p.total)}</span>
-                    </div>
-                  )}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginTop: 2, color: 'var(--text-secondary)' }}>
+                    <span style={{ whiteSpace: 'nowrap' }}>本金 ¥{formatMoney(p.principal)}</span>
+                    <span style={{ whiteSpace: 'nowrap' }}>利息 ¥{formatMoney(p.interest)}</span>
+                    <span style={{ fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap' }}>¥{formatMoney(p.total)}</span>
+                  </div>
                 </div>
               ))}
             </div>

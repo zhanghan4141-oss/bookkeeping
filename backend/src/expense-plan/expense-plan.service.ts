@@ -44,13 +44,22 @@ export class ExpensePlanService {
     await this.assertNameUnique(dto.ledgerId, name);
     await this.assertCategoryForLedger(dto.ledgerId, dto.categoryId);
 
-    const entries = generatePlanPeriods({
+    let entries = generatePlanPeriods({
       startDate: dto.startDate,
       frequency: dto.frequency,
       day: dto.day,
       periodAmount: dto.periodAmount,
       termCount: dto.termCount,
     });
+
+    // 前端填好的逐期数据（日期+金额）：期数一致时覆盖默认生成
+    if (dto.customPeriods && dto.customPeriods.length === entries.length) {
+      entries = dto.customPeriods.map((c, i) => ({
+        periodNo: i + 1,
+        dueDate: new Date(c.dueDate),
+        amount: c.amount ?? dto.periodAmount,
+      }));
+    }
 
     const plan = await this.prisma.$transaction(async (tx) => {
       const created = await tx.expensePlan.create({

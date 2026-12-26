@@ -13,6 +13,18 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+export class CreateExpensePlanPeriodDto {
+  @IsDateString()
+  dueDate!: string;
+
+  /** 该期金额（缺省 = periodAmount） */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Type(() => Number)
+  amount?: number;
+}
+
 export class CreateExpensePlanDto {
   @IsString()
   ledgerId!: string;
@@ -50,6 +62,13 @@ export class CreateExpensePlanDto {
   @Max(31)
   @Type(() => Number)
   day!: number;
+
+  /** 前端填好的逐期数据（日期+金额）；期数须与 termCount（或不限的 120）一致，不传则按规则生成 */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CreateExpensePlanPeriodDto)
+  customPeriods?: CreateExpensePlanPeriodDto[];
 
   @IsOptional()
   @IsString()

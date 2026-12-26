@@ -17,8 +17,8 @@ export const loanApi = {
   updateRepayments: (
     id: string,
     customPeriods: (
-      | { kind?: 'period'; dueDate: string; principal: number; interest: number }
-      | { kind: 'prepay'; dueDate: string; principal: number; interest: number }
+      | { id?: string; kind?: 'period'; dueDate: string; principal: number; interest: number }
+      | { id?: string; kind: 'prepay'; dueDate: string; principal: number; interest: number }
     )[],
   ) => api.patch(`/loans/${id}/repayments`, { customPeriods }),
   prepay: (

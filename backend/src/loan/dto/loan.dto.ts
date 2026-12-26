@@ -15,6 +15,11 @@ import {
 } from 'class-validator';
 
 export class CustomPeriodDto {
+  /** 已有计划行 ID：编辑/撤销时带上，后端按行更新而不是删光重建（缺失 = 新增行） */
+  @IsOptional()
+  @IsString()
+  id?: string;
+
   @IsOptional()
   @IsIn(['period', 'prepay'])
   kind?: 'period' | 'prepay';
@@ -84,6 +89,13 @@ export class CreateLoanDto {
   @IsIn(['equal_installment', 'equal_principal', 'interest_first', 'custom'])
   repaymentMethod!: 'equal_installment' | 'equal_principal' | 'interest_first' | 'custom';
 
+  /** 自定义贷款：创建时直接带每期金额（不传则默认最后一期还本），随创建直接入库 */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CustomPeriodDto)
+  customPeriods?: CustomPeriodDto[];
+
   @IsOptional()
   @IsString()
   @MaxLength(191, { message: '备注不能超过 191 个字符' })
@@ -98,12 +110,6 @@ export class CreateLoanDto {
   @IsString()
   @MaxLength(64, { message: '贷款人不能超过 64 个字符' })
   borrowerName?: string;
-
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => CustomPeriodDto)
-  customPeriods?: CustomPeriodDto[];
 }
 
 export class UpdateLoanDto {

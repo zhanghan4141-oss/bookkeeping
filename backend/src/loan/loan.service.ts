@@ -21,12 +21,10 @@ export class LoanService {
     const name = dto.name.trim();
     await this.assertNameUnique(dto.ledgerId, name);
 
-    // 自定义方式：未传 customPeriods 时，按等额本息生成默认计划（后续可在还款计划编辑里改）
-    let plan: ReturnType<typeof generateRepaymentPlan>;
-    if (
-      dto.repaymentMethod === 'custom' &&
-      (!dto.customPeriods || dto.customPeriods.length === 0)
-    ) {
+    // 自定义方式：优先用前端传来的每期金额；未传时最后一期还本（其余期本金/利息为 0，含总额 0 的占位流水）
+    type PlanRow = { periodNo: number; kind?: 'period' | 'prepay'; dueDate: Date; principalAmount: number; interestAmount: number; totalAmount: number };
+    let plan: PlanRow[];
+    if (dto.repaymentMethod === 'custom') {
       const equalPlan = generateRepaymentPlan({
         principal: dto.principal,
         annualRate: dto.annualRate,
@@ -35,14 +33,46 @@ export class LoanService {
         repaymentDay: dto.repaymentDay,
         method: 'equal_installment',
       });
-      // 转成自定义格式：本金利息归零，每期金额初始为 0（用户后续手动逐期填写）
-      plan = equalPlan.map((p) => ({
-        periodNo: p.periodNo,
-        dueDate: p.dueDate,
-        principalAmount: 0,
-        interestAmount: 0,
-        totalAmount: 0,
-      }));
+      const round2 = (n: number) => Math.round(n * 100) / 100;
+      if (dto.customPeriods && dto.customPeriods.length > 0) {
+        // 前端填好的计划：按提交顺序对齐期号（普通期），prepay 条目排在后面
+        const periods = dto.customPeriods.filter((c) => (c.kind ?? 'period') !== 'prepay');
+        const prepays = dto.customPeriods.filter((c) => c.kind === 'prepay');
+        plan = [
+          ...periods.map((c, i) => {
+            const principal = c.principal ?? 0;
+            const interest = c.interest ?? 0;
+            return {
+              periodNo: i + 1,
+              kind: 'period' as const,
+              dueDate: new Date(c.dueDate),
+              principalAmount: principal,
+              interestAmount: interest,
+              totalAmount: round2(principal + interest),
+            };
+          }),
+          ...prepays.map((c, i) => {
+            const principal = c.principal ?? 0;
+            const interest = c.interest ?? 0;
+            return {
+              periodNo: 10000 + i + 1,
+              kind: 'prepay' as const,
+              dueDate: new Date(c.dueDate),
+              principalAmount: principal,
+              interestAmount: interest,
+              totalAmount: round2(principal + interest),
+            };
+          }),
+        ];
+      } else {
+        plan = equalPlan.map((p, i) => ({
+          periodNo: p.periodNo,
+          dueDate: p.dueDate,
+          principalAmount: i === equalPlan.length - 1 ? dto.principal : 0,
+          interestAmount: 0,
+          totalAmount: i === equalPlan.length - 1 ? dto.principal : 0,
+        }));
+      }
     } else {
       plan = generateRepaymentPlan({
         principal: dto.principal,
@@ -73,13 +103,23 @@ export class LoanService {
           repaymentCardNo: dto.repaymentCardNo,
           borrowerName: dto.borrowerName?.trim() || null,
           repayments: {
-            create: plan.map((p) => ({
-              periodNo: p.periodNo,
-              dueDate: p.dueDate,
-              principalAmount: new Prisma.Decimal(p.principalAmount),
-              interestAmount: new Prisma.Decimal(p.interestAmount),
-              totalAmount: new Prisma.Decimal(p.totalAmount),
-            })),
+            create: plan.map((p) => {
+              const isFuture = p.dueDate.getTime() > Date.now();
+              // 写入即结清：¥0 无需还款；到期日已过的期（与定时任务口径一致）视为已还
+              const paidNow = p.totalAmount === 0 || !isFuture;
+              return {
+                periodNo: p.periodNo,
+                kind: p.kind ?? 'period',
+                dueDate: p.dueDate,
+                principalAmount: new Prisma.Decimal(p.principalAmount),
+                interestAmount: new Prisma.Decimal(p.interestAmount),
+                totalAmount: new Prisma.Decimal(p.totalAmount),
+                paidAmount: new Prisma.Decimal(paidNow ? p.totalAmount : 0),
+                status: paidNow ? 'paid' : 'pending',
+                paidDate: paidNow ? p.dueDate : null,
+                note: p.kind === 'prepay' ? '提前还款' : null,
+              };
+            }),
           },
         },
       });
@@ -112,8 +152,11 @@ export class LoanService {
 
   /**
    * 编辑还款计划（仅自定义方式）。
-   * 接受完整的 customPeriods（日期+总额），重建计划 + 流水。
-   * 已还的期保留 paidAmount/status/paidDate。
+   * 每条 customPeriods 可带 id（已有行）；按行 upsert：
+   * - 带 id 且存在 → 更新该行金额/日期，关联流水同步跟随（未被用户单独编辑过的）
+   * - 不带 id → 新增行 + 新流水（金额 0 也生成占位流水）
+   * - 前端没提交的旧行 → 删除行 + 其关联流水
+   * 不变式：每条计划行恰好有流水（loanRepaymentId 一一关联）。
    */
   async updateRepayments(
     userId: string,
@@ -129,25 +172,27 @@ export class LoanService {
       throw new BadRequestException('仅自定义还款方式可编辑还款计划');
     }
 
+    const round2 = (n: number) => Math.round(n * 100) / 100;
     const entries = dto.customPeriods.map((c) => {
       const kind = c.kind ?? 'period';
-      if (kind === 'prepay') {
-        // 提前还款：本金 + 利息（利息缺省 0）；兼容旧格式仅传 totalAmount → 全额当本金
-        if (c.principal === undefined && c.interest === undefined) {
-          const total = c.totalAmount ?? 0;
-          return { kind, dueDate: new Date(c.dueDate), principal: total, interest: 0, totalAmount: total };
-        }
-        const principal = c.principal ?? 0;
-        const interest = c.interest ?? 0;
-        return { kind, dueDate: new Date(c.dueDate), principal, interest, totalAmount: principal + interest };
+      let principal: number;
+      let interest: number;
+      if (c.principal === undefined && c.interest === undefined) {
+        // 历史合并期：仅传总额 → 全额当本金
+        principal = c.totalAmount ?? 0;
+        interest = 0;
+      } else {
+        principal = c.principal ?? 0;
+        interest = c.interest ?? 0;
       }
-      // 普通期：分账（本金/利息）或历史合并期（仅总额，全额按本金处理）
-      if (c.principal !== undefined || c.interest !== undefined) {
-        const principal = c.principal ?? 0;
-        const interest = c.interest ?? 0;
-        return { kind, dueDate: new Date(c.dueDate), principal, interest, totalAmount: principal + interest };
-      }
-      return { kind, dueDate: new Date(c.dueDate), principal: 0, interest: 0, totalAmount: c.totalAmount ?? 0 };
+      return {
+        id: c.id,
+        kind: kind as 'period' | 'prepay',
+        dueDate: new Date(c.dueDate),
+        principal: round2(principal),
+        interest: round2(interest),
+        totalAmount: round2(principal + interest),
+      };
     });
     const periodEntries = entries.filter((e) => e.kind === 'period');
     if (periodEntries.length !== loan.termMonths) {
@@ -165,263 +210,226 @@ export class LoanService {
     };
 
     // 已还的普通期按期号映射（期数固定，期号即顺序，支持改日期）
-    const oldPaidByPeriodNo = new Map<number, (typeof loan.repayments)[number]>();
-    for (const r of loan.repayments) {
-      if (r.kind === 'period' && Number(r.paidAmount) > 0) {
-        oldPaidByPeriodNo.set(r.periodNo, r);
-      }
-    }
-    // 已有的提前还款/额外还款按日期映射（含未来待还，用于保留其流水与实际状态）
-    const oldPrepayByDate = new Map(
-      loan.repayments
-        .filter((r) => r.kind === 'prepay')
-        .map((r) => [fmtDay(r.dueDate), r]),
-    );
-    const newPrepayDates = new Set(prepayEntries.map((p) => fmtDay(p.dueDate)));
-    // 保留的提前还（旧有且仍在计划里）日期集；被删除的提前还 → 流水随之删除
-    const keptPrepayDates = new Set(
-      [...oldPrepayByDate.keys()].filter((k) => newPrepayDates.has(k)),
-    );
-
-    // 「操作过」（与计划不一致）：提前还款恒为真；普通期按实际日期/金额偏离判定
-    const isDiverged = (r: (typeof loan.repayments)[number]): boolean => {
-      if (r.kind === 'prepay') return true;
-      const paidDay = r.paidDate ? fmtDay(r.paidDate) : null;
-      if (paidDay && paidDay !== fmtDay(r.dueDate)) return true;
-      return Number(r.paidAmount) !== Number(r.totalAmount);
-    };
+    // （按 ID upsert 后不再需要日期映射，以下仅为兼容校验）
 
     await this.prisma.$transaction(async (tx) => {
-      // 保留「操作过」已还期/仍保留的提前还款对应的流水（原 id/日期/金额），其余删除重建
-      const repaymentRows = await tx.loanRepayment.findMany({
-        where: { loanId },
-        select: { id: true, periodNo: true, kind: true, dueDate: true },
-      });
-      const repaymentByPeriodNo = new Map(repaymentRows.map((r) => [r.periodNo, r]));
-      const repaymentByKindDate = new Map(
-        repaymentRows.map((r) => [`${r.kind}:${fmtDay(r.dueDate)}`, r]),
+      const oldRows = await tx.loanRepayment.findMany({ where: { loanId } });
+      const oldById = new Map(oldRows.map((r) => [r.id, r]));
+      // 校验提交的 id 都属于这笔贷款
+      for (const e of entries) {
+        if (e.id && !oldById.has(e.id)) {
+          throw new BadRequestException('计划行不存在，请刷新后重试');
+        }
+      }
+      const submittedIds = new Set(
+        entries.filter((e) => e.id).map((e) => e.id as string),
       );
 
-      const existingTx = await tx.transaction.findMany({
-        where: { loanId },
-        select: {
-          id: true,
-          ledgerId: true,
-          categoryId: true,
-          userId: true,
-          type: true,
-          amount: true,
-          note: true,
-          occurredAt: true,
-          loanRepaymentId: true,
-        },
-      });
-      const preservedIds = new Set<string>();
-      const preservedRepaymentKeys = new Map<string, { kind: string; periodNo: number }>();
-      const isRepayNote = (note: string | null) =>
-        ['还款本金', '还款利息', '还款'].some((p) => note?.startsWith(p)) ||
-        note?.includes('提前还款');
-      // 操作过的普通期 → 保留流水（一致期不保留，随重建同步为新计划）
-      for (const [periodNo, r] of oldPaidByPeriodNo) {
-        if (!isDiverged(r)) continue;
-        const at = new Set([fmtDay(r.dueDate)]);
-        if (r.paidDate) at.add(fmtDay(r.paidDate));
-        for (const t of existingTx) {
-          if (preservedIds.has(t.id) || t.type !== 'expense' || !isRepayNote(t.note)) continue;
-          if (at.has(fmtDay(t.occurredAt))) {
-            preservedIds.add(t.id);
-            const repayment = repaymentByPeriodNo.get(periodNo);
-            if (repayment) preservedRepaymentKeys.set(t.id, { kind: repayment.kind, periodNo });
-          }
-        }
-      }
-      // 保留仍在计划里的提前还款/额外还款流水（按 loanRepaymentId 精确定位，不再靠备注+日期猜）
-      for (const k of keptPrepayDates) {
-        const oldRepayment = repaymentByKindDate.get(`prepay:${k}`);
-        if (!oldRepayment) continue;
-        for (const t of existingTx) {
-          if (preservedIds.has(t.id) || t.loanRepaymentId !== oldRepayment.id) continue;
-          preservedIds.add(t.id);
-          preservedRepaymentKeys.set(t.id, { kind: 'prepay', periodNo: oldRepayment.periodNo });
-        }
-      }
+      const principalCategory = await this.findOrCreateCategory(
+        tx, loan.ledgerId, '还款本金', 'expense',
+      );
+      const interestCategory = await this.findOrCreateCategory(
+        tx, loan.ledgerId, '还款利息', 'expense',
+      );
 
-      // 删除其余流水 + 全部旧计划（period 与 prepay 一并重建）
-      await tx.transaction.deleteMany({
-        where: { loanId, id: { notIn: [...preservedIds] } },
-      });
-      await tx.loanRepayment.deleteMany({ where: { loanId } });
+      // 流水条目规格：>0 的本金/利息各一条；全 0 时一条 ¥0.00 占位（挂还款本金）
+      const flowParts = (
+        e: { kind: 'period' | 'prepay'; dueDate: Date; principal: number; interest: number },
+        periodNo: number,
+      ) => {
+        const isFuture = e.dueDate.getTime() > Date.now();
+        const label = e.kind === 'prepay' ? (isFuture ? '额外还款' : '提前还款') : `第${periodNo}期 `;
+        const parts: { amount: number; categoryId?: string; note: string }[] = [];
+        if (e.principal > 0) parts.push({ amount: e.principal, categoryId: principalCategory?.id, note: this.noteWithLoan(`${loan.name} ${label}${e.kind === 'prepay' ? '' : '还款本金'}`, loan.note) });
+        if (e.interest > 0) parts.push({ amount: e.interest, categoryId: interestCategory?.id, note: this.noteWithLoan(`${loan.name} ${label}${e.kind === 'prepay' ? '利息' : '还款利息'}`, loan.note) });
+        if (parts.length === 0) parts.push({ amount: 0, categoryId: principalCategory?.id, note: this.noteWithLoan(`${loan.name} ${label}${e.kind === 'prepay' ? '' : '还款'}`, loan.note) });
+        return parts;
+      };
 
-      // 重建各期：一致已还期 → 同步为新计划（金额/日期/paidDate）；操作过已还期 → 计划更新、实际冻结
-      await tx.loanRepayment.createMany({
-        data: periodEntries.map((p, i) => {
-          const periodNo = i + 1;
-          const old = oldPaidByPeriodNo.get(periodNo);
-          const totalAmount = p.totalAmount;
-          if (old && isDiverged(old)) {
-            // 操作过：只改计划行，实际（paidAmount/paidDate）保持原样
-            return {
-              loanId,
-              periodNo,
-              dueDate: p.dueDate,
-              principalAmount: new Prisma.Decimal(p.principal),
-              interestAmount: new Prisma.Decimal(p.interest),
-              totalAmount: new Prisma.Decimal(totalAmount),
-              paidAmount: old.paidAmount,
-              status: Number(old.paidAmount) >= totalAmount - 0.005 ? 'paid' : 'partial',
-              paidDate: old.paidDate,
-            };
-          }
-          if (old) {
-            // 一致：流水/计划同步，视为按新计划足额还
-            return {
-              loanId,
-              periodNo,
-              dueDate: p.dueDate,
-              principalAmount: new Prisma.Decimal(p.principal),
-              interestAmount: new Prisma.Decimal(p.interest),
-              totalAmount: new Prisma.Decimal(totalAmount),
-              paidAmount: new Prisma.Decimal(totalAmount),
-              status: 'paid',
-              paidDate: p.dueDate,
-            };
-          }
-          return {
-            loanId,
-            periodNo,
-            dueDate: p.dueDate,
-            principalAmount: new Prisma.Decimal(p.principal),
-            interestAmount: new Prisma.Decimal(p.interest),
-            totalAmount: new Prisma.Decimal(totalAmount),
-            paidAmount: new Prisma.Decimal(0),
-            status: 'pending',
-            paidDate: null,
-          };
-        }),
-      });
-
-      // 重建提前还款/额外还款条目：保留的继承原实际；新增按日期判断（过去=已还、未来=待还）
-      if (prepayEntries.length > 0) {
-        await tx.loanRepayment.createMany({
-          data: prepayEntries.map((p, i) => {
-            const old = oldPrepayByDate.get(fmtDay(p.dueDate));
-            const isFuture = p.dueDate > new Date();
-            const paidAmount = old
-              ? old.paidAmount
-              : new Prisma.Decimal(isFuture ? 0 : p.totalAmount);
-            const paidNum = Number(paidAmount);
-            const status = old
-              ? (paidNum >= p.totalAmount - 0.005 ? 'paid' : paidNum > 0 ? 'partial' : 'pending')
-              : (isFuture ? 'pending' : 'paid');
-            return {
-              loanId,
-              periodNo: 10000 + i + 1,
-              kind: 'prepay',
-              dueDate: p.dueDate,
-              principalAmount: new Prisma.Decimal(p.principal),
-              interestAmount: new Prisma.Decimal(p.interest),
-              totalAmount: new Prisma.Decimal(p.totalAmount),
-              paidAmount,
-              status,
-              paidDate: old ? old.paidDate : (isFuture ? null : p.dueDate),
-              note: old ? old.note : (isFuture ? '额外还款' : '提前还款'),
-            };
-          }),
+      // ===== 1. 删除：前端没提交的旧行，连同其关联流水 =====
+      const removedRows = oldRows.filter((r) => !submittedIds.has(r.id));
+      if (removedRows.length > 0) {
+        await tx.transaction.deleteMany({
+          where: { loanRepaymentId: { in: removedRows.map((r) => r.id) } },
+        });
+        await tx.loanRepayment.deleteMany({
+          where: { id: { in: removedRows.map((r) => r.id) } },
         });
       }
 
-      // 重新绑定被保留的历史流水到重建后的还款期，避免删除计划后关联丢失。
-      const rebuiltRepayments = await tx.loanRepayment.findMany({
-        where: { loanId },
-        select: { id: true, kind: true, periodNo: true },
-      });
-      const rebuiltByKey = new Map(rebuiltRepayments.map((r) => [`${r.kind}:${r.periodNo}`, r.id]));
-      for (const [transactionId, key] of preservedRepaymentKeys) {
-        const repaymentId = rebuiltByKey.get(`${key.kind}:${key.periodNo}`);
-        if (repaymentId) {
-          await tx.transaction.update({ where: { id: transactionId }, data: { loanRepaymentId: repaymentId } });
+      // ===== 2. 更新：带 id 的行；金额/日期变了 → 关联流水跟随 =====
+      let periodNoSeq = 0;
+      for (const e of entries) {
+        if (!e.id) continue;
+        const old = oldById.get(e.id);
+        if (!old) continue;
+        let periodNo = old.periodNo;
+        if (e.kind === 'period') {
+          periodNoSeq += 1;
+          periodNo = periodNoSeq;
+        }
+        let paidAmount = old.paidAmount;
+        let status = old.status;
+        let paidDate = old.paidDate;
+        // ¥0 无需还款 → 直接已还（普通期与提前还款同口径）
+        if (e.totalAmount === 0) {
+          paidAmount = new Prisma.Decimal(0);
+          status = 'paid';
+          paidDate = e.dueDate;
+        } else if (e.kind === 'prepay') {
+          const oldNum = Number(old.paidAmount);
+          const isFuture = e.dueDate.getTime() > Date.now();
+          if (oldNum > 0) {
+            // 已还的提前还款金额变了 → 按新金额重记
+            if (Math.abs(oldNum - e.totalAmount) > 0.005) {
+              paidAmount = new Prisma.Decimal(e.totalAmount);
+              status = 'paid';
+              paidDate = e.dueDate;
+            }
+          } else if (!isFuture) {
+            // 未还但日期已到（历史默认：过去=已还）
+            paidAmount = new Prisma.Decimal(e.totalAmount);
+            status = 'paid';
+            paidDate = e.dueDate;
+          }
+        } else if (status !== 'pending') {
+          // 已还普通期金额改小 → 状态重算（保持 paidAmount 不超总额）
+          const paidNum = Number(paidAmount);
+          if (paidNum > e.totalAmount + 0.005) {
+            const capped = Math.min(paidNum, e.totalAmount);
+            paidAmount = new Prisma.Decimal(capped);
+            status = capped >= e.totalAmount - 0.005 ? 'paid' : 'partial';
+          }
+        }
+
+        const planChanged =
+          Number(old.principalAmount) !== e.principal ||
+          Number(old.interestAmount) !== e.interest ||
+          fmtDay(old.dueDate) !== fmtDay(e.dueDate) ||
+          old.kind !== e.kind ||
+          old.periodNo !== periodNo;
+
+        await tx.loanRepayment.update({
+          where: { id: old.id },
+          data: {
+            periodNo,
+            dueDate: e.dueDate,
+            principalAmount: new Prisma.Decimal(e.principal),
+            interestAmount: new Prisma.Decimal(e.interest),
+            totalAmount: new Prisma.Decimal(e.totalAmount),
+            paidAmount,
+            status,
+            paidDate,
+          },
+        });
+
+        // 流水跟随：删旧建新（简单可靠，行级关联不变）。用户单独编辑过的流水日期会保留原值吗？
+        // ——不会，但按「自动跟随」决策：计划行编辑以计划为准。
+        if (planChanged) {
+          await tx.transaction.deleteMany({ where: { loanRepaymentId: old.id } });
+          for (const p of flowParts(e, periodNo)) {
+            if (!p.categoryId) continue;
+            await tx.transaction.create({
+              data: {
+                ledgerId: loan.ledgerId,
+                categoryId: p.categoryId,
+                userId,
+                type: 'expense',
+                amount: new Prisma.Decimal(p.amount),
+                note: p.note,
+                occurredAt: e.dueDate,
+                loanId,
+                loanRepaymentId: old.id,
+              },
+            });
+          }
         }
       }
 
-      // 写流水：放款收入 + 每期还款（跳过「操作过」已还期——其流水已保留；一致期同步重写为新计划）
-      const skipNos = new Set<number>();
-      periodEntries.forEach((p, i) => {
-        const old = oldPaidByPeriodNo.get(i + 1);
-        if (old && isDiverged(old)) skipNos.add(i + 1);
-      });
-      await this.writeLoanTransactions(
-        userId,
-        loanId,
-        loan.ledgerId,
-        {
-          principal: Number(loan.principal),
-          startDate: loan.startDate,
-          plan: periodEntries.map((p, i) => ({
-            periodNo: i + 1,
-            dueDate: p.dueDate,
-            principalAmount: p.principal,
-            interestAmount: p.interest,
-            totalAmount: p.totalAmount,
-          })),
-          loanNote: loan.note,
-          loanName: loan.name,
-          skipPeriodNos: skipNos,
-        },
-        tx,
-      );
-
-      // 写提前还款流水：已发生的旧 prepay 流水已保留，跳过重写；新增条目按本金/利息拆两条
-      if (prepayEntries.length > 0) {
-        const principalCategory = await this.findOrCreateCategory(
-          tx,
-          loan.ledgerId,
-          '还款本金',
-          'expense',
-        );
-        const interestCategory = await this.findOrCreateCategory(
-          tx,
-          loan.ledgerId,
-          '还款利息',
-          'expense',
-        );
-        for (const p of prepayEntries) {
-          if (keptPrepayDates.has(fmtDay(p.dueDate))) continue;
-          const repayment = await tx.loanRepayment.findFirst({
-            where: { loanId, kind: 'prepay', dueDate: p.dueDate },
-            select: { id: true },
+      // ===== 3. 新增：不带 id 的行 + 流水（金额 0 也生成占位） =====
+      let prepaySeq = 0;
+      for (const e of entries) {
+        if (e.id) continue;
+        let periodNo: number;
+        if (e.kind === 'period') {
+          periodNoSeq += 1;
+          periodNo = periodNoSeq;
+        } else {
+          prepaySeq += 1;
+          periodNo = 10000 + prepaySeq;
+        }
+        const isFuture = e.dueDate.getTime() > Date.now();
+        // ¥0 无需还款 → 直接已还；到期日已过（与定时任务口径一致）→ 已还
+        const paidNow = e.totalAmount === 0 || !isFuture;
+        const paidAmount = paidNow ? e.totalAmount : 0;
+        const status = paidNow ? 'paid' : 'pending';
+        const created = await tx.loanRepayment.create({
+          data: {
+            loanId,
+            periodNo,
+            kind: e.kind,
+            dueDate: e.dueDate,
+            principalAmount: new Prisma.Decimal(e.principal),
+            interestAmount: new Prisma.Decimal(e.interest),
+            totalAmount: new Prisma.Decimal(e.totalAmount),
+            paidAmount: new Prisma.Decimal(paidAmount),
+            status,
+            paidDate: status === 'paid' ? e.dueDate : null,
+            note: e.kind === 'prepay' ? (isFuture ? '额外还款' : '提前还款') : null,
+          },
+        });
+        for (const p of flowParts(e, periodNo)) {
+          if (!p.categoryId) continue;
+          await tx.transaction.create({
+            data: {
+              ledgerId: loan.ledgerId,
+              categoryId: p.categoryId,
+              userId,
+              type: 'expense',
+              amount: new Prisma.Decimal(p.amount),
+              note: p.note,
+              occurredAt: e.dueDate,
+              loanId,
+              loanRepaymentId: created.id,
+            },
           });
-          if (principalCategory && p.principal > 0) {
-            await tx.transaction.create({
-              data: {
-                ledgerId: loan.ledgerId,
-                categoryId: principalCategory.id,
-                userId,
-                type: 'expense',
-                amount: new Prisma.Decimal(p.principal),
-                note: this.noteWithLoan(`${loan.name} ${p.dueDate > new Date() ? '额外还款' : '提前还款'}`, loan.note),
-                occurredAt: p.dueDate,
-                loanId,
-                loanRepaymentId: repayment?.id,
-              },
-            });
-          }
-          if (interestCategory && p.interest > 0) {
-            await tx.transaction.create({
-              data: {
-                ledgerId: loan.ledgerId,
-                categoryId: interestCategory.id,
-                userId,
-                type: 'expense',
-                amount: new Prisma.Decimal(p.interest),
-                note: this.noteWithLoan(`${loan.name} ${p.dueDate > new Date() ? '额外还款利息' : '提前还款利息'}`, loan.note),
-                occurredAt: p.dueDate,
-                loanId,
-                loanRepaymentId: repayment?.id,
-              },
-            });
-          }
         }
       }
+
+      // ===== 4. 不变式兜底：任何计划行缺流水 → 补占位 =====
+      const finalRows = await tx.loanRepayment.findMany({
+        where: { loanId },
+        select: { id: true, kind: true, periodNo: true, dueDate: true, principalAmount: true, interestAmount: true },
+      });
+      const linked = await tx.transaction.findMany({
+        where: { loanId, loanRepaymentId: { not: null } },
+        select: { loanRepaymentId: true },
+      });
+      const linkedIds = new Set(linked.map((t) => t.loanRepaymentId));
+      for (const r of finalRows) {
+        if (linkedIds.has(r.id)) continue;
+        for (const p of flowParts(
+          { kind: r.kind as 'period' | 'prepay', dueDate: r.dueDate, principal: Number(r.principalAmount), interest: Number(r.interestAmount) },
+          r.periodNo,
+        )) {
+          if (!p.categoryId) continue;
+          await tx.transaction.create({
+            data: {
+              ledgerId: loan.ledgerId,
+              categoryId: p.categoryId,
+              userId,
+              type: 'expense',
+              amount: new Prisma.Decimal(p.amount),
+              note: p.note,
+              occurredAt: r.dueDate,
+              loanId,
+              loanRepaymentId: r.id,
+            },
+          });
+        }
+      }
+
+      await this.recalcLoanStatus(loanId, tx);
     });
 
     return this.findOne(loanId);
@@ -451,8 +459,9 @@ export class LoanService {
       throw new BadRequestException('金额不能为负');
     }
     const round2 = (n: number) => Math.round(n * 100) / 100;
-    const isPaid = dueDate.getTime() <= Date.now();
     const totalAmount = round2(principal + interest);
+    // ¥0 无需还款 → 直接已还；否则按「过去=已还、未来=待还」
+    const isPaid = totalAmount === 0 || dueDate.getTime() <= Date.now();
     const prepayNo =
       10000 + loan.repayments.filter((r) => r.kind === 'prepay').length + 1;
 
@@ -473,51 +482,32 @@ export class LoanService {
         },
       });
 
-      if (principal > 0) {
-        const principalCategory = await this.findOrCreateCategory(
-          tx,
-          loan.ledgerId,
-          '还款本金',
-          'expense',
-        );
-        if (principalCategory) {
-          await tx.transaction.create({
-            data: {
-              ledgerId: loan.ledgerId,
-              categoryId: principalCategory.id,
-              userId,
-              type: 'expense',
-              amount: new Prisma.Decimal(principal),
-              note: this.noteWithLoan(`${loan.name} ${isPaid ? '提前还款' : '额外还款'}`, loan.note),
-              occurredAt: dueDate,
-              loanId,
-              loanRepaymentId: created.id,
-            },
-          });
-        }
-      }
-      if (interest > 0) {
-        const interestCategory = await this.findOrCreateCategory(
-          tx,
-          loan.ledgerId,
-          '还款利息',
-          'expense',
-        );
-        if (interestCategory) {
-          await tx.transaction.create({
-            data: {
-              ledgerId: loan.ledgerId,
-              categoryId: interestCategory.id,
-              userId,
-              type: 'expense',
-              amount: new Prisma.Decimal(interest),
-              note: this.noteWithLoan(`${loan.name} ${isPaid ? '提前还款利息' : '额外还款利息'}`, loan.note),
-              occurredAt: dueDate,
-              loanId,
-              loanRepaymentId: created.id,
-            },
-          });
-        }
+      // 不变式：本金/利息各一条（>0 时）；全 0 时一条 ¥0.00 占位
+      const principalCategory = await this.findOrCreateCategory(
+        tx, loan.ledgerId, '还款本金', 'expense',
+      );
+      const interestCategory = await this.findOrCreateCategory(
+        tx, loan.ledgerId, '还款利息', 'expense',
+      );
+      const parts: { amount: number; categoryId?: string; note: string }[] = [];
+      if (principal > 0) parts.push({ amount: principal, categoryId: principalCategory?.id, note: this.noteWithLoan(`${loan.name} ${isPaid ? '提前还款' : '额外还款'}`, loan.note) });
+      if (interest > 0) parts.push({ amount: interest, categoryId: interestCategory?.id, note: this.noteWithLoan(`${loan.name} ${isPaid ? '提前还款利息' : '额外还款利息'}`, loan.note) });
+      if (parts.length === 0) parts.push({ amount: 0, categoryId: principalCategory?.id, note: this.noteWithLoan(`${loan.name} ${isPaid ? '提前还款' : '额外还款'}`, loan.note) });
+      for (const p of parts) {
+        if (!p.categoryId) continue;
+        await tx.transaction.create({
+          data: {
+            ledgerId: loan.ledgerId,
+            categoryId: p.categoryId,
+            userId,
+            type: 'expense',
+            amount: new Prisma.Decimal(p.amount),
+            note: p.note,
+            occurredAt: dueDate,
+            loanId,
+            loanRepaymentId: created.id,
+          },
+        });
       }
     });
 
@@ -1047,7 +1037,7 @@ export class LoanService {
     params: {
       principal: number;
       startDate: Date;
-      plan: { dueDate: Date; principalAmount: number; interestAmount: number; totalAmount: number }[];
+      plan: { periodNo: number; kind?: 'period' | 'prepay'; dueDate: Date; principalAmount: number; interestAmount: number; totalAmount: number }[];
       /** 是否写「贷款」收入流水，默认 true；提前还款重算时传 false，避免多记一笔放款 */
       writeIncome?: boolean;
       /** 跳过这些期号的还款流水（编辑计划时传已还期集，已还期的原流水已被保留） */
@@ -1089,6 +1079,11 @@ export class LoanService {
     for (const [i, p] of params.plan.entries()) {
       // 已还期：原流水已被保留，不重建
       if (params.skipPeriodNos?.has(i + 1)) continue;
+      const row = repaymentByPeriodNo.get(p.periodNo);
+      const isPrepay = (p as { kind?: string }).kind === 'prepay';
+      const isFuture = p.dueDate.getTime() > Date.now();
+      const prepayLabel = isFuture ? '额外还款' : '提前还款';
+      const periodLabel = isPrepay ? prepayLabel : `第${p.periodNo}期 `;
       // 自定义方式：本金利息都为0，只写一条总额流水
       if (p.principalAmount === 0 && p.interestAmount === 0 && p.totalAmount > 0) {
         if (principalCategory) {
@@ -1098,14 +1093,15 @@ export class LoanService {
             userId,
             type: 'expense',
             amount: new Prisma.Decimal(p.totalAmount),
-            note: this.noteWithLoan(`${params.loanName} 第${i + 1}期 还款`, params.loanNote),
+            note: this.noteWithLoan(`${params.loanName} ${periodLabel}${isPrepay ? '' : '还款'}`, params.loanNote),
             occurredAt: p.dueDate,
             loanId,
-            loanRepaymentId: repaymentByPeriodNo.get(i + 1)?.id,
+            loanRepaymentId: row?.id,
           });
         }
         continue;
       }
+      let wrote = false;
       if (principalCategory && p.principalAmount > 0) {
         transactions.push({
           ledgerId,
@@ -1113,11 +1109,12 @@ export class LoanService {
           userId,
           type: 'expense',
           amount: new Prisma.Decimal(p.principalAmount),
-          note: this.noteWithLoan(`${params.loanName} 第${i + 1}期 还款本金`, params.loanNote),
+          note: this.noteWithLoan(`${params.loanName} ${periodLabel}${isPrepay ? '' : '还款本金'}`, params.loanNote),
           occurredAt: p.dueDate,
           loanId,
-          loanRepaymentId: repaymentByPeriodNo.get(i + 1)?.id,
+          loanRepaymentId: row?.id,
         });
+        wrote = true;
       }
       if (interestCategory && p.interestAmount > 0) {
         transactions.push({
@@ -1126,10 +1123,25 @@ export class LoanService {
           userId,
           type: 'expense',
           amount: new Prisma.Decimal(p.interestAmount),
-          note: this.noteWithLoan(`${params.loanName} 第${i + 1}期 还款利息`, params.loanNote),
+          note: this.noteWithLoan(`${params.loanName} ${periodLabel}${isPrepay ? '利息' : '还款利息'}`, params.loanNote),
           occurredAt: p.dueDate,
           loanId,
-          loanRepaymentId: repaymentByPeriodNo.get(i + 1)?.id,
+          loanRepaymentId: row?.id,
+        });
+        wrote = true;
+      }
+      // 不变式：全 0 期也写一条 ¥0.00 占位流水，保证每条计划行都有对应流水
+      if (!wrote && principalCategory) {
+        transactions.push({
+          ledgerId,
+          categoryId: principalCategory.id,
+          userId,
+          type: 'expense',
+          amount: new Prisma.Decimal(0),
+          note: this.noteWithLoan(`${params.loanName} ${periodLabel}${isPrepay ? '' : '还款'}`, params.loanNote),
+          occurredAt: p.dueDate,
+          loanId,
+          loanRepaymentId: row?.id,
         });
       }
     }

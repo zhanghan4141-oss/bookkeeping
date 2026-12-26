@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Button, NavBar, ProgressBar, Toast } from 'antd-mobile';
+import { Button, Input, NavBar, ProgressBar, Toast } from 'antd-mobile';
 import { AddOutline } from 'antd-mobile-icons';
 import { expensePlanApi } from '../api/expense';
 import { ledgerApi } from '../api/ledger';
@@ -79,7 +79,25 @@ export default function ExpensePlans() {
 
   // 是否显示已结清（已完成/已关闭）的计划：默认隐藏，仅显示进行中
   const [showSettled, setShowSettled] = useState(false);
-  const visiblePlans = showSettled ? sortedPlans : sortedPlans.filter((p) => p.status === 'active');
+  // 搜索：统一匹配计划名称 / 卡号 / 每期金额
+  const [search, setSearch] = useState('');
+  const kw = search.trim().toLowerCase();
+  const searchedPlans = useMemo(() => {
+    if (!kw) return sortedPlans;
+    return sortedPlans.filter((p) => {
+      const cardNo = (p.repaymentCardNo ?? '').replace(/\s|-/g, '');
+      const haystack = [
+        p.name,
+        cardNo,
+        p.repaymentCardNo ?? '',
+        p.payeeName ?? '',
+        String(Number(p.periodAmount ?? 0)),
+        formatMoney(Number(p.periodAmount ?? 0)),
+      ].join(' ').toLowerCase();
+      return haystack.includes(kw);
+    });
+  }, [sortedPlans, kw]);
+  const visiblePlans = showSettled ? searchedPlans : searchedPlans.filter((p) => p.status === 'active');
 
   const totals = computeTotals(plans.filter((p) => selectedSet.has(p.id)));
 
@@ -142,6 +160,18 @@ export default function ExpensePlans() {
               <AddOutline /> 添加计划
             </Button>
           </div>
+        </div>
+
+        {/* 搜索框：统一匹配名称 / 卡号 / 金额 / 姓名 */}
+        <div style={{ marginBottom: 8 }}>
+          <Input
+            placeholder="搜索计划（名称 / 卡号 / 金额 / 姓名）"
+            value={search}
+            onChange={setSearch}
+            clearable
+            onlyShowClearWhenFocus={false}
+            style={{ background: 'var(--card)', borderRadius: 8 }}
+          />
         </div>
 
         {visiblePlans.map((plan) => {

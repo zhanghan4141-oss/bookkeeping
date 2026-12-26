@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { Button, NavBar, ProgressBar, Toast } from 'antd-mobile';
+import { Button, Input, NavBar, ProgressBar, Toast } from 'antd-mobile';
 import MoreActions from '../components/MoreActions';
 import { loanApi } from '../api/loan';
 import { ledgerApi } from '../api/ledger';
@@ -209,9 +209,26 @@ export default function Loans() {
 
   // 是否显示已结清（已还清/已关闭）的贷款：默认隐藏，仅显示进行中
   const [showSettled, setShowSettled] = useState(false);
+  // 搜索：统一匹配贷款名称 / 还款卡号 / 本金（含格式化金额）
+  const [search, setSearch] = useState('');
+  const kw = search.trim().toLowerCase();
+  const searchedLoans = useMemo(() => {
+    if (!kw) return sortedLoans;
+    return sortedLoans.filter((l) => {
+      const cardNo = (l.repaymentCardNo ?? '').replace(/\s|-/g, '');
+      const haystack = [
+        l.name,
+        cardNo,
+        l.repaymentCardNo ?? '',
+        String(Number(l.principal ?? 0)),
+        formatMoney(Number(l.principal ?? 0)),
+      ].join(' ').toLowerCase();
+      return haystack.includes(kw);
+    });
+  }, [sortedLoans, kw]);
   const visibleLoans = useMemo(
-    () => (showSettled ? sortedLoans : sortedLoans.filter((l) => l.status === 'active')),
-    [sortedLoans, showSettled],
+    () => (showSettled ? searchedLoans : searchedLoans.filter((l) => l.status === 'active')),
+    [searchedLoans, showSettled],
   );
 
   const totals = computeTotals(loans.filter((l) => selectedSet.has(l.id)));
@@ -295,6 +312,18 @@ export default function Loans() {
               {currentSort.short}
             </Button>
           </div>
+        </div>
+
+        {/* 搜索框：统一匹配名称 / 卡号 / 本金 */}
+        <div style={{ marginBottom: 8 }}>
+          <Input
+            placeholder="搜索贷款（名称 / 卡号 / 本金）"
+            value={search}
+            onChange={setSearch}
+            clearable
+            onlyShowClearWhenFocus={false}
+            style={{ background: 'var(--card)', borderRadius: 8 }}
+          />
         </div>
 
         {visibleLoans.map((loan) => {

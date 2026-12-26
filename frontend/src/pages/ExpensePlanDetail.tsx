@@ -46,6 +46,9 @@ export default function ExpensePlanDetail() {
   const [editingRow, setEditingRow] = useState<ExpensePlanPeriod | null>(null);
   const [editRowDate, setEditRowDate] = useState('');
   const [editRowAmount, setEditRowAmount] = useState('');
+  // 计划列表筛选：只看未支出 + 搜索
+  const [paidOnly, setPaidOnly] = useState(false);
+  const [planSearch, setPlanSearch] = useState('');
   // 长按手势定时器
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 耗时操作按钮 loading
@@ -449,12 +452,36 @@ export default function ExpensePlanDetail() {
               （<span style={{ color: 'var(--primary)', fontWeight: 600 }}>{plan.paidCount}</span>/{plan.totalCount}期）
             </span>
           </span>
-          {!isViewer && plan.status !== 'closed' && plan.pendingCount > 0 && !editingPlan && (
-            <Button size="mini" color="primary" fill="outline" onClick={startEditPlan}>
-              编辑计划
-            </Button>
+          {!editingPlan && (
+            <span style={{ display: 'inline-flex', gap: 8 }}>
+              <Button
+                size="mini"
+                fill={paidOnly ? 'solid' : 'outline'}
+                color={paidOnly ? 'primary' : 'default'}
+                onClick={() => setPaidOnly((v) => !v)}
+              >
+                显示已支
+              </Button>
+              {!isViewer && plan.status !== 'closed' && plan.pendingCount > 0 && (
+                <Button size="mini" color="primary" fill="outline" onClick={startEditPlan}>
+                  编辑计划
+                </Button>
+              )}
+            </span>
           )}
         </div>
+        {!editingPlan && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+            <Input
+              placeholder="搜索计划（期数/日期/金额）"
+              value={planSearch}
+              onChange={setPlanSearch}
+              clearable
+              onlyShowClearWhenFocus={false}
+              style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 8, '--font-size': '13px' }}
+            />
+          </div>
+        )}
 
         {editingPlan ? (
           <div style={{ background: 'var(--card)', borderRadius: 12, padding: 12, marginBottom: 12 }}>
@@ -463,39 +490,45 @@ export default function ExpensePlanDetail() {
               const diverged = p.diverged === true;
               return (
                 <div key={p.periodNo} style={{ marginBottom: 8 }}>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: diverged ? '#f9f0ff' : undefined, borderRadius: 6, padding: '4px 6px' }}>
-                    <span style={{ width: 60, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>
-                      第{p.periodNo}期{isPaid ? '✓' : ''}
-                    </span>
-                    <div style={{ width: 116, flexShrink: 0 }}>
-                      <DatePicker
-                        value={p.dueDate ? new Date(p.dueDate) : new Date()}
-                        onConfirm={(v) => {
-                          const d = formatDate(v);
-                          setEditPeriods((prev) =>
-                            prev.map((x) => (x.periodNo === p.periodNo ? { ...x, dueDate: d } : x)),
-                          );
-                        }}
-                      >
-                        {(_value, actions) => (
-                          <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', fontSize: 13, textAlign: 'center' }}>
-                            {p.dueDate || '日期'}
-                          </div>
-                        )}
-                      </DatePicker>
+                  <div style={{ background: diverged ? '#f9f0ff' : undefined, borderRadius: 6, padding: '4px 6px' }}>
+                    {/* 第一行：期号 + 日期 */}
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <span style={{ width: 60, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>
+                        第{p.periodNo}期{isPaid ? '✓' : ''}
+                      </span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <DatePicker
+                          value={p.dueDate ? new Date(p.dueDate) : new Date()}
+                          onConfirm={(v) => {
+                            const d = formatDate(v);
+                            setEditPeriods((prev) =>
+                              prev.map((x) => (x.periodNo === p.periodNo ? { ...x, dueDate: d } : x)),
+                            );
+                          }}
+                        >
+                          {(_value, actions) => (
+                            <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', fontSize: 13, textAlign: 'center' }}>
+                              {p.dueDate || '日期'}
+                            </div>
+                          )}
+                        </DatePicker>
+                      </div>
                     </div>
-                    <span style={{ fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>金额</span>
-                    <Input
-                      type="number"
-                      value={p.amount}
-                      onChange={(v) =>
-                        setEditPeriods((prev) =>
-                          prev.map((x) => (x.periodNo === p.periodNo ? { ...x, amount: v } : x)),
-                        )
-                      }
-                      clearable
-                      style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
-                    />
+                    {/* 第二行：金额，整体右移，与日期输入框左对齐 */}
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 66 }}>
+                      <span style={{ width: 60, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>金额</span>
+                      <Input
+                        type="number"
+                        value={p.amount}
+                        onChange={(v) =>
+                          setEditPeriods((prev) =>
+                            prev.map((x) => (x.periodNo === p.periodNo ? { ...x, amount: v } : x)),
+                          )
+                        }
+                        clearable
+                        style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
+                      />
+                    </div>
                   </div>
                   {diverged && (
                     <div style={{ fontSize: 11, color: 'var(--purple)', paddingLeft: 8, marginTop: 2 }}>
@@ -513,7 +546,22 @@ export default function ExpensePlanDetail() {
           </div>
         ) : (
         <List style={{ borderRadius: 12, overflow: 'hidden' }}>
-          {plan.periods.map((period) => {
+          {(() => {
+            // 筛选：显示已支（paid）；搜索：期数/日期/金额
+            const kw = planSearch.trim().toLowerCase();
+            return plan.periods
+              .filter((period) => (paidOnly ? period.status === 'paid' : true))
+              .filter((period) => {
+                if (!kw) return true;
+                const haystack = [
+                  String(period.periodNo),
+                  period.dueDate.slice(0, 10),
+                  formatMoney(Number(period.amount)),
+                  String(Number(period.amount)),
+                ].join(' ').toLowerCase();
+                return haystack.includes(kw);
+              })
+              .map((period) => {
             const isPaid = period.status === 'paid';
             const dd = period.dueDate.slice(0, 10);
             const pd = isPaid && period.paidDate ? period.paidDate.slice(0, 10) : null;
@@ -575,7 +623,8 @@ export default function ExpensePlanDetail() {
               </List.Item>
               </div>
             );
-          })}
+          });
+          })()}
         </List>
         )}
       </div>

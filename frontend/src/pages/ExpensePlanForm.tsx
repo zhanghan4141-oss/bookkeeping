@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Checkbox, DatePicker, Input, NavBar, Toast } from 'antd-mobile';
@@ -134,23 +134,62 @@ export default function ExpensePlanForm() {
     }
   }, [existingPlan, editLedgerId]);
 
+  // 逐期编辑行（预览区可编辑）：日期 + 金额
+  const [planRows, setPlanRows] = useState<{ dueDate: string; amount: string }[]>([]);
+  const [planExpanded, setPlanExpanded] = useState(false);
+  const [planTouched, setPlanTouched] = useState(false);
+  const PLAN_DRAFT_KEY = 'expenseForm:planDraft';
+
+  // 默认行跟随 周期/期数/扣款日/开始日期/金额 重算（未手动编辑过时）
+  useEffect(() => {
+    if (isEdit || planTouched) return;
+    const amount = Number(form.periodAmount);
+    const total = form.unlimited ? 120 : Number(form.termCount);
+    if (!form.startDate || !amount || (form.unlimited ? false : !total)) {
+      setPlanRows([]);
+      return;
+    }
+    const rows = Array.from({ length: total }, (_, i) => ({
+      dueDate: periodDueDateOf(form.startDate, form.frequency, Number(form.day) || 1, i + 1),
+      amount: '',
+    }));
+    setPlanRows(rows);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.startDate, form.periodAmount, form.termCount, form.unlimited, form.frequency, form.day, planTouched, isEdit]);
+
+  // 逐期草稿（刷新不丢）：期数一致才恢复
+  useEffect(() => {
+    if (isEdit) return;
+    try {
+      const raw = localStorage.getItem(PLAN_DRAFT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { rows: { dueDate: string; amount: string }[]; termCount: string };
+        if (parsed.rows?.length && parsed.termCount === form.termCount) {
+          setPlanRows(parsed.rows);
+          setPlanTouched(true);
+        }
+      }
+    } catch {
+      // ignore
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (isEdit || planRows.length === 0) return;
+    try {
+      localStorage.setItem(PLAN_DRAFT_KEY, JSON.stringify({ rows: planRows, termCount: form.termCount }));
+    } catch {
+      // ignore
+    }
+  }, [planRows, form.termCount, isEdit]);
+
   const set = (k: keyof ExpenseFormState, v: string | boolean) =>
     setForm((f) => ({ ...f, [k]: v }));
 
-  // 预览计划（首期 = 开始日；不限 = 展示前 24 期）
-  const preview = useMemo(() => {
-    const amount = Number(form.periodAmount);
-    const total = form.unlimited ? 120 : Number(form.termCount);
-    if (!form.startDate || !amount || (form.unlimited ? false : !total)) return null;
-    const show = Math.min(total || 24, 24);
-    return {
-      total: form.unlimited ? '不限' : `${total} 期`,
-      rows: Array.from({ length: show }, (_, i) => ({
-        periodNo: i + 1,
-        dueDate: periodDueDateOf(form.startDate, form.frequency, Number(form.day) || 1, i + 1),
-      })),
-    };
-  }, [form.startDate, form.periodAmount, form.termCount, form.unlimited, form.frequency, form.day]);
+  const setPlanRow = (idx: number, patch: Partial<{ dueDate: string; amount: string }>) => {
+    setPlanTouched(true);
+    setPlanRows((prev) => prev.map((x, j) => (j === idx ? { ...x, ...patch } : x)));
+  };
 
   const onSubmit = async () => {
     if (!form.name.trim()) {
@@ -187,12 +226,20 @@ export default function ExpensePlanForm() {
         payeeName: form.payeeName.trim() || undefined,
         repaymentCardNo: form.repaymentCardNo.trim() || undefined,
       };
+      // 逐期编辑过：提交每期日期+金额（空金额按每期金额）
+      if (!isEdit && planTouched && planRows.length > 0) {
+        payload.customPeriods = planRows.map((r) => ({
+          dueDate: r.dueDate,
+          amount: r.amount === '' ? Number(form.periodAmount) : Number(r.amount),
+        }));
+      }
       if (isEdit) {
         await expensePlanApi.update(id!, payload);
       } else {
         await expensePlanApi.create({ ...payload, ledgerId: ledgerIdFinal });
         try {
           localStorage.removeItem(DRAFT_KEY);
+          localStorage.removeItem(PLAN_DRAFT_KEY);
         } catch {
           // ignore
         }
@@ -314,21 +361,56 @@ export default function ExpensePlanForm() {
           {isEdit ? '保存' : '创建'}
         </Button>
 
-        {preview && (
+        {planRows.length > 0 && (
           <div style={{ background: 'var(--fill)', borderRadius: 12, padding: 16, marginTop: 16 }}>
             <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8, whiteSpace: 'nowrap' }}>
-              计划预览（共 {preview.total}，每期 ¥{formatMoney(Number(form.periodAmount))}）
+              计划（共 {form.unlimited ? '不限' : `${form.termCount} 期`}，默认每期 ¥{formatMoney(Number(form.periodAmount))}，可逐期修改）
             </div>
-            <div style={{ maxHeight: 360, overflowY: 'auto' }}>
-              {preview.rows.map((p) => (
-                <div key={p.periodNo} style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                    <span>第{p.periodNo}期</span>
-                    <span className="text-secondary">{p.dueDate}</span>
+            {(planExpanded ? planRows : planRows.slice(0, 8)).map((p, i) => (
+              <div key={i} style={{ marginBottom: 8 }}>
+                <div style={{ borderRadius: 6, padding: '4px 6px' }}>
+                  {/* 第一行：期号 + 日期 */}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <span style={{ width: 56, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>第{i + 1}期</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <DatePicker
+                        value={p.dueDate ? new Date(p.dueDate) : new Date()}
+                        onConfirm={(v) => {
+                          const d = formatDate(v);
+                          setPlanRow(i, { dueDate: d });
+                        }}
+                      >
+                        {(_v, actions) => (
+                          <div onClick={() => actions.open()} style={{ background: 'var(--card)', borderRadius: 6, padding: '6px 8px', fontSize: 13, textAlign: 'center' }}>
+                            {p.dueDate || '日期'}
+                          </div>
+                        )}
+                      </DatePicker>
+                    </div>
+                  </div>
+                  {/* 第二行：金额，整体右移，与日期输入框左对齐 */}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 62 }}>
+                    <span style={{ width: 56, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0 }}>金额</span>
+                    <Input
+                      type="number"
+                      placeholder={form.periodAmount || '0'}
+                      value={p.amount}
+                      onChange={(v) => setPlanRow(i, { amount: v })}
+                      clearable
+                      style={{ flex: 1, minWidth: 0, background: 'var(--card)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
+                    />
                   </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
+            {planRows.length > 8 && (
+              <div
+                onClick={() => setPlanExpanded((v) => !v)}
+                style={{ textAlign: 'center', fontSize: 13, color: 'var(--primary)', padding: '8px 0', cursor: 'pointer' }}
+              >
+                {planExpanded ? '收起' : `显示更多（共 ${planRows.length} 期）`}
+              </div>
+            )}
           </div>
         )}
       </div>
