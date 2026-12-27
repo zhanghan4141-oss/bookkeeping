@@ -40,7 +40,52 @@ export default function Ledgers() {
   const isActive = useContext(TabActiveContext);
   const [showCreate, setShowCreate] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // 左滑手势：跟手进度 0~1（不放则 null，抽屉用 open 布尔动画收尾）
+  const [drawerDrag, setDrawerDrag] = useState<number | null>(null);
+  // 手势起点（手指落下时的 x / y），区分横向拖动与纵向滚动的起点
+  const gestureStart = useRef<{ x: number; y: number } | null>(null);
   const [createForm] = Form.useForm();
+
+  /**
+   * 账本页任意位置左滑（手指向右拖动）→ 空间抽屉跟手滑出。
+   * - 只响应明显横向位移（|dx|>|dy|）且从宽度≥120px 的水平拖动，避免误触下拉刷新/列表点击
+   * - 拖动过程中实时更新抽屉 drag 进度；手指放开后，超过 35% 判定打开，否则收起
+   */
+  const drawerWidth = 280;
+  const handleGestureStart = (x: number, y: number) => {
+    if (drawerOpen) return;
+    gestureStart.current = { x, y };
+  };
+  const handleGestureMove = (e: { preventDefault(): void }, x: number, y: number) => {
+    const start = gestureStart.current;
+    if (!start) return;
+    // 横向主导且位移足够大才开始跟手（与纵向滚动区分）
+    const dx = x - start.x;
+    const dy = y - start.y;
+    if (Math.abs(dx) < 12 || Math.abs(dx) <= Math.abs(dy)) {
+      if (drawerDrag !== null) setDrawerDrag(null);
+      return;
+    }
+    // 横向拖动中阻止默认动作（避免浏览器把触摸当滚动/选中文本产生误触）
+    e.preventDefault();
+    const progress = Math.min(1, Math.max(0, dx / drawerWidth));
+    setDrawerDrag(progress > 0.015 ? progress : null);
+  };
+  const handleGestureEnd = () => {
+    const started = gestureStart.current;
+    gestureStart.current = null;
+    if (!started) return;
+    if (drawerDrag !== null) {
+      // 放开时按进度判定开/关；然后置 null 让抽屉 CSS transition 动画到位
+      const shouldOpen = drawerDrag >= 0.35;
+      setDrawerOpen(shouldOpen);
+      setDrawerDrag(null);
+    }
+  };
+  const handleGestureCancel = () => {
+    gestureStart.current = null;
+    setDrawerDrag(null);
+  };
   const period = useLedgerPeriodStore((s) => s.period);
   const setPeriod = useLedgerPeriodStore((s) => s.setPeriod);
   const selectedIds = useLedgerSelectionStore((s) => s.selectedIds);
@@ -175,7 +220,12 @@ export default function Ledgers() {
   };
 
   return (
-    <div className="page" ref={pageRef}>
+    <div className="page" ref={pageRef}
+      onPointerDown={(e) => handleGestureStart(e.clientX, e.clientY)}
+      onPointerMove={(e) => handleGestureMove(e, e.clientX, e.clientY)}
+      onPointerUp={() => handleGestureEnd()}
+      onPointerCancel={() => handleGestureCancel()}
+    >
       <NavBar
         back={null}
         className="nav-no-title"
@@ -402,9 +452,10 @@ export default function Ledgers() {
         </div>
       </Popup>
 
-      {/* 左侧空间抽屉 */}
+      {/* 左侧空间抽屉（支持左滑手势跟手滑入：drag 为跟手进度，null 走 open 布尔动画） */}
       <SpaceDrawer
         open={drawerOpen}
+        drag={drawerDrag}
         onClose={() => setDrawerOpen(false)}
         spaces={safeSpaces}
         defaultCount={defaultCount}

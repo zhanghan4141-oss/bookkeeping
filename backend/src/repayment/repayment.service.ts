@@ -136,6 +136,13 @@ export class RepaymentService {
       }
       const group = byDate.get(key)!;
       group.total += remain;
+      // 待还本金/利息：按已还比例折算；历史合并期（本金/利息都为 0）全额当本金
+      const paidRatio = Number(r.totalAmount) > 0 ? Number(r.paidAmount) / Number(r.totalAmount) : 0;
+      let p = Number(r.principalAmount);
+      let i = Number(r.interestAmount);
+      if (p === 0 && i === 0) p = Number(r.totalAmount);
+      const principalShare = p * (1 - paidRatio);
+      const interestShare = i * (1 - paidRatio);
       group.items.push({
         repaymentId: r.id,
         loanId: r.loan.id,
@@ -148,18 +155,14 @@ export class RepaymentService {
         kind: r.kind,
         remain: Math.round(remain * 100) / 100,
         totalAmount: Math.round(Number(r.totalAmount) * 100) / 100,
+        principal: Math.round(principalShare * 100) / 100,
+        interest: Math.round(interestShare * 100) / 100,
         remainingPrincipal: Math.round(remaining.principal * 100) / 100,
         remainingPeriods: remaining.periods,
         status: r.status,
       });
-
-      // 待还本金/利息：按已还比例折算；历史合并期（本金/利息都为 0）全额当本金
-      const paidRatio = Number(r.totalAmount) > 0 ? Number(r.paidAmount) / Number(r.totalAmount) : 0;
-      let p = Number(r.principalAmount);
-      let i = Number(r.interestAmount);
-      if (p === 0 && i === 0) p = Number(r.totalAmount);
-      totalPrincipal += p * (1 - paidRatio);
-      totalInterest += i * (1 - paidRatio);
+      totalPrincipal += principalShare;
+      totalInterest += interestShare;
     }
 
     const result = Array.from(byDate.values()).map((g) => ({

@@ -21,12 +21,15 @@ interface SpaceDrawerProps {
   currentSpaceId: string | null;
   onSelect: (id: string | null) => void;
   ledgers: Ledger[];
+  /** 手势跟手进度 0~1（手指拖动时实时传入，松手后置 null 走 open 布尔动画）；null=未拖动 */
+  drag?: number | null;
 }
 
 /**
  * 账本页左侧空间抽屉（antd-mobile 无 Drawer，自定义 fixed 左滑面板）。
  * - 恒挂载，transform translateX 切换，关闭态完全出屏且不可点击
  * - 未盖底部 TabBar（zIndex 90 < 100）；右侧半透明遮罩点击关闭
+ * - 支持 drag 进度：从账本页左滑手势跟手滑入（drag 非 null 时禁用 transition 直接跟随）
  */
 export default function SpaceDrawer({
   open,
@@ -37,6 +40,7 @@ export default function SpaceDrawer({
   currentSpaceId,
   onSelect,
   ledgers,
+  drag = null,
 }: SpaceDrawerProps) {
   const queryClient = useQueryClient();
   const isActive = useContext(TabActiveContext);
@@ -118,6 +122,14 @@ export default function SpaceDrawer({
     'calc(100vh - env(safe-area-inset-top) - 45px - 70px - env(safe-area-inset-bottom))';
   // 宽屏时把抽屉对齐到内容列（520px 居中）的左缘，而不是浏览器窗口最左
   const contentLeft = 'max(0px, calc((100vw - 520px) / 2))';
+  // 抽屉宽度 280px 固定；跟手拖动时直接按 px 定位（关闭位 = -(280 + 左缘), 打开位 = 0）
+  const contentLeftPx = Math.max(0, (window.innerWidth - 520) / 2);
+  const dragging = drag !== null;
+  const drawerTx = dragging
+    ? `${-(280 + contentLeftPx) * (1 - drag)}px`
+    : open
+      ? 'translateX(0)'
+      : `translateX(calc(-100% - ${contentLeft}))`;
 
   return (
     <>
@@ -129,12 +141,12 @@ export default function SpaceDrawer({
           height,
           width: 280,
           zIndex: 90,
-          transform: open ? 'translateX(0)' : `translateX(calc(-100% - ${contentLeft}))`,
-          transition: 'transform .28s ease',
-          pointerEvents: open ? 'auto' : 'none',
+          transform: drawerTx,
+          transition: dragging ? 'none' : 'transform .28s ease',
+          pointerEvents: open || dragging ? 'auto' : 'none',
           background: 'var(--card)',
           borderRadius: '0 12px 12px 0',
-          boxShadow: open ? '0 4px 16px rgba(0,0,0,.15)' : 'none',
+          boxShadow: open || (drag !== null && drag > 0) ? '0 4px 16px rgba(0,0,0,.15)' : 'none',
           overflowY: 'auto',
         }}
       >
@@ -256,39 +268,25 @@ export default function SpaceDrawer({
                 {sp.ledgerCount ?? 0}
               </span>
               {managing && (
-                <>
-                  <Button
-                    size="mini"
-                    fill="outline"
-                    style={{ marginLeft: 4 }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEditing(sp);
-                      setEditName(sp.name);
-                    }}
-                  >
-                    改名
-                  </Button>
-                  <Button
-                    size="mini"
-                    fill="outline"
-                    color="danger"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDelete(sp);
-                    }}
-                  >
-                    删除
-                  </Button>
-                </>
+                <Button
+                  size="mini"
+                  fill="outline"
+                  color="danger"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDelete(sp);
+                  }}
+                >
+                  删除
+                </Button>
               )}
             </div>
           ))}
         </div>
       </div>
 
-      {/* 右侧遮罩（点击关闭） */}
-      {open && (
+      {/* 右侧遮罩（点击关闭；拖动进程中也显示，手指放走过阈值时点击关闭） */}
+      {(open || (drag !== null && drag > 0)) && (
         <div
           onClick={onClose}
           style={{
@@ -298,7 +296,7 @@ export default function SpaceDrawer({
             top,
             height,
             zIndex: 89,
-            background: 'rgba(0,0,0,.25)',
+            background: `rgba(0,0,0,${0.25 * (open ? 1 : Math.min(drag ?? 0, 1))})`,
           }}
         />
       )}

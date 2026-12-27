@@ -103,20 +103,22 @@ const END_DATE_GROUPS = [
 const END_DATE_ALL = { key: 'all', label: '所有' };
 
 /** 按尺度（日/月/年）合并按日分组的数据，并把原始日期注入每个 item（dueDate） */
-function groupByScale(
-  daily: { date: string; total: number; items: any[] }[],
+function groupItemsByScale(
+  items: any[],
   scale: 'day' | 'month' | 'year',
 ): { date: string; total: number; items: any[] }[] {
   const map = new Map<string, { date: string; total: number; items: any[] }>();
-  for (const g of daily) {
+  for (const it of items) {
     const key =
-      scale === 'day' ? g.date : scale === 'month' ? g.date.slice(0, 7) : g.date.slice(0, 4);
+      scale === 'day'
+        ? it.dueDate
+        : scale === 'month'
+          ? it.dueDate.slice(0, 7)
+          : it.dueDate.slice(0, 4);
     if (!map.has(key)) map.set(key, { date: key, total: 0, items: [] });
     const entry = map.get(key)!;
-    entry.total += g.total;
-    for (const it of g.items) {
-      entry.items.push({ ...it, dueDate: g.date });
-    }
+    entry.total += Number(it.totalAmount ?? it.amount ?? 0);
+    entry.items.push(it);
   }
   return Array.from(map.values());
 }
@@ -154,6 +156,8 @@ export default function Repayments() {
 
   // 待还款/待支出列表的合并显示尺度：日/月/年（共用，同步切换）
   const [repayScale, setRepayScale] = useState<'day' | 'month' | 'year'>('day');
+  // 搜索关键词（匹配日期/金额/贷款名/计划名），搜索后统计栏与列表只显示匹配结果
+  const [searchKw, setSearchKw] = useState('');
 
   const { data: ledgers = [] } = useQuery({
     queryKey: ['ledgers'],
@@ -453,14 +457,72 @@ export default function Repayments() {
     }
   };
 
+  // 搜索匹配：日期 / 金额 / 贷款名 / 计划名 / 类别名 / 备注 / 姓名
+  const kwTrim = searchKw.trim();
+  const kwNum = /^\d+(\.\d+)?$/.test(kwTrim) ? Number(kwTrim) : null;
+  // 金额匹配前缀（分字符串）：输入 3361 → 命中 3361.15/3361.00；输入 3361.15 → 精确命中
+  const kwCents = kwNum !== null ? kwTrim.replace('.', '') : null;
+  const matchesSearch = (it: any) => {
+    if (!kwTrim) return true;
+    // 金额匹配（精确到分 或 前缀匹配多个金额字段）
+    if (kwNum !== null) {
+      const moneyTargets = [it.totalAmount, it.remain, it.amount, it.remainingPrincipal, it.principal, it.interest]
+        .filter((v: any) => v != null && !Number.isNaN(Number(v)));
+      for (const v of moneyTargets) {
+        const cents = String(Math.round(Number(v) * 100));
+        if (cents === kwCents || (kwCents && cents.startsWith(kwCents))) return true;
+      }
+    }
+    const hay = `${it.dueDate ?? ''} ${it.loanName ?? ''} ${it.expensePlanName ?? ''} ${it.categoryName ?? ''} ${it.note ?? ''} ${it.borrowerName ?? ''} ${it.payeeName ?? ''} ${it.categoryIcon ?? ''}`.toLowerCase();
+    return hay.includes(kwTrim.toLowerCase());
+  };
+
+  // 搜索：展开 daily → 过滤 item → 重新按尺度分组 / 重算统计
+  const searching = !!kwTrim;
+  const allRepayItems = ((data?.daily ?? []) as any[]).flatMap((g: any) =>
+    (g.items ?? []).map((it: any) => ({ ...it, dueDate: g.date })),
+  );
+  const allExpenseItems = ((pendingExpense?.daily ?? []) as any[]).flatMap((g: any) =>
+    (g.items ?? []).map((it: any) => ({ ...it, dueDate: g.date })),
+  );
+  const filteredRepayItems = searching ? allRepayItems.filter(matchesSearch) : allRepayItems;
+  const filteredExpenseItems = searching ? allExpenseItems.filter(matchesSearch) : allExpenseItems;
+
+  // 搜索后统计（待还款=剩余应还、本金=折算本金、利息=折算利息；待支出=金额合计）
+  const searchRepayStats = (() => {
+    let remain = 0;
+    let principal = 0;
+    let interest = 0;
+    for (const it of filteredRepayItems) {
+      remain += Number(it.remain ?? it.totalAmount ?? 0);
+      principal += Number(it.principal ?? 0);
+      interest += Number(it.interest ?? 0);
+    }
+    return {
+      remain: Math.round(remain * 100) / 100,
+      principal: Math.round(principal * 100) / 100,
+      interest: Math.round(interest * 100) / 100,
+    };
+  })();
+  const searchExpenseTotal = Math.round(
+    filteredExpenseItems.reduce((s, it) => s + Number(it.amount ?? 0), 0) * 100,
+  ) / 100;
+
+  // 展示统计：搜索时只用搜索结果；未搜索用后端聚合（保持原有口径）
+  const shownRepayTotal = searching ? searchRepayStats.remain : (data?.totalAmount ?? 0);
+  const shownRepayPrincipal = searching ? searchRepayStats.principal : ((data as any)?.totalPrincipal ?? 0);
+  const shownRepayInterest = searching ? searchRepayStats.interest : ((data as any)?.totalInterest ?? 0);
+  const shownExpenseTotal = searching ? searchExpenseTotal : (pendingExpense?.totalAmount ?? 0);
+  const shownTotal = Math.round((shownRepayTotal + shownExpenseTotal) * 100) / 100;
+
   // 按尺度合并分组（注入每笔原始日期 dueDate 供明细展示与标记已还使用）
   const groupedRepay = useMemo(
-    () => groupByScale(data?.daily ?? [], repayScale),
-    [data?.daily, repayScale],
+    () => groupItemsByScale(filteredRepayItems, repayScale),
+    [filteredRepayItems, repayScale],
   );
   const groupedExpense = useMemo(
-    () => groupByScale(pendingExpense?.daily ?? [], repayScale),
-    [pendingExpense?.daily, repayScale],
+    () => groupItemsByScale(filteredExpenseItems, repayScale),
+    [filteredExpenseItems, repayScale],
   );
 
   // 折叠展示：默认展开最近一天，其余折叠（待还款 / 待支出各自独立）
@@ -587,7 +649,7 @@ export default function Repayments() {
           <span style={{ fontSize: 13, color: 'var(--primary)' }}>选择</span>
         </div>
 
-        {/* 汇总：合计/待还款/待支出/本金/利息（横排，数字大可横滑） */}
+        {/* 汇总：合计/待还款/待支出/本金/利息（横排，数字大可横滑；搜索时只统计匹配结果） */}
         <div
           className="hide-scrollbar"
           style={{
@@ -600,11 +662,11 @@ export default function Repayments() {
           }}
         >
           {[
-            { label: '合计', value: (data?.totalAmount ?? 0) + (pendingExpense?.totalAmount ?? 0), color: 'var(--income)', main: true },
-            { label: '待还款', value: data?.totalAmount ?? 0, color: 'var(--warning)', main: false },
-            { label: '待支出', value: pendingExpense?.totalAmount ?? 0, color: 'var(--purple)', main: false },
-            { label: '本金', value: (data as any)?.totalPrincipal ?? 0, color: 'var(--text-muted)', main: false },
-            { label: '利息', value: (data as any)?.totalInterest ?? 0, color: 'var(--text-muted)', main: false },
+            { label: '合计', value: shownTotal, color: 'var(--income)', main: true },
+            { label: '待还款', value: shownRepayTotal, color: 'var(--warning)', main: false },
+            { label: '待支出', value: shownExpenseTotal, color: 'var(--purple)', main: false },
+            { label: '本金', value: shownRepayPrincipal, color: 'var(--text-muted)', main: false },
+            { label: '利息', value: shownRepayInterest, color: 'var(--text-muted)', main: false },
           ].map((s) => (
             <div key={s.label} style={{ display: 'flex', flexDirection: 'column', height: 36, flexShrink: 0 }}>
               <div className="text-secondary" style={{ fontSize: s.main ? 11 : 9 }}>{s.label}</div>
@@ -615,12 +677,23 @@ export default function Repayments() {
           ))}
         </div>
 
+        {/* 搜索：匹配日期/金额/贷款名或计划名，过滤待还款与待支出；结果统计见上方汇总 */}
+        <div style={{ marginBottom: 12 }}>
+          <Input
+            placeholder="搜索日期、金额、贷款名或计划名"
+            value={searchKw}
+            onChange={setSearchKw}
+            clearable
+            onlyShowClearWhenFocus={false}
+          />
+        </div>
+
         {/* 待还款列表 */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontWeight: 600, fontSize: 15 }}>
             待还款
             <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)', marginLeft: 4 }}>
-              （¥{formatMoney(data?.totalAmount ?? 0)}）
+              （¥{formatMoney(shownRepayTotal)}）
             </span>
           </span>
           <div style={{ display: 'flex', gap: 4 }}>
@@ -709,7 +782,9 @@ export default function Repayments() {
           );
         })}
         {!groupedRepay.length && (
-          <div style={{ textAlign: 'center', padding: 16, color: 'var(--text-muted)', marginBottom: 16 }}>未来 30 天暂无待还款</div>
+          <div style={{ textAlign: 'center', padding: 16, color: 'var(--text-muted)', marginBottom: 16 }}>
+            {searching ? '没有匹配的待还款' : '未来 30 天暂无待还款'}
+          </div>
         )}
 
         {/* 待支出列表 */}
@@ -717,7 +792,7 @@ export default function Repayments() {
           <span style={{ fontWeight: 600, fontSize: 15 }}>
             待支出
             <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)', marginLeft: 4 }}>
-              （¥{formatMoney(pendingExpense?.totalAmount ?? 0)}）
+              （¥{formatMoney(shownExpenseTotal)}）
             </span>
           </span>
           <div style={{ display: 'flex', gap: 4 }}>
@@ -812,7 +887,9 @@ export default function Repayments() {
           );
         })}
         {!groupedExpense.length && (
-          <div style={{ textAlign: 'center', padding: 16, color: 'var(--text-muted)' }}>未来 30 天暂无待支出</div>
+          <div style={{ textAlign: 'center', padding: 16, color: 'var(--text-muted)' }}>
+            {searching ? '没有匹配的待支出' : '未来 30 天暂无待支出'}
+          </div>
         )}
       </div>
 
