@@ -19,6 +19,22 @@ function formatDateTime(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/**
+ * 导入日期解析：随手记导出与本 app 模板的日期均为北京时间、不带时区
+ * （如 '2026-12-27 09:43:48'）。生产容器时区是 UTC，直接 new Date() 会偏移 8 小时，
+ * 这里把无时区时间按 UTC+8 标记，再转回正确的 UTC 时刻存储。
+ */
+function parseImportDate(v: unknown): Date {
+  if (v instanceof Date) {
+    // ExcelJS 读出的日期对象已按容器时区构造成墙钟时间，同样视为北京时间：整体提前 8h
+    return new Date(v.getTime() - 8 * 3600 * 1000);
+  }
+  const s = String(v ?? '').trim();
+  // 已带时区（Z / ±HH:mm）→ 直接解析
+  if (/[zZ]|[+-]\d{2}:\d{2}$/.test(s)) return new Date(s);
+  return new Date(`${s.replace(' ', 'T')}+08:00`);
+}
+
 @Injectable()
 export class ImportExportService {
   constructor(
@@ -329,7 +345,7 @@ export class ImportExportService {
           errors.push({ row: rowNumber, message: `${rowLabel}：类别「${categoryName}」不存在，请先在账本中创建` });
           return;
         }
-        const occurredAt = new Date(dateVal as string | Date);
+        const occurredAt = parseImportDate(dateVal);
         if (isNaN(occurredAt.getTime())) {
           errors.push({ row: rowNumber, message: `${rowLabel}：日期「${dateVal}」格式无效` });
           return;
