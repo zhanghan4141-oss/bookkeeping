@@ -502,6 +502,12 @@ export default function Settings() {
             日志查询
           </List.Item>
           <List.Item
+            onClick={() => navigate('/settings/mcp-tokens')}
+            extra={<span style={{ color: 'var(--text-muted)', fontSize: 13 }}>›</span>}
+          >
+            MCP 授权
+          </List.Item>
+          <List.Item
             onClick={openExport}
             extra={<span style={{ color: 'var(--text-muted)', fontSize: 13 }}>›</span>}
           >

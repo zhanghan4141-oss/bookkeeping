@@ -24,6 +24,7 @@ model User {
   reminderSetting   ReminderSetting?
   spaces            UserSpace[]
   ledgerSpaces      LedgerSpace[]
+  mcpAgentTokens    McpAgentToken[]
 }
 
 // 账本
@@ -283,4 +284,20 @@ model AuditLog {
 
   @@index([ledgerId, createdAt])
   @@index([entity, entityId])
+}
+
+// MCP Agent Token（AI 宿主接入凭据：明文仅返回一次，库存 sha256 hash，可撤销）
+model McpAgentToken {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique // sha256(token)，明文不落库
+  name       String    // 用户给 token 起的名字，如「Claude Desktop」
+  scopes     Json      // ["bookkeeping:read"] / +write / +admin
+  createdAt  DateTime  @default(now())
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

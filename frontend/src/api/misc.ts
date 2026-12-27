@@ -39,3 +39,22 @@ export const auditLogApi = {
   list: (ledgerId: string, params?: Record<string, string>) =>
     api.get('/audit-logs', { params: { ledgerId, ...params } }),
 };
+
+export interface McpTokenRow {
+  id: string;
+  name: string;
+  scopes: string[];
+  createdAt: string;
+  lastUsedAt: string | null;
+  revoked: boolean;
+}
+
+export const mcpTokensApi = {
+  list: () => api.get<{ data: McpTokenRow[] }>('/mcp-tokens'),
+  create: (name: string, scopes: string[]) =>
+    api.post<{ data: { token: string; scopes: string[] } }>('/mcp-tokens', {
+      name,
+      scopes,
+    }),
+  revoke: (id: string) => api.delete(`/mcp-tokens/${id}`),
+};

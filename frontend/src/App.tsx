@@ -24,6 +24,7 @@ import Settings from './pages/Settings';
 import Members from './pages/Members';
 import LedgerManage from './pages/LedgerManage';
 import AuditLogs from './pages/AuditLogs';
+import McpTokens from './pages/McpTokens';
 import ExpensePlans from './pages/ExpensePlans';
 import ExpensePlanDetail from './pages/ExpensePlanDetail';
 import ExpensePlanForm from './pages/ExpensePlanForm';
@@ -137,6 +138,7 @@ export default function App() {
           <Route path="settings" element={<Settings />} />
           <Route path="settings/ledgers" element={<LedgerManage />} />
           <Route path="settings/audit-logs" element={<AuditLogs />} />
+          <Route path="settings/mcp-tokens" element={<McpTokens />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

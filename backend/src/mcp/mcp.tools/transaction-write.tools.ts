@@ -1,0 +1,171 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import type { McpToolContext } from '../mcp.context.js';
+import { defineTool } from '../mcp.tool-core.js';
+
+const TX_TYPE = z.enum(['expense', 'income', 'transfer']);
+
+/**
+ * 允许编辑的流水：贷款/支出计划自动生成的流水不可直接改（只能在对应模块中编辑）。
+ * 挂在 run 前校验，复用现有业务口径。
+ */
+async function assertEditable(ctx: McpToolContext, transactionId: string, userId: string) {
+  const tx = await ctx.transaction.findOne(transactionId);
+  await ctx.access.assertWritable(tx.ledgerId, userId);
+  if (tx.loanId || tx.expensePlanId) {
+    throw new Error('贷款/支出计划自动生成的流水不可直接编辑或删除');
+  }
+  return tx;
+}
+
+/** 流水写工具（scope write/admin） */
+export function registerTransactionWriteTools(server: McpServer, ctx: McpToolContext) {
+  defineTool(server, ctx, {
+    name: 'transaction_create',
+    title: '创建流水',
+    description: '在账本中创建一笔流水（支出/收入/转账）。类别需属于该账本，传类别名称则自动查找对应类别 id',
+    scope: 'write',
+    annotations: { readOnly: false, destructive: true },
+    audit: {},
+    inputSchema: {
+      ledgerId: z.string().describe('账本 id'),
+      categoryId: z.string().optional().describe('类别 id（缺省=未分类）'),
+      type: TX_TYPE.describe('流水类型'),
+      amount: z.number().nonnegative().describe('金额（元）'),
+      note: z.string().max(191).optional().describe('备注'),
+      occurredAt: z.string().describe('发生时间 YYYY-MM-DD 或 YYYY-MM-DD HH:mm 或 ISO'),
+    },
+    outputSchema: { transaction: z.unknown().describe('创建的流水') },
+    run: async (args, caller) => {
+      await ctx.access.assertWritable(args.ledgerId, caller.userId);
+      if (args.categoryId) {
+        const categories = await ctx.category.findAll(args.ledgerId);
+        if (!categories.some((c) => c.id === args.categoryId)) {
+          throw new Error('类别不属于该账本');
+        }
+      }
+      const tx = await ctx.transaction.create(caller.userId, {
+        ledgerId: args.ledgerId,
+        categoryId: args.categoryId ?? undefined,
+        type: args.type,
+        amount: args.amount,
+        note: args.note,
+        occurredAt: args.occurredAt,
+      });
+      return { transaction: tx };
+    },
+  });
+
+  defineTool(server, ctx, {
+    name: 'transaction_update',
+    title: '更新流水',
+    description: '编辑一笔流水。贷款/支出计划自动生成的流水不可编辑',
+    scope: 'write',
+    annotations: { readOnly: false, destructive: true },
+    audit: {
+      ledgerIdFrom: (args, c) => {
+        try {
+          const tx = c.transaction.findOne(args.transactionId);
+          return tx.then((t) => t.ledgerId).catch(() => null);
+        } catch {
+          return null;
+        }
+      },
+    },
+    inputSchema: {
+      transactionId: z.string().describe('流水 id'),
+      categoryId: z.string().optional().describe('类别 id（传空字符串清空为未分类）'),
+      type: TX_TYPE.optional(),
+      amount: z.number().nonnegative().optional().describe('金额（元）'),
+      note: z.string().max(191).optional().describe('备注'),
+      occurredAt: z.string().optional().describe('发生时间 YYYY-MM-DD 或 ISO'),
+    },
+    outputSchema: { transaction: z.unknown().describe('更新后的流水') },
+    run: async (args, caller) => {
+      await assertEditable(ctx, args.transactionId, caller.userId);
+      const tx = await ctx.transaction.update(args.transactionId, {
+        categoryId: args.categoryId,
+        type: args.type,
+        amount: args.amount,
+        note: args.note,
+        occurredAt: args.occurredAt,
+      });
+      return { transaction: tx };
+    },
+  });
+
+  defineTool(server, ctx, {
+    name: 'transaction_delete',
+    title: '删除流水',
+    description: '删除一笔流水（管理员）。贷款/支出计划自动生成的流水不可删除',
+    scope: 'admin',
+    annotations: { readOnly: false, destructive: true },
+    audit: {
+      ledgerIdFrom: (args, c) => {
+        try {
+          return c.transaction.findOne(args.transactionId).then((t) => t.ledgerId).catch(() => null);
+        } catch {
+          return null;
+        }
+      },
+    },
+    inputSchema: {
+      transactionId: z.string().describe('流水 id'),
+    },
+    outputSchema: { success: z.boolean(), transactionId: z.string() },
+    run: async (args, caller) => {
+      await assertEditable(ctx, args.transactionId, caller.userId);
+      await ctx.transaction.remove(args.transactionId);
+      return { success: true, transactionId: args.transactionId };
+    },
+  });
+
+  defineTool(server, ctx, {
+    name: 'transaction_import',
+    title: '批量导入流水',
+    description: '批量创建流水（管理员，单次最多 200 条）。类别需属于该账本，缺省=未分类',
+    scope: 'admin',
+    annotations: { readOnly: false, destructive: true },
+    audit: {},
+    inputSchema: {
+      ledgerId: z.string().describe('账本 id'),
+      rows: z
+        .array(
+          z.object({
+            type: TX_TYPE,
+            amount: z.number().nonnegative().describe('金额（元）'),
+            occurredAt: z.string().describe('发生时间 YYYY-MM-DD 或 YYYY-MM-DD HH:mm'),
+            note: z.string().max(191).optional(),
+            categoryId: z.string().optional(),
+          }),
+        )
+        .min(1)
+        .max(200)
+        .describe('流水数组，最多 200 条'),
+    },
+    outputSchema: { imported: z.number().describe('成功导入条数') },
+    run: async (args, caller) => {
+      await ctx.access.assertWritable(args.ledgerId, caller.userId);
+      const all = await ctx.category.findAll(args.ledgerId);
+      const categoryIds = new Set(all.map((c) => c.id));
+      const toDate = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00` : s);
+      const created: unknown[] = [];
+      for (const r of args.rows) {
+        if (r.categoryId && !categoryIds.has(r.categoryId)) {
+          throw new Error('部分类别不属于该账本，导入失败');
+        }
+        created.push(
+          await ctx.transaction.create(caller.userId, {
+            ledgerId: args.ledgerId,
+            categoryId: r.categoryId ?? undefined,
+            type: r.type,
+            amount: r.amount,
+            note: r.note,
+            occurredAt: toDate(r.occurredAt),
+          }),
+        );
+      }
+      return { imported: created.length };
+    },
+  });
+}

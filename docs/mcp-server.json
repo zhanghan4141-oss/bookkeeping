@@ -1,0 +1,31 @@
+{
+  "name": "io.github.zhanghan4141-oss/bookkeeping",
+  "displayName": "记账本 Bookkeeping",
+  "defaultDescription": "个人记账本数据访问与记账助手：账本/流水/统计/贷款/支出计划查询与写作。读 scope 可查询，写 scope 可记账，admin scope 可删除/导入/撤销。",
+  "defaultScore": 4,
+  "author": "zhanghan4141-oss",
+  "homepage": "https://github.com/zhanghanfromts/bookkeeping",
+  "license": "UNLICENSED",
+  "categories": ["productivity", "finance"],
+  "tags": ["bookkeeping", "ledger", "expense", "loan", "money"],
+  "versions": {
+    "1.0.0": {
+      "capabilities": {
+        "tools": { "enabled": true }
+      },
+      "efficiency": { "tool": { "enabled": true } },
+      "transport": {
+        "type": "http",
+        "url": "https://bookkeeping.zhangyuning.xyz/api/mcp",
+        "headers": { "Authorization": "Bearer ${BK_TOKEN}" }
+      },
+      "defaultEnvironmentVariables": [
+        {
+          "name": "BK_TOKEN",
+          "description": "记账本 Agent Token（在 App『我的 → MCP 授权』创建，格式 bk_…）",
+          "required": true
+        }
+      ]
+    }
+  }
+}

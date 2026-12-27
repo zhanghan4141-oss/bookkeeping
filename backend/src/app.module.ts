@@ -23,6 +23,7 @@ import { SpaceModule } from './space/space.module.js';
 import { StatModule } from './stat/stat.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { TransactionModule } from './transaction/transaction.module.js';
+import { McpModule } from './mcp/mcp.module.js';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { TransactionModule } from './transaction/transaction.module.js';
     ImportExportModule,
     TasksModule,
     AuditLogModule,
+    McpModule,
   ],
   controllers: [AppController],
   providers: [
