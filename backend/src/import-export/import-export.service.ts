@@ -251,66 +251,123 @@ export class ImportExportService {
     ledgerId: string,
     userId: string,
     buffer: Buffer,
-  ): Promise<{ successCount: number; errors: { row: number; message: string }[] }> {
+  ): Promise<{ successCount: number; createdCategories: number; errors: { row: number; message: string }[] }> {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
-    const sheet = workbook.worksheets[0];
-    if (!sheet) throw new BadRequestException('Excel 文件为空');
+    const firstSheet = workbook.worksheets[0];
+    if (!firstSheet) throw new BadRequestException('Excel 文件为空');
+
+    // 识别格式：表头第 1 列 = 「交易类型」→ 随手记导出格式；
+    // 否则走本 app 模板格式（日期|类型|类别|金额|备注|记录人）
+    const header1 = String(firstSheet.getRow(1).getCell(1).value ?? '').trim();
+    const isSuiShouJi = header1 === '交易类型';
+    // 随手记导出分「支出/收入」两个 sheet，全部遍历；本 app 模板只认第一个 sheet
+    const sheets = isSuiShouJi ? workbook.worksheets : [firstSheet];
 
     // 读取类别映射
     const categories = await this.prisma.category.findMany({ where: { ledgerId } });
-    const categoryByName = new Map(categories.map((c) => [c.name, c]));
+    const categoryByName = new Map(categories.map((c) => [`${c.type}:${c.name}`, c]));
 
+    const typeMap: Record<string, string> = { 支出: 'expense', 收入: 'income', 转账: 'transfer' };
     const errors: { row: number; message: string }[] = [];
-    let successCount = 0;
-    const rows: any[] = [];
+    const rows: {
+      type: string;
+      categoryKey: string;
+      amount: number;
+      note: string;
+      occurredAt: Date;
+    }[] = [];
 
-    sheet.eachRow((row, rowNumber) => {
-      if (rowNumber === 1) return; // 表头
-      const dateVal = row.getCell(1).value;
-      const typeStr = String(row.getCell(2).value ?? '').trim();
-      const categoryName = String(row.getCell(3).value ?? '').trim();
-      const amountVal = row.getCell(4).value;
-      const amount = Number(amountVal);
-      const note = String(row.getCell(5).value ?? '').trim();
+    for (const sheet of sheets) {
+      const sheetLabel = sheets.length > 1 ? sheet.name : '';
+      sheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) return; // 表头
+        const rowLabel = sheetLabel ? `${sheetLabel}#${rowNumber}` : `${rowNumber}`;
+        let dateVal: unknown;
+        let typeStr: string;
+        let categoryName: string;
+        let amountVal: unknown;
+        let note: string;
 
-      if (
-        !dateVal ||
-        !typeStr ||
-        !categoryName ||
-        amountVal === null ||
-        amountVal === undefined ||
-        amountVal === '' ||
-        isNaN(amount)
-      ) {
-        errors.push({ row: rowNumber, message: '日期/类型/类别/金额不能为空' });
-        return;
-      }
-      const typeMap: Record<string, string> = { 支出: 'expense', 收入: 'income', 转账: 'transfer' };
-      const type = typeMap[typeStr];
-      if (!type) {
-        errors.push({ row: rowNumber, message: `类型「${typeStr}」无效（应为 支出/收入/转账）` });
-        return;
-      }
-      const category = categoryByName.get(categoryName);
-      if (!category) {
-        errors.push({ row: rowNumber, message: `类别「${categoryName}」不存在，请先在账本中创建` });
-        return;
-      }
-      const occurredAt = new Date(dateVal as string | Date);
-      if (isNaN(occurredAt.getTime())) {
-        errors.push({ row: rowNumber, message: `日期「${dateVal}」格式无效` });
-        return;
-      }
-      rows.push({ ledgerId, userId, type, categoryId: category.id, amount: new Prisma.Decimal(amount), note, occurredAt });
-    });
+        if (isSuiShouJi) {
+          // 随手记导出列：交易类型|日期|一级分类|二级分类|账户|币种|金额|成员|商家|项目分类|项目|记账人|备注
+          typeStr = String(row.getCell(1).value ?? '').trim();
+          dateVal = row.getCell(2).value;
+          const cat1 = String(row.getCell(3).value ?? '').trim();
+          const cat2 = String(row.getCell(4).value ?? '').trim();
+          categoryName = cat2 || cat1; // 二级分类优先（可能跨一级重复，复用同一类别）；空则用一级
+          amountVal = row.getCell(7).value;
+          note = String(row.getCell(13).value ?? '').trim();
+        } else {
+          dateVal = row.getCell(1).value;
+          typeStr = String(row.getCell(2).value ?? '').trim();
+          categoryName = String(row.getCell(3).value ?? '').trim();
+          amountVal = row.getCell(4).value;
+          note = String(row.getCell(5).value ?? '').trim();
+        }
 
-    if (rows.length > 0) {
-      await this.prisma.transaction.createMany({ data: rows });
-      successCount = rows.length;
+        const amount = Number(amountVal);
+        if (
+          !dateVal ||
+          !typeStr ||
+          !categoryName ||
+          amountVal === null ||
+          amountVal === undefined ||
+          amountVal === '' ||
+          isNaN(amount)
+        ) {
+          errors.push({ row: rowNumber, message: `${rowLabel}：日期/类型/类别/金额不能为空` });
+          return;
+        }
+        const type = typeMap[typeStr];
+        if (!type) {
+          errors.push({ row: rowNumber, message: `${rowLabel}：类型「${typeStr}」无效（应为 支出/收入/转账）` });
+          return;
+        }
+        // 本 app 模板格式：类别必须已存在；随手记格式：类别不存在时自动创建
+        if (!isSuiShouJi && !categoryByName.get(`${type}:${categoryName}`)) {
+          errors.push({ row: rowNumber, message: `${rowLabel}：类别「${categoryName}」不存在，请先在账本中创建` });
+          return;
+        }
+        const occurredAt = new Date(dateVal as string | Date);
+        if (isNaN(occurredAt.getTime())) {
+          errors.push({ row: rowNumber, message: `${rowLabel}：日期「${dateVal}」格式无效` });
+          return;
+        }
+        rows.push({ type, categoryKey: `${type}:${categoryName}`, amount, note, occurredAt });
+      });
     }
 
-    return { successCount, errors };
+    // 随手记格式：按「类型:类别名」自动创建缺失类（同名类别复用，不重复创建；跨一级分类的同名二级也合并）
+    let createdCategories = 0;
+    if (isSuiShouJi) {
+      const missingKeys = new Set(rows.map((r) => r.categoryKey));
+      for (const key of missingKeys) {
+        if (categoryByName.has(key)) continue;
+        const [type, name] = key.split(':');
+        const created = await this.prisma.category.create({
+          data: { ledgerId, name, type, sortOrder: 0 },
+        });
+        categoryByName.set(key, created);
+        createdCategories++;
+      }
+    }
+
+    if (rows.length > 0) {
+      await this.prisma.transaction.createMany({
+        data: rows.map((r) => ({
+          ledgerId,
+          userId,
+          type: r.type,
+          categoryId: categoryByName.get(r.categoryKey)?.id ?? null,
+          amount: new Prisma.Decimal(r.amount),
+          note: r.note,
+          occurredAt: r.occurredAt,
+        })),
+      });
+    }
+
+    return { successCount: rows.length, createdCategories, errors };
   }
 
   /** 导出贷款还款计划 */

@@ -1347,8 +1347,11 @@ export default function LedgerDetail() {
         <div style={{ padding: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <Button size="mini" fill="outline" onClick={downloadTemplate}>下载模板</Button>
-            <span style={{ fontWeight: 600, fontSize: 16 }}>导入流水</span>
+            <div style={{ fontWeight: 600, fontSize: 16 }}>导入流水</div>
             <span onClick={() => setShowImport(false)} style={{ fontSize: 22, color: 'var(--text-muted)', cursor: 'pointer', lineHeight: 1 }}>×</span>
+          </div>
+          <div className="text-secondary" style={{ fontSize: 12, marginBottom: 10 }}>
+            支持本 app 模板（日期/类型/类别/金额）或随手记导出格式（自动识别，类别按二级分类创建）
           </div>
 
           <input
