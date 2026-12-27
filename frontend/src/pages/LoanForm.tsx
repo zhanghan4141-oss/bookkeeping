@@ -117,6 +117,8 @@ type PlanRow = {
   dueDate: string;
   principal: string;
   interest: string;
+  /** 是否持有「最后一期本金 = 贷款金额」的默认标记：本金字段变化时跟随更新，手动填写后清除 */
+  autoPrincipal?: boolean;
 };
 
 export default function LoanForm() {
@@ -196,10 +198,44 @@ export default function LoanForm() {
   // 编辑非自定义贷款：基础信息只读，还款方式只能保持当前或切到自定义
   const isEditNonCustom = isEdit && !isCustom;
 
+  /**
+   * 重新平衡「最后一期还本」默认标记：
+   * - 最新普通期（dueDate 最大）：未被手动填写时持有默认值 → 本金 = 贷款金额（跟随本金字段）
+   * - 其余期：曾被自动填充的还原为空（提交时按非最后一期填 0）；手动填写过的保留
+   */
+  const rebalanceLastPrincipal = (rows: PlanRow[]): PlanRow[] => {
+    let lastIdx = -1;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].kind !== 'period') continue;
+      if (lastIdx === -1 || rows[i].dueDate >= rows[lastIdx].dueDate) lastIdx = i;
+    }
+    if (lastIdx === -1) return rows;
+    return rows.map((r, i) => {
+      if (i === lastIdx) {
+        if (r.autoPrincipal === undefined && r.principal === '') {
+          return { ...r, principal: form.principal, autoPrincipal: true };
+        }
+        return r;
+      }
+      if (r.autoPrincipal) return { ...r, principal: '', autoPrincipal: false };
+      return r;
+    });
+  };
+
   // ===== 自定义计划行（仅新建自定义贷款）：默认最后一期还本，可编辑/增删 =====
   const [planRows, setPlanRows] = useState<PlanRow[]>([]);
   const [planExpanded, setPlanExpanded] = useState(false);
   const [planTouched, setPlanTouched] = useState(false);
+
+  // 本金字段变化 → 默认还本的持有行跟随更新（仅自动标记行，手动填写过的不动）
+  useEffect(() => {
+    if (isEdit || !isCustom) return;
+    setPlanRows((rows) =>
+      rows.some((r) => r.autoPrincipal === true)
+        ? rows.map((r) => (r.autoPrincipal ? { ...r, principal: form.principal } : r))
+        : rows,
+    );
+  }, [form.principal, isCustom, isEdit]);
   // 计划行草稿（刷新不丢）
   const PLAN_DRAFT_KEY = 'loanForm:planDraft';
   useEffect(() => {
@@ -240,7 +276,7 @@ export default function LoanForm() {
       principal: '',
       interest: '',
     }));
-    setPlanRows(rows);
+    setPlanRows(rebalanceLastPrincipal(rows));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.termMonths, form.startDate, form.repaymentDay, isCustom, isEdit, planTouched]);
 
@@ -275,7 +311,7 @@ export default function LoanForm() {
         newPeriods = periodRows.slice(0, after);
       }
       // 按日期混排（提前还款插回正确位置）
-      return [...newPeriods, ...prepayRows].sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0));
+      return rebalanceLastPrincipal([...newPeriods, ...prepayRows].sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0)));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.termMonths]);
@@ -310,8 +346,8 @@ export default function LoanForm() {
       // 创建自定义贷款：添加的是普通期（第N期）正常计划，而非提前还款
       const row: PlanRow = { kind: 'period', dueDate: addPlanDate, principal: addPlanPrincipal, interest: addPlanInterest };
       const idx = prev.findIndex((x) => x.dueDate > addPlanDate);
-      if (idx === -1) return [...prev, row];
-      return [...prev.slice(0, idx), row, ...prev.slice(idx)];
+      const next = idx === -1 ? [...prev, row] : [...prev.slice(0, idx), row, ...prev.slice(idx)];
+      return rebalanceLastPrincipal(next);
     });
     // 期数字字段自动同步为实际普通期行数（创建自定义贷款）
     if (!isEdit && isCustom) {
@@ -324,11 +360,35 @@ export default function LoanForm() {
   const removePlanRow = (idx: number) => {
     setPlanTouched(true);
     const isPeriod = planRows[idx]?.kind === 'period';
-    setPlanRows((prev) => prev.filter((_, j) => j !== idx));
+    setPlanRows((prev) => rebalanceLastPrincipal(prev.filter((_, j) => j !== idx)));
     if (!isEdit && isCustom && isPeriod) {
       const n = planRows.filter((r) => r.kind === 'period').length - 1;
       if (n >= 1) set('termMonths', String(n));
     }
+  };
+
+  /** 功能2：利息失焦 → 存在其他为 0 的普通期利息 → 弹窗确认批量填入 */
+  const [interestSyncModal, setInterestSyncModal] = useState<{ value: string; targets: number[] } | null>(null);
+  const handleInterestBlur = (idx: number) => {
+    if (isEdit || !isCustom) return;
+    const value = planRows[idx]?.interest?.trim();
+    const amount = Number(value);
+    if (!(amount > 0)) return;
+    const targets: number[] = [];
+    planRows.forEach((r, j) => {
+      if (j === idx || r.kind !== 'period') return;
+      if (!r.interest || Number(r.interest) === 0) targets.push(j);
+    });
+    if (targets.length === 0) return;
+    setInterestSyncModal({ value: value!, targets });
+  };
+  const confirmInterestSync = () => {
+    const m = interestSyncModal;
+    if (!m) return;
+    const { value, targets } = m;
+    setPlanTouched(true);
+    setPlanRows((prev) => prev.map((r, j) => (targets.includes(j) ? { ...r, interest: value } : r)));
+    setInterestSyncModal(null);
   };
 
   const methodOptions = useMemo(() => {
@@ -580,7 +640,7 @@ export default function LoanForm() {
                       type="number"
                       placeholder="0"
                       value={p.principal}
-                      onChange={(v) => { setPlanRow(i, { principal: v }); setPlanTouched(true); }}
+                      onChange={(v) => { setPlanRow(i, { principal: v, autoPrincipal: false }); setPlanTouched(true); }}
                       clearable
                       style={{ flex: 1, minWidth: 0, background: 'var(--card)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                     />
@@ -590,6 +650,7 @@ export default function LoanForm() {
                       placeholder="0"
                       value={p.interest}
                       onChange={(v) => { setPlanRow(i, { interest: v }); setPlanTouched(true); }}
+                      onBlur={() => handleInterestBlur(i)}
                       clearable
                       style={{ flex: 1, minWidth: 0, background: 'var(--card)', borderRadius: 6, padding: '6px 8px', '--font-size': '13px' }}
                     />
@@ -669,6 +730,24 @@ export default function LoanForm() {
           actions={[
             { key: 'cancel', text: '取消', onClick: () => setAddPlanVisible(false) },
             { key: 'ok', text: '添加', primary: true, onClick: confirmAddPlan },
+          ]}
+        />
+
+        {/* 利息同步弹窗：某期输入利息失焦后，询问是否填入其他为 0 的普通期利息 */}
+        <Modal
+          visible={!!interestSyncModal}
+          onClose={() => setInterestSyncModal(null)}
+          title="同步利息"
+          content={
+            <div style={{ paddingTop: 8, fontSize: 14, lineHeight: 1.6 }}>
+              {interestSyncModal
+                ? `检测到还有 ${interestSyncModal.targets.length} 期利息为 0，是否将利息 ¥${interestSyncModal.value} 自动填入这些期？`
+                : ''}
+            </div>
+          }
+          actions={[
+            { key: 'cancel2', text: '取消', onClick: () => setInterestSyncModal(null) },
+            { key: 'ok2', text: '自动填入', primary: true, onClick: confirmInterestSync },
           ]}
         />
       </div>
