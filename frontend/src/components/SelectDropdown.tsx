@@ -17,6 +17,10 @@ type Props = {
   addDisabled?: boolean;
   /** 打开前校验：返回提示文案则 Toast 提示且不打开（如「请先选择账本」） */
   onOpenCheck?: () => string | undefined;
+  /** 整项禁用（如编辑锁定字段） */
+  disabled?: boolean;
+  /** 触发框样式覆盖（如列表内压缩内边距） */
+  triggerStyle?: CSSProperties;
 };
 
 /**
@@ -24,7 +28,7 @@ type Props = {
  * 用透明遮罩点击外部关闭；底部可放一个自定义条目。
  * 触发框靠近屏幕底部时自动翻转到上方展开，避免菜单被视口下沿裁掉。
  */
-export default function SelectDropdown({ value, options, onChange, placeholder = '请选择', footer, onAdd, addDisabled, onOpenCheck }: Props) {
+export default function SelectDropdown({ value, options, onChange, placeholder = '请选择', footer, onAdd, addDisabled, onOpenCheck, disabled = false, triggerStyle }: Props) {
   const [open, setOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
@@ -90,7 +94,8 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
       <div
         ref={triggerRef}
         role="button"
-        onClick={openDropdown}
+        aria-disabled={disabled}
+        onClick={() => !disabled && openDropdown()}
         style={{
           background: 'var(--fill)',
           borderRadius: 8,
@@ -98,7 +103,9 @@ export default function SelectDropdown({ value, options, onChange, placeholder =
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          cursor: 'pointer',
+          cursor: disabled ? 'not-allowed' : 'pointer',
+          opacity: disabled ? 0.55 : 1,
+          ...triggerStyle,
         }}
       >
         <span style={{ color: current ? 'var(--text)' : 'var(--text-muted)', fontSize: 15, display: 'inline-flex', alignItems: 'baseline', gap: 4 }}>

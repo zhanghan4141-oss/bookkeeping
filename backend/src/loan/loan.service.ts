@@ -258,6 +258,17 @@ export class LoanService {
       }
 
       // ===== 2. 更新：带 id 的行；金额/日期变了 → 关联流水跟随 =====
+      // 先把保留行的 periodNo 解绑为负临时值：用户编辑日期改变行序时，
+      // 逐行重排的中间态会撞 (loanId, periodNo) 唯一键；先清空再按新顺序重排
+      let tempNo = 0;
+      for (const r of oldRows) {
+        if (!submittedIds.has(r.id)) continue;
+        tempNo -= 1;
+        await tx.loanRepayment.update({
+          where: { id: r.id },
+          data: { periodNo: tempNo },
+        });
+      }
       let periodNoSeq = 0;
       for (const e of entries) {
         if (!e.id) continue;
@@ -271,13 +282,10 @@ export class LoanService {
         let paidAmount = old.paidAmount;
         let status = old.status;
         let paidDate = old.paidDate;
-        // ¥0 无需还款 → 直接已还（普通期与提前还款同口径）
-        if (e.totalAmount === 0) {
-          paidAmount = new Prisma.Decimal(0);
-          status = 'paid';
-          paidDate = e.dueDate;
-        } else if (e.kind === 'prepay') {
-          const oldNum = Number(old.paidAmount);
+        const oldPaidNum = Number(old.paidAmount);
+        // 状态推演原则：已还 = 已实际还款 或 到期日已过；金额非 0 不等于已还
+        if (e.kind === 'prepay') {
+          const oldNum = oldPaidNum;
           const isFuture = e.dueDate.getTime() > Date.now();
           if (oldNum > 0) {
             // 已还的提前还款金额变了 → 按新金额重记
@@ -286,20 +294,50 @@ export class LoanService {
               status = 'paid';
               paidDate = e.dueDate;
             }
+          } else if (e.totalAmount === 0) {
+            // ¥0 额外还款：无需还款
+            paidAmount = new Prisma.Decimal(0);
+            status = 'paid';
+            paidDate = e.dueDate;
           } else if (!isFuture) {
             // 未还但日期已到（历史默认：过去=已还）
             paidAmount = new Prisma.Decimal(e.totalAmount);
             status = 'paid';
             paidDate = e.dueDate;
+          } else {
+            // 未还、未来日期：待还（金额 0 改非 0 也落到这里）
+            status = 'pending';
+            paidDate = null;
           }
-        } else if (status !== 'pending') {
-          // 已还普通期金额改小 → 状态重算（保持 paidAmount 不超总额）
+        } else if (e.totalAmount === 0) {
+          if (oldPaidNum > 0) {
+            // 已实际还款的期：已还的钱是流水事实，计划金额改 0 不清除已还状态
+            paidAmount = new Prisma.Decimal(oldPaidNum);
+            status = 'paid';
+            paidDate = paidDate; // 保留原实际还款日期
+          } else {
+            // ¥0 无需还款 → 直接已还（占位期，不进待还提醒）
+            paidAmount = new Prisma.Decimal(0);
+            status = 'paid';
+            paidDate = e.dueDate;
+          }
+        } else if (oldPaidNum > 0) {
+          // 已实际还款的普通期金额改小 → 状态重算（保持 paidAmount 不超总额）
           const paidNum = Number(paidAmount);
           if (paidNum > e.totalAmount + 0.005) {
             const capped = Math.min(paidNum, e.totalAmount);
             paidAmount = new Prisma.Decimal(capped);
             status = capped >= e.totalAmount - 0.005 ? 'paid' : 'partial';
           }
+        } else if (e.dueDate.getTime() <= Date.now()) {
+          // 未还但已到期（与定时任务口径一致）：到期即已还
+          paidAmount = new Prisma.Decimal(e.totalAmount);
+          status = 'paid';
+          paidDate = e.dueDate;
+        } else {
+          // 未还、未来日期：待还（金额从 0 改非 0 的期也回到待还）
+          status = 'pending';
+          paidDate = null;
         }
 
         const planChanged =
@@ -325,7 +363,9 @@ export class LoanService {
 
         // 流水跟随：删旧建新（简单可靠，行级关联不变）。用户单独编辑过的流水日期会保留原值吗？
         // ——不会，但按「自动跟随」决策：计划行编辑以计划为准。
-        if (planChanged) {
+        // 例外：已实际还款的行（paidAmount>0）不重建流水 —— 已还的钱是流水事实，
+        // 计划金额编辑（含改 0）不得抹掉已发生的还款流水。
+        if (planChanged && oldPaidNum <= 0) {
           await tx.transaction.deleteMany({ where: { loanRepaymentId: old.id } });
           for (const p of flowParts(e, periodNo)) {
             if (!p.categoryId) continue;
@@ -347,7 +387,11 @@ export class LoanService {
       }
 
       // ===== 3. 新增：不带 id 的行 + 流水（金额 0 也生成占位） =====
-      let prepaySeq = 0;
+      // prepay 序号从已有最大值接续，避免新增行撞唯一键
+      let prepaySeq = Math.max(
+        0,
+        ...oldRows.filter((r) => r.kind === 'prepay').map((r) => r.periodNo - 10000),
+      );
       for (const e of entries) {
         if (e.id) continue;
         let periodNo: number;
@@ -1516,32 +1560,89 @@ export class LoanService {
     });
   }
 
-  /** 撤销某期还款（恢复 pending） */
-  async undoRepayment(loanId: string, periodNo: number) {
+  /**
+   * 撤销某期还款的行为：将该期恢复为「按计划到期还款」。
+   * - 流水改为当前计划值（金额 = 计划本金/利息，日期 = 计划到期日）
+   * - 实际还款日期退回计划到期日，金额收敛到计划总额，已还状态保留
+   * 对应前端「已还但流水与计划不一致」的撤销：撤销后该期与计划一致，不再 diverge。
+   */
+  async undoRepayment(userId: string, loanId: string, periodNo: number) {
     return this.prisma.$transaction(async (tx) => {
       const repayment = await tx.loanRepayment.findUnique({
         where: { loanId_periodNo: { loanId, periodNo } },
       });
       if (!repayment) throw new NotFoundException('还款计划不存在');
 
-      const updated = await tx.loanRepayment.update({
-        where: { loanId_periodNo: { loanId, periodNo } },
-        data: {
-          paidAmount: new Prisma.Decimal(0),
-          status: 'pending',
-          paidDate: null,
-        },
+      const loan = await tx.loan.findUnique({ where: { id: loanId } });
+      if (!loan) throw new NotFoundException('贷款不存在');
+
+      const principalCategory = await this.findOrCreateCategory(
+        tx, loan.ledgerId, '还款本金', 'expense',
+      );
+      const interestCategory = await this.findOrCreateCategory(
+        tx, loan.ledgerId, '还款利息', 'expense',
+      );
+
+      // 流水条目规格与更新计划口径一致：>0 的本金/利息各一条；全 0 时一条 ¥0 占位
+      const principal = Number(repayment.principalAmount);
+      const interest = Number(repayment.interestAmount);
+      const isFuture = repayment.dueDate.getTime() > Date.now();
+      const label = repayment.kind === 'prepay'
+        ? (isFuture ? '额外还款' : '提前还款')
+        : `第${repayment.periodNo}期 `;
+      const parts: { amount: number; categoryId?: string; note: string }[] = [];
+      if (principal > 0) parts.push({
+        amount: principal,
+        categoryId: principalCategory?.id,
+        note: this.noteWithLoan(`${loan.name} ${label}${repayment.kind === 'prepay' ? '' : '还款本金'}`, loan.note),
+      });
+      if (interest > 0) parts.push({
+        amount: interest,
+        categoryId: interestCategory?.id,
+        note: this.noteWithLoan(`${loan.name} ${label}${repayment.kind === 'prepay' ? '利息' : '还款利息'}`, loan.note),
+      });
+      if (parts.length === 0) parts.push({
+        amount: 0,
+        categoryId: principalCategory?.id,
+        note: this.noteWithLoan(`${loan.name} ${label}${repayment.kind === 'prepay' ? '' : '还款'}`, loan.note),
       });
 
-      if (repayment.paidDate) {
-        await tx.transaction.updateMany({
-          where: { loanRepaymentId: repayment.id },
-          data: { occurredAt: repayment.dueDate },
+      // 重建流水：删旧建新，金额/日期均为当前计划值
+      await tx.transaction.deleteMany({
+        where: { loanRepaymentId: repayment.id },
+      });
+      for (const p of parts) {
+        if (!p.categoryId) continue;
+        await tx.transaction.create({
+          data: {
+            ledgerId: loan.ledgerId,
+            categoryId: p.categoryId,
+            userId,
+            type: 'expense',
+            amount: new Prisma.Decimal(p.amount),
+            note: p.note,
+            occurredAt: repayment.dueDate,
+            loanId,
+            loanRepaymentId: repayment.id,
+          },
         });
       }
 
+      // 撤销后该期回到「按计划」状态，按到期日与计划金额分治：
+      // - 未来期且计划金额 > 0：期未到期 → 回到「待还」（流水按未来计划值）
+      // - 已到期期（含计划金额 0 的无需还款占位）：恢复按计划到期已还 → 金额=计划总额、日期=计划到期日
+      const planTotal = Number(repayment.totalAmount);
+      const future = repayment.dueDate.getTime() > Date.now();
+      const paidAmount = new Prisma.Decimal(future && planTotal > 0 ? 0 : planTotal);
+      const paidDate = future ? (planTotal > 0 ? null : repayment.dueDate) : repayment.dueDate;
+      const status = future && planTotal > 0 ? 'pending' : 'paid';
+      const restored = await tx.loanRepayment.update({
+        where: { loanId_periodNo: { loanId, periodNo } },
+        data: { paidAmount, paidDate, status },
+      });
+
       await this.recalcLoanStatus(loanId, tx);
-      return updated;
+      return restored;
     });
   }
 

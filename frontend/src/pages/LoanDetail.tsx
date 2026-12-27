@@ -51,6 +51,7 @@ export default function LoanDetail() {
   const isActive = useContext(TabActiveContext);
   const [paying, setPaying] = useState<LoanRepayment | null>(null);
   const [payAmount, setPayAmount] = useState('');
+  const [payDate, setPayDate] = useState(() => formatDate(new Date()));
   // 提前还款状态
   const [showPrepay, setShowPrepay] = useState(false);
   const [prepayAmount, setPrepayAmount] = useState('');
@@ -171,31 +172,45 @@ export default function LoanDetail() {
       return;
     }
     try {
-      await loanApi.pay(id, paying.periodNo, { amount });
+      await loanApi.pay(id, paying.periodNo, {
+        amount,
+        paidDate: payDate,
+        syncTransactionsToPaidAt: true, // 手动标记已还：还款流水时间跟随所选还款日
+      });
       Toast.show({ content: '已登记还款' });
       setPaying(null);
       setPayAmount('');
+      setPayDate(formatDate(new Date()));
       invalidateFinancialData(queryClient);
     } catch (e: any) {
       Toast.show({ content: e.response?.data?.message ?? '操作失败' });
     }
   };
 
+  // 撤销普通期上的提前还款/计划变更：该期恢复为「按计划」状态——流水改为当前计划值，
+  // 未来期回到待还，已到期期按计划到期已还
   const handleUndo = async (r: LoanRepayment) => {
+    const future = new Date(r.dueDate) > new Date();
     const ok = await new Promise((resolve) => {
-      confirm({ content: `撤销第${r.periodNo}期还款？`, onConfirm: () => resolve(true), onCancel: () => resolve(false) });
+      confirm({
+        content:
+          future
+            ? `撤销提前还款？该期将回到待还，流水按计划值（金额按计划本金/利息，日期为计划到期日 ${r.dueDate.slice(0, 10)}）。`
+            : `撤销将该期恢复为按计划到期还款：实际还款日期 ${r.dueDate.slice(0, 10)}、金额与流水均按当前计划值，已还状态不变。`,
+        onConfirm: () => resolve(true),
+        onCancel: () => resolve(false),
+      });
     });
     if (!ok) return;
     try {
       await loanApi.undo(id, r.periodNo);
-      Toast.show({ content: '已撤销' });
+      Toast.show({ content: '已撤销，该期已还原为计划值' });
       invalidateFinancialData(queryClient);
     } catch (e: any) {
       Toast.show({ content: e.response?.data?.message ?? '操作失败' });
     }
   };
 
-  // 撤销一笔提前还款/额外还款（自定义）：从整表计划中去掉该行，后端同步删除其对应流水
   const handleUndoPrepay = async (r: LoanRepayment) => {
     if (!loan) return;
     const ok = await new Promise((resolve) => {
@@ -674,7 +689,9 @@ export default function LoanDetail() {
   const isCustom = loan.repaymentMethod === 'custom';
   const remainingPrincipal = Number(loan.remainingPrincipal ?? 0);
   const remainingInterest = Number(loan.remainingInterest ?? 0);
-  const paidPeriodCount = loan.repayments.filter((r) => r.kind !== 'prepay' && r.status === 'paid').length;
+  const paidPeriodCount = loan.repayments.filter(
+    (r) => r.kind !== 'prepay' && r.status === 'paid' && r.totalAmount != null && Number(r.totalAmount) > 0,
+  ).length;
   // 计划汇总：持续时间（起止）、总本金、总利息
   const periodRepayments = loan.repayments.filter((r) => r.kind === 'period');
   const planEndDate = periodRepayments.reduce((max, r) => (r.dueDate > max ? r.dueDate : max), loan.startDate);
@@ -1081,10 +1098,16 @@ export default function LoanDetail() {
                   );
                 }
                 const st = STATUS_MAP[r.status] ?? STATUS_MAP.pending;
-                // 手动标记的「已提前还」（标记时刻早于到期日）独立标注，颜色沿用提前还款主题紫
-                const isEarlyPaid =
-                  r.status === 'paid' && !!r.paidDate && new Date(r.paidDate) < new Date(r.dueDate);
-                const stFinal = isEarlyPaid ? { label: '已提前还', color: 'var(--purple)' } : st;
+                // 总额 0 且未实际还款的占位期（默认最后一期还本的未填期）：写入即结清，无实际借还 → 显示「无需还款」；
+                // 已实际还款（paidAmount>0）的行保持真实状态（已还），计划金额为 0 也不归为占位。
+                // 提前还款不再独立标注「已提前还」，统一显示「已还」绿色标签；具体日期见下方「实际」说明
+                const isZeroPay =
+                  r.totalAmount != null &&
+                  Number(r.totalAmount) === 0 &&
+                  Number(r.paidAmount) === 0;
+                const stFinal = isZeroPay
+                  ? { label: '无需还款', color: 'var(--text-muted)' }
+                  : st;
                 const remain = Number(r.totalAmount) - Number(r.paidAmount);
                 const isMerged = isCustom && Number(r.principalAmount) === 0 && Number(r.interestAmount) === 0;
                 return (
@@ -1124,12 +1147,13 @@ export default function LoanDetail() {
                         color="primary"
                         fill="none"
                         style={{ marginLeft: 8 }}
-                        onClick={(e) => { e.stopPropagation(); setPaying(r); setPayAmount(String(Math.max(remain, 0))); }}
+                        onClick={(e) => { e.stopPropagation(); setPaying(r); setPayAmount(String(Math.max(remain, 0))); setPayDate(formatDate(new Date())); }}
                       >
                         还款
                       </Button>
                     )}
-                    {!isViewer && (r.status === 'paid' || r.status === 'partial') && r.dueDate.slice(0, 10) >= formatDate(new Date()) && (
+                    {/* 撤销：已还的期只要流水与计划不一致（提前还/计划被编辑）都可撤销 —— 只同步流水为计划值，已还状态不变 */}
+                    {!isViewer && r.status === 'paid' && r.diverged && (
                       <Button size="mini" fill="none" style={{ marginLeft: 8 }} onClick={(e) => { e.stopPropagation(); handleUndo(r); }}>
                         撤销
                       </Button>
@@ -1215,6 +1239,19 @@ export default function LoanDetail() {
           <div className="text-secondary" style={{ fontSize: 13, marginBottom: 16 }}>
             应还 ¥{paying ? formatMoney(Number(paying.totalAmount) - Number(paying.paidAmount)) : '0.00'}
           </div>
+          <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>还款日期</div>
+          <DatePicker
+            precision="day"
+            value={new Date(payDate)}
+            max={new Date()}
+            onConfirm={(v) => v && setPayDate(formatDate(v))}
+          >
+            {(value, actions) => (
+              <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px', marginBottom: 16, color: 'var(--text)' }}>
+                {value ? formatDate(value) : '选择日期'}
+              </div>
+            )}
+          </DatePicker>
           <Input
             type="number"
             placeholder="还款金额"

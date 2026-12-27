@@ -121,6 +121,6 @@ export class LoanController {
   ) {
     const loan = await this.loanService.findLoanEntity(id);
     await this.access.assertWritable(loan.ledgerId, user.id);
-    return this.loanService.undoRepayment(id, periodNo);
+    return this.loanService.undoRepayment(user.id, id, periodNo);
   }
 }

@@ -157,21 +157,22 @@ export default function ExpensePlanForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.startDate, form.periodAmount, form.termCount, form.unlimited, form.frequency, form.day, planTouched, isEdit]);
 
-  // 期数字段变化 → 已编辑过的计划也跟随增删行（保留已填内容）
+  // 期数字段变化 → 预览行数收敛到期数（保留已填内容；添加/删除计划会同步期数，此处不重复增删）
   const lastTermRef = useRef(form.termCount);
   useEffect(() => {
     if (isEdit || form.unlimited) { lastTermRef.current = form.termCount; return; }
     const prev = lastTermRef.current;
     lastTermRef.current = form.termCount;
     if (prev === form.termCount || !planTouched) return;
-    const before = Number(prev);
     const after = Number(form.termCount);
-    if (!before || !after || before < 1 || after < 1) return;
+    if (!after || after < 1) return;
+    // 以当前实际行数为基准增删，避免与「添加计划」插入的行重复叠加
     setPlanRows((rows) => {
-      if (after > before) {
+      const count = rows.length;
+      if (after > count) {
         // 增期：沿用最后一期的日期步进
         const step = UNIT_MONTHS[form.frequency] ?? 1;
-        return [...rows, ...Array.from({ length: after - before }, (_, k) => ({
+        return [...rows, ...Array.from({ length: after - count }, (_, k) => ({
           dueDate: dueDateOfUnit(rows[rows.length - 1]?.dueDate ?? form.startDate, step * (k + 1), Number(form.day) || 1),
           amount: '',
         }))];
@@ -191,6 +192,10 @@ export default function ExpensePlanForm() {
         if (parsed.rows?.length && parsed.termCount === form.termCount) {
           setPlanRows(parsed.rows);
           setPlanTouched(true);
+          // 自愈旧草稿：期数与实际预览行数不一致时，纠正期数
+          if (!form.unlimited && parsed.rows.length !== Number(form.termCount)) {
+            setForm((f) => ({ ...f, termCount: String(parsed.rows.length) }));
+          }
         }
       }
     } catch {
@@ -235,17 +240,17 @@ export default function ExpensePlanForm() {
       if (idx === -1) return [...prev, row];
       return [...prev.slice(0, idx), row, ...prev.slice(idx)];
     });
-    // 期数字段自动同步为实际预览行数（不限模式除外）
-    if (!form.unlimited) set('termCount', String(Number(form.termCount) + 1 || planRows.length + 1));
+    // 期数字段自动同步为实际预览行数（不限模式除外）；以当前行数为基准避免叠加
+    if (!form.unlimited) set('termCount', String(planRows.length + 1));
     setAddPlanVisible(false);
   };
-  // 删除预览行：期数字段自动同步
+  // 删除预览行：期数字字段同步为剩余行数
   const removePlanRow = (idx: number) => {
     setPlanTouched(true);
     setPlanRows((prev) => prev.filter((_, j) => j !== idx));
     if (!form.unlimited) {
-      const n = Number(form.termCount);
-      if (n > 1) set('termCount', String(n - 1));
+      const n = planRows.length - 1;
+      if (n > 0) set('termCount', String(n));
     }
   };
 

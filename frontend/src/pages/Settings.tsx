@@ -2,7 +2,7 @@ import { useContext, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Checkbox, ImageViewer, Input, List, NavBar, Popup, Stepper, Switch, Toast } from 'antd-mobile';
-import PopupChoice from '../components/PopupChoice';
+import SelectDropdown from '../components/SelectDropdown';
 import InlineEditName from '../components/InlineEditName';
 import PinPad from '../components/PinPad';
 import { Capacitor } from '@capacitor/core';
@@ -362,8 +362,7 @@ export default function Settings() {
           {setting?.pushEnabled && (
             <List.Item
               extra={
-                <PopupChoice
-                  title="提醒时间"
+                <SelectDropdown
                   value={setting?.remindTime ?? '08:00'}
                   options={[
                     { label: '08:00', value: '08:00' },
@@ -372,7 +371,6 @@ export default function Settings() {
                     { label: '20:00', value: '20:00' },
                   ]}
                   onChange={(v) => save({ remindTime: v })}
-                  getContainer={() => pageRef.current ?? document.body}
                   triggerStyle={{ padding: '6px 10px' }}
                 />
               }

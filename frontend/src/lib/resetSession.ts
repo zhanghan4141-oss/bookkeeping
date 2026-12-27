@@ -22,4 +22,9 @@ export function resetUserSession() {
   localStorage.removeItem('ledger-detail-period');
   localStorage.removeItem('bookkeeping-repayment-enddate');
   localStorage.removeItem('bookkeeping-loans-sort');
+  // 表单草稿（贷款/支出计划的名称、金额、期数等用户输入）
+  localStorage.removeItem('expenseForm:draft');
+  localStorage.removeItem('expenseForm:planDraft');
+  localStorage.removeItem('loanForm:draft');
+  localStorage.removeItem('loanForm:planDraft');
 }

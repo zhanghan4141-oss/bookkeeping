@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, DatePicker, Input, Modal, NavBar, Toast } from 'antd-mobile';
 import PopupChoice from '../components/PopupChoice';
+import SelectDropdown from '../components/SelectDropdown';
 import { loanApi } from '../api/loan';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { formatCardNo, formatDate, formatMoney, unformatCardNo } from '../lib/format';
@@ -243,26 +244,27 @@ export default function LoanForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.termMonths, form.startDate, form.repaymentDay, isCustom, isEdit, planTouched]);
 
-  // 期数字段变化 → 已编辑过的计划也跟随增删普通期（保留提前还款与已填内容）
+  // 期数字段变化 → 预览普通期行数收敛到期数（保留提前还款与已填内容；
+  // 添加/删除计划会同步期数，此处以当前普通期行数为基准避免重复叠加）
   const lastTermRef = useRef(form.termMonths);
   useEffect(() => {
     if (isEdit || !isCustom || !planTouched) { lastTermRef.current = form.termMonths; return; }
     const prev = lastTermRef.current;
     lastTermRef.current = form.termMonths;
     if (prev === form.termMonths) return;
-    const before = Number(prev);
     const after = Number(form.termMonths);
-    if (!before || !after || before < 1 || after < 1) return;
+    if (!after || after < 1 || after > 360) return;
     setPlanRows((rows) => {
       const periodRows = rows.filter((r) => r.kind === 'period');
       const prepayRows = rows.filter((r) => r.kind === 'prepay');
+      const periodCount = periodRows.length;
       let newPeriods: PlanRow[];
-      if (after > before) {
+      if (after > periodCount) {
         // 增期：在末尾补普通期（沿用相邻两期的月度步进）
         const last = periodRows[periodRows.length - 1];
         const step = periodRows.length >= 2 ? monthShift(periodRows[periodRows.length - 2].dueDate, last?.dueDate ?? form.startDate) : 1;
         const baseDate = last?.dueDate ?? form.startDate;
-        newPeriods = [...periodRows, ...Array.from({ length: after - before }, (_, k) => ({
+        newPeriods = [...periodRows, ...Array.from({ length: after - periodCount }, (_, k) => ({
           kind: 'period' as const,
           dueDate: dueDateOf(baseDate, step * (k + 1), Number(form.repaymentDay)),
           principal: '',
@@ -287,8 +289,6 @@ export default function LoanForm() {
 
   const setPlanRow = (idx: number, patch: Partial<PlanRow>) =>
     setPlanRows((prev) => prev.map((x, j) => (j === idx ? { ...x, ...patch } : x)));
-  const removePlanRow = (idx: number) =>
-    setPlanRows((prev) => prev.filter((_, j) => j !== idx));
   // 「添加计划」：弹窗输入日期/本金/利息，按日期插入到正确位置（不追加到末尾）
   const [addPlanVisible, setAddPlanVisible] = useState(false);
   const [addPlanDate, setAddPlanDate] = useState(formatDate(new Date()));
@@ -307,12 +307,28 @@ export default function LoanForm() {
     }
     setPlanTouched(true);
     setPlanRows((prev) => {
-      const row: PlanRow = { kind: 'prepay', dueDate: addPlanDate, principal: addPlanPrincipal, interest: addPlanInterest };
+      // 创建自定义贷款：添加的是普通期（第N期）正常计划，而非提前还款
+      const row: PlanRow = { kind: 'period', dueDate: addPlanDate, principal: addPlanPrincipal, interest: addPlanInterest };
       const idx = prev.findIndex((x) => x.dueDate > addPlanDate);
       if (idx === -1) return [...prev, row];
       return [...prev.slice(0, idx), row, ...prev.slice(idx)];
     });
+    // 期数字字段自动同步为实际普通期行数（创建自定义贷款）
+    if (!isEdit && isCustom) {
+      set('termMonths', String(planRows.filter((r) => r.kind === 'period').length + 1));
+    }
     setAddPlanVisible(false);
+  };
+
+  // 删除预览行：普通期删除时期数字字段同步（提前还款不计入期数）
+  const removePlanRow = (idx: number) => {
+    setPlanTouched(true);
+    const isPeriod = planRows[idx]?.kind === 'period';
+    setPlanRows((prev) => prev.filter((_, j) => j !== idx));
+    if (!isEdit && isCustom && isPeriod) {
+      const n = planRows.filter((r) => r.kind === 'period').length - 1;
+      if (n >= 1) set('termMonths', String(n));
+    }
   };
 
   const methodOptions = useMemo(() => {
@@ -385,10 +401,20 @@ export default function LoanForm() {
       }
       // 新建自定义贷款：提交页面上编辑好的计划（默认最后一期还本）
       if (!isEdit && isCustom && planRows.length > 0) {
+        // 普通期中未填金额的行按「最后一期还本」填充：最后一期本金 = 贷款本金，其余期 0
+        let lastPeriod: PlanRow | null = null;
+        for (const r of planRows) {
+          if (r.kind === 'period' && (!lastPeriod || r.dueDate >= lastPeriod.dueDate)) lastPeriod = r;
+        }
         payload.customPeriods = planRows.map((r) => ({
           kind: r.kind,
           dueDate: r.dueDate,
-          principal: Number(r.principal || 0),
+          principal:
+            r.kind === 'prepay'
+              ? Number(r.principal || 0)
+              : (r.principal ?? '').trim()
+                ? Number(r.principal)
+                : r === lastPeriod ? Number(form.principal) : 0,
           interest: Number(r.interest || 0),
         }));
       }
@@ -472,7 +498,7 @@ export default function LoanForm() {
 
           <div style={fieldWrap}>
             <div style={labelStyle}>还款方式</div>
-            <PopupChoice title="还款方式" value={form.method} options={methodOptions} onChange={(v) => set('method', v)} disabled={isEdit && isCustom} />
+            <SelectDropdown value={form.method} options={methodOptions} onChange={(v) => set('method', v)} disabled={isEdit && isCustom} />
           </div>
 
         {isEdit && isCustom && (
@@ -482,7 +508,7 @@ export default function LoanForm() {
         )}
         {isCustom && !isEdit && (
           <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8 }}>
-            默认最后一期还本，可直接编辑每期本金/利息，或点「添加计划」增加提前还款
+            默认最后一期还本，可直接编辑每期本金/利息，或点「添加计划」增加一期计划
           </div>
         )}
 
@@ -540,14 +566,12 @@ export default function LoanForm() {
                         )}
                       </DatePicker>
                     </div>
-                    {p.kind === 'prepay' && (
-                      <span
-                        onClick={() => { setPlanTouched(true); removePlanRow(i); }}
-                        style={{ fontSize: 16, color: 'var(--expense)', flexShrink: 0, padding: '0 2px', lineHeight: 1, cursor: 'pointer' }}
-                      >
-                        ×
-                      </span>
-                    )}
+                    <span
+                      onClick={() => { setPlanTouched(true); removePlanRow(i); }}
+                      style={{ fontSize: 16, color: 'var(--expense)', flexShrink: 0, padding: '0 2px', lineHeight: 1, cursor: 'pointer' }}
+                    >
+                      ×
+                    </span>
                   </div>
                   {/* 第二行：本金+利息同一行，左缘对齐日期输入框（与第一行错位） */}
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, paddingLeft: 70 }}>
@@ -622,7 +646,7 @@ export default function LoanForm() {
         <Modal
           visible={addPlanVisible}
           onClose={() => setAddPlanVisible(false)}
-          title="添加计划（提前还款）"
+          title="添加计划"
           content={
             <div style={{ paddingTop: 8 }}>
               <div className="text-secondary" style={{ fontSize: 12, marginBottom: 4 }}>日期</div>

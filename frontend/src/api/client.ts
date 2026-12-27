@@ -47,20 +47,27 @@ api.interceptors.response.use(
     const status = error.response?.status;
     const store = useAuthStore.getState();
 
-    // 401 且未重试过，尝试 refresh
-    if (status === 401 && !original?._retry && store.refreshToken) {
-      original._retry = true;
-      try {
-        const res = await axios.post(`${BASE_URL}/auth/refresh`, {
-          refreshToken: store.refreshToken,
-        });
-        const { accessToken, refreshToken, user } = res.data;
-        useAuthStore.getState().setAuth({ accessToken, refreshToken, user });
-        original.headers.Authorization = `Bearer ${accessToken}`;
-        return api(original);
-      } catch {
+    // 会话失效（携带令牌却收到 401）：先尝试 refresh 续期，失败则清除用户数据并回登录页
+    if (status === 401) {
+      if (store.accessToken && !original?._retry && store.refreshToken) {
+        original._retry = true;
+        try {
+          const res = await axios.post(`${BASE_URL}/auth/refresh`, {
+            refreshToken: store.refreshToken,
+          });
+          const { accessToken, refreshToken, user } = res.data;
+          useAuthStore.getState().setAuth({ accessToken, refreshToken, user });
+          original.headers.Authorization = `Bearer ${accessToken}`;
+          return api(original);
+        } catch {
+          // refresh 失败（refreshToken 也失效）→ 会话过期，清空数据
+          useAuthStore.getState().logout();
+        }
+      } else if (store.accessToken) {
+        // 有令牌但无法续期（无 refreshToken / 已重试过）→ 会话过期，清空数据
         useAuthStore.getState().logout();
       }
+      // 无令牌（如登录页输错密码）不触发登出
     }
     return Promise.reject(error);
   },
