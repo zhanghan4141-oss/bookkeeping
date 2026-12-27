@@ -4,8 +4,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
 import { TabActiveContext } from '../components/KeepAlive';
 import { ledgerApi } from '../api/ledger';
-import type { Ledger } from '../types';
+import { spaceApi } from '../api/space';
+import type { Ledger, UserSpace } from '../types';
 import { usePopupBack } from '../hooks/usePopupBack';
+import { SHARED_SPACE_ID, spaceMatches } from '../lib/space';
+import { invalidateFinancialData } from '../lib/invalidate';
 
 const ICON_OPTIONS = ['📒', '📕', '📗', '📘', '💰', '💳', '📁', '🏠', '🚗', '🛒', '💊', '🎓', '✈️', '🎁'];
 const COLOR_OPTIONS = ['#1677ff', '#52c41a', '#faad14', '#ff4d4f', '#722ed1', '#13c2c2', '#eb2f96', '#999999'];
@@ -15,6 +18,19 @@ const TYPE_LABEL: Record<string, string> = {
   loan: '贷款账本',
   custom: '自定义',
 };
+
+/** 内置分组顺序：默认空间 → 共享空间 → 我的空间（按创建顺序） */
+function groupName(id: string | null, spaces: UserSpace[]): string {
+  if (id === null) return '默认空间';
+  if (id === SHARED_SPACE_ID) return '共享空间';
+  return spaces.find((s) => s.id === id)?.name ?? '未命名空间';
+}
+
+function groupIcon(id: string | null, spaces: UserSpace[]): string {
+  if (id === null) return '📂';
+  if (id === SHARED_SPACE_ID) return '👥';
+  return spaces.find((s) => s.id === id)?.icon || '🗂️';
+}
 
 export default function LedgerManage() {
   const navigate = useNavigate();
@@ -37,10 +53,32 @@ export default function LedgerManage() {
     queryFn: async () => (await ledgerApi.list()).data as Ledger[],
   });
 
+  // 我的空间（账本管理按空间分组展示）
+  const { data: spaces = [] } = useQuery({
+    queryKey: ['spaces'],
+    queryFn: async () => (await spaceApi.list()).data as UserSpace[],
+  });
+  const safeSpaces = Array.isArray(spaces) ? spaces : [];
+
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['ledgers'] });
-    queryClient.invalidateQueries({ queryKey: ['ledger-summaries'] });
+    queryClient.invalidateQueries({ queryKey: ['spaces'] });
+    invalidateFinancialData(queryClient);
   };
+
+  // 空间分组：默认(null) → 共享(SHARED) → 我的空间；组内按创建序
+  const safeLedgers = Array.isArray(ledgers) ? ledgers : [];
+  const groupIds: (string | null)[] = [
+    null,
+    SHARED_SPACE_ID,
+    ...safeSpaces.map((s) => s.id),
+  ];
+  const groups = groupIds.map((gid) => ({
+    id: gid,
+    name: groupName(gid, safeSpaces),
+    icon: groupIcon(gid, safeSpaces),
+    ledgers: safeLedgers.filter((l) => spaceMatches(l, gid)),
+  }));
 
   const openEdit = (l: Ledger) => {
     setEditing(l);
@@ -99,54 +137,77 @@ export default function LedgerManage() {
       </NavBar>
 
       <div style={{ padding: 16 }}>
-        <List style={{ borderRadius: 12, overflow: 'hidden' }}>
-          {ledgers.map((l) => {
-            const isOwner = l.role === 'owner';
-            return (
-              <List.Item
-                key={l.id}
-                prefix={<span style={{ fontSize: 24, marginRight: 8 }}>{l.icon || '📒'}</span>}
-                description={
-                  `${TYPE_LABEL[l.type] ?? l.type}${(l.memberCount ?? 1) > 1 ? ` · 👥 ${l.memberCount}` : ''}`
-                }
-                extra={
-                  isOwner ? (
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <Button
-                        size="mini"
-                        fill="outline"
-                        color="primary"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEdit(l);
-                        }}
-                      >
-                        编辑
-                      </Button>
-                      <Button
-                        size="mini"
-                        fill="none"
-                        color="danger"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDelete(l);
-                        }}
-                      >
-                        删除
-                      </Button>
-                    </div>
-                  ) : (
-                    <span className="text-secondary" style={{ fontSize: 12 }}>共享账本</span>
-                  )
-                }
+        {groups.map((g) => {
+          if (g.ledgers.length === 0) return null;
+          return (
+            <div key={g.id ?? '__default__'} style={{ marginBottom: 20 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  marginBottom: 8,
+                  fontWeight: 600,
+                  fontSize: 13,
+                }}
               >
-                <span className="truncate" style={{ display: 'block', color: l.color || undefined }}>{l.name}</span>
-              </List.Item>
-            );
-          })}
-        </List>
+                <span style={{ fontSize: 16 }}>{g.icon}</span>
+                <span>{g.name}</span>
+                <span className="text-secondary" style={{ fontSize: 12 }}>
+                  {g.ledgers.length} 个
+                </span>
+              </div>
+              <List style={{ borderRadius: 12, overflow: 'hidden' }}>
+                {g.ledgers.map((l) => {
+                  const isOwner = l.role === 'owner';
+                  return (
+                    <List.Item
+                      key={l.id}
+                      prefix={<span style={{ fontSize: 24, marginRight: 8 }}>{l.icon || '📒'}</span>}
+                      description={
+                        `${TYPE_LABEL[l.type] ?? l.type}${(l.memberCount ?? 1) > 1 ? ` · 👥 ${l.memberCount}` : ''}`
+                      }
+                      extra={
+                        isOwner ? (
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <Button
+                              size="mini"
+                              fill="outline"
+                              color="primary"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEdit(l);
+                              }}
+                            >
+                              编辑
+                            </Button>
+                            <Button
+                              size="mini"
+                              fill="none"
+                              color="danger"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDelete(l);
+                              }}
+                            >
+                              删除
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-secondary" style={{ fontSize: 12 }}>共享账本</span>
+                        )
+                      }
+                    >
+                      <span className="truncate" style={{ display: 'block', color: l.color || undefined }}>{l.name}</span>
+                    </List.Item>
+                  );
+                })}
+              </List>
+            </div>
+          );
+        })}
 
-        {ledgers.length === 0 && (
+        {safeLedgers.length === 0 && (
           <div className="text-secondary" style={{ textAlign: 'center', padding: 20 }}>
             暂无账本
           </div>
