@@ -338,36 +338,48 @@ export class ImportExportService {
       });
     }
 
-    // 随手记格式：按「类型:类别名」自动创建缺失类（同名类别复用，不重复创建；跨一级分类的同名二级也合并）
-    let createdCategories = 0;
-    if (isSuiShouJi) {
-      const missingKeys = new Set(rows.map((r) => r.categoryKey));
-      for (const key of missingKeys) {
-        if (categoryByName.has(key)) continue;
-        const [type, name] = key.split(':');
-        const created = await this.prisma.category.create({
-          data: { ledgerId, name, type, sortOrder: 0 },
-        });
-        categoryByName.set(key, created);
-        createdCategories++;
-      }
-    }
-
-    if (rows.length > 0) {
-      await this.prisma.transaction.createMany({
-        data: rows.map((r) => ({
-          ledgerId,
-          userId,
-          type: r.type,
-          categoryId: categoryByName.get(r.categoryKey)?.id ?? null,
-          amount: new Prisma.Decimal(r.amount),
-          note: r.note,
-          occurredAt: r.occurredAt,
-        })),
+    // 全有或全无：只要有任意一行有问题，整体失败，不写入任何流水/类别，
+    // 并列明错误行让用户修正后重新导入
+    if (errors.length > 0) {
+      throw new BadRequestException({
+        message: `导入失败：${errors.length} 行数据有误，未导入任何数据。请修正这些行后重新导入`,
+        errors: errors.slice(0, 100),
       });
     }
 
-    return { successCount: rows.length, createdCategories, errors };
+    // 写入期：类别创建 + 流水插入在同一事务内，中途出错整体回滚
+    return await this.prisma.$transaction(async (tx) => {
+      // 随手记格式：按「类型:类别名」自动创建缺失类（同名类别复用，不重复创建；跨一级分类的同名二级也合并）
+      let createdCategories = 0;
+      if (isSuiShouJi) {
+        const missingKeys = new Set(rows.map((r) => r.categoryKey));
+        for (const key of missingKeys) {
+          if (categoryByName.has(key)) continue;
+          const [type, name] = key.split(':');
+          const created = await tx.category.create({
+            data: { ledgerId, name, type, sortOrder: 0 },
+          });
+          categoryByName.set(key, created);
+          createdCategories++;
+        }
+      }
+
+      if (rows.length > 0) {
+        await tx.transaction.createMany({
+          data: rows.map((r) => ({
+            ledgerId,
+            userId,
+            type: r.type,
+            categoryId: categoryByName.get(r.categoryKey)?.id ?? null,
+            amount: new Prisma.Decimal(r.amount),
+            note: r.note,
+            occurredAt: r.occurredAt,
+          })),
+        });
+      }
+
+      return { successCount: rows.length, createdCategories, errors: [] };
+    });
   }
 
   /** 导出贷款还款计划 */

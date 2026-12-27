@@ -17,6 +17,7 @@ import { usePopupBack } from '../hooks/usePopupBack';
 import { useStuck } from '../hooks/useStuck';
 import {
   Button,
+  CenterPopup,
   DatePicker,
   NavBar,
   Popup,
@@ -162,6 +163,8 @@ export default function LedgerDetail() {
   const [importResult, setImportResult] = useState<{
     successCount: number;
     errors: { row: number; message: string }[];
+    failed?: boolean;
+    reason?: string;
   } | null>(null);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [copying, setCopying] = useState<Transaction | null>(null);
@@ -393,18 +396,29 @@ export default function LedgerDetail() {
     const form = new FormData();
     form.append('file', file);
     try {
-      const res = await fetch(`/api/ledgers/${id}/transactions/import`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${localStorage.getItem('bookkeeping-auth') ? JSON.parse(localStorage.getItem('bookkeeping-auth')!).state.accessToken : ''}` },
-        body: form,
+      // 必须走 api 实例：Capacitor App 内 origin 是 https://localhost，
+      // 裸 fetch 相对路径会打在本地 webview，永远到不了生产服务器
+      const res = await api.post(`/ledgers/${id}/transactions/import`, form, {
+        timeout: 120000,
       });
-      const data = await res.json();
-      setImportResult(data);
+      const data = res.data;
+      setImportResult({ ...data, failed: false, reason: '' });
       if (!data.errors?.length) {
         refreshAll();
       }
     } catch (e: any) {
-      Toast.show({ content: e.response?.data?.message ?? '导入失败' });
+      // 全有或全无：单行有误则整体失败，展示后端返回的具体错误行
+      const body = e.response?.data;
+      const errors = body?.errors ?? [];
+      setImportResult({
+        successCount: 0,
+        errors,
+        failed: true,
+        reason: body?.message ?? '导入失败，未导入任何数据',
+      });
+      if (errors.length === 0) {
+        Toast.show({ content: body?.message ?? '导入失败' });
+      }
     }
   };
 
@@ -1336,13 +1350,13 @@ export default function LedgerDetail() {
         onClose={() => setCopying(null)}
       />
 
-      {/* 导入流水弹窗 */}
-      <Popup
+      {/* 导入流水弹窗（居中） */}
+      <CenterPopup
         visible={showImport}
         onMaskClick={() => setShowImport(false)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -1367,10 +1381,16 @@ export default function LedgerDetail() {
 
           {importResult && (
             <div style={{ marginTop: 12 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>
-                成功 {importResult.successCount} 笔
-                {importResult.errors.length > 0 ? `，失败 ${importResult.errors.length} 笔` : ''}
-              </div>
+              {importResult.failed ? (
+                <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6, color: 'var(--expense)' }}>
+                  {importResult.reason ?? '导入失败，未导入任何数据'}
+                </div>
+              ) : (
+                <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>
+                  成功 {importResult.successCount} 笔
+                  {importResult.errors.length > 0 ? `，失败 ${importResult.errors.length} 笔` : ''}
+                </div>
+              )}
               {importResult.errors.length > 0 && (
                 <div style={{ maxHeight: '40vh', overflowY: 'auto' }}>
                   {importResult.errors.map((e, i) => (
@@ -1383,7 +1403,7 @@ export default function LedgerDetail() {
             </div>
           )}
         </div>
-      </Popup>
+      </CenterPopup>
     </div>
   );
 }
