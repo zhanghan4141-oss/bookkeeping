@@ -23,6 +23,7 @@ import {
   Popup,
   PullToRefresh,
   SearchBar,
+  SpinLoading,
   SwipeAction,
   Toast,
 } from 'antd-mobile';
@@ -160,6 +161,7 @@ export default function LedgerDetail() {
   }>({ income: [], expense: [], transfer: [] });
   const [batchModifyTxSummary, setBatchModifyTxSummary] = useState<{ income: string; expense: string }>({ income: '', expense: '' });
   const [showImport, setShowImport] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{
     successCount: number;
     errors: { row: number; message: string }[];
@@ -395,6 +397,7 @@ export default function LedgerDetail() {
   const handleImportFile = async (file: File) => {
     const form = new FormData();
     form.append('file', file);
+    setImporting(true);
     try {
       // 必须走 api 实例：Capacitor App 内 origin 是 https://localhost，
       // 裸 fetch 相对路径会打在本地 webview，永远到不了生产服务器
@@ -419,6 +422,8 @@ export default function LedgerDetail() {
       if (errors.length === 0) {
         Toast.show({ content: body?.message ?? '导入失败' });
       }
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -1358,7 +1363,7 @@ export default function LedgerDetail() {
         disableBodyScroll={isActive}
         bodyStyle={{ borderRadius: 12 }}
       >
-        <div style={{ padding: 16 }}>
+        <div style={{ padding: 16, position: 'relative' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <Button size="mini" fill="outline" onClick={downloadTemplate}>下载模板</Button>
             <div style={{ fontWeight: 600, fontSize: 16 }}>导入流水</div>
@@ -1378,6 +1383,26 @@ export default function LedgerDetail() {
           <Button block color="primary" onClick={() => fileRef.current?.click()}>
             选择 Excel 文件上传
           </Button>
+
+          {importing && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                background: 'rgba(0,0,0,0.05)',
+                display: 'flex',
+                justifyContent: 'center',
+                alignItems: 'center',
+                zIndex: 10,
+              }}
+            >
+              <SpinLoading style={{ fontSize: 24, color: 'var(--primary)' }} />
+              <div style={{ fontSize: 14, fontWeight: 600, marginLeft: 8 }}>正在导入...</div>
+            </div>
+          )}
 
           {importResult && (
             <div style={{ marginTop: 12 }}>
