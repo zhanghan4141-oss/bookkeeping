@@ -21,6 +21,11 @@ interface OAuthClientConfig {
   redirectUris: string[];
 }
 
+/** OAUTH_ISSUER：OAuth 服务器标识（与 main.ts 元数据一致）。授权回跳须携带 iss（RFC 9207）。 */
+function issUrl(): string {
+  return process.env.OAUTH_ISSUER ?? 'https://bookkeeping.zhangyuning.xyz';
+}
+
 /** 解析 env OAUTH_CLIENTS（JSON 数组：精确 client_id → redirectUris 注册表） */
 function clientsFromEnv(): OAuthClientConfig[] {
   const raw = process.env.OAUTH_CLIENTS;
@@ -222,6 +227,8 @@ export class McpOAuthService {
     const sep = input.redirectUri.includes('?') ? '&' : '?';
     let redirect = `${input.redirectUri}${sep}code=${code}`;
     if (input.state) redirect += `&state=${input.state}`;
+    // RFC 9207：授权响应携带 iss，等于 authorization server issuer（Claude Code v2.1.323+ 校验）
+    redirect += `&iss=${encodeURIComponent(issUrl())}`;
     return { redirectUri: redirect };
   }
 

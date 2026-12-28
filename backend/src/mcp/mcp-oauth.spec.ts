@@ -138,6 +138,8 @@ describe('McpOAuthService.confirm', () => {
     });
     expect(out.redirectUri).toContain('code=');
     expect(out.redirectUri).toContain('state=abc123');
+    // RFC 9207：授权回跳须携带 iss，等于 authorization server issuer
+    expect(out.redirectUri).toContain(`iss=${encodeURIComponent('https://bookkeeping.zhangyuning.xyz')}`);
     expect(out.redirectUri.startsWith(REDIRECT + '?')).toBe(true);
   });
 

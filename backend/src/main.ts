@@ -57,7 +57,7 @@ async function bootstrap() {
         code_challenge_methods_supported: ['S256'],
         scopes_supported: SCOPES,
         token_endpoint_auth_methods_supported: ['none'],
-        authorization_response_iss_parameter_supported: false,
+        authorization_response_iss_parameter_supported: true,
       }),
     );
   }
