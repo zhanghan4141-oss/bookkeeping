@@ -22,10 +22,10 @@ export interface TokenRequestDto {
   client_id?: string;
 }
 
-/** RFC 7591 动态客户端注册请求（MCP Remote 客户端首次连接） */
+/** RFC 7591 动态客户端注册请求（MCP Remote 客户端首次连接）。token_endpoint_auth_method 规范为数组，兼容字符串。 */
 export interface RegisterClientDto {
   client_name?: string;
   redirect_uris: string[];
   grant_types?: string[];
-  token_endpoint_auth_method?: string;
+  token_endpoint_auth_method?: string | string[];
 }

@@ -122,12 +122,15 @@ export class McpOAuthService {
     client_name?: string;
     redirect_uris: string[];
     grant_types?: string[];
-    token_endpoint_auth_method?: string;
+    token_endpoint_auth_method?: string | string[];
   }): Promise<Record<string, unknown>> {
-    if (
-      input.token_endpoint_auth_method !== undefined &&
-      input.token_endpoint_auth_method !== 'none'
-    ) {
+    const authMethods = Array.isArray(input.token_endpoint_auth_method)
+      ? input.token_endpoint_auth_method
+      : input.token_endpoint_auth_method !== undefined
+        ? [input.token_endpoint_auth_method]
+        : [];
+    // RFC 7591：token_endpoint_auth_method 为数组；兼容字符串形式。仅允许 none（PKCE 公开客户端）
+    if (authMethods.length > 0 && !authMethods.every((m) => m === 'none')) {
       throw new BadRequestException('仅支持 token_endpoint_auth_method=none（PKCE 公开客户端）');
     }
     if (input.grant_types && !input.grant_types.includes('authorization_code')) {

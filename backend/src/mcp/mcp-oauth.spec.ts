@@ -66,6 +66,26 @@ describe('McpOAuthService.registerClient / 动态客户端', () => {
     expect(out.token_endpoint_auth_method).toContain('none');
   });
 
+  test('兼容 RFC 7591 数组形式的 token_endpoint_auth_method（客户端实际发送 ["none"]）', async () => {
+    const { svc } = makeService();
+    const out = await svc.registerClient({
+      redirect_uris: ['http://127.0.0.1:41415/callback'],
+      token_endpoint_auth_method: ['none'],
+    });
+    expect(out.client_id).toBeTruthy();
+    expect(out.token_endpoint_auth_method).toEqual(['none']);
+  });
+
+  test('兼容数组内含非 none 的 token_endpoint_auth_method 拒绝', async () => {
+    const { svc } = makeService();
+    await expect(
+      svc.registerClient({
+        redirect_uris: ['http://127.0.0.1:41415/callback'],
+        token_endpoint_auth_method: ['none', 'client_secret_basic'],
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   test('拒绝非 none 的 token_endpoint_auth_method', async () => {
     const { svc } = makeService();
     await expect(
