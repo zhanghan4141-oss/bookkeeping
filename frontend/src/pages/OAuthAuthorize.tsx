@@ -87,9 +87,20 @@ export default function OAuthAuthorize() {
       {!accessToken ? (
         <>
           <div className="text-secondary" style={{ fontSize: 13, marginBottom: 16 }}>
-            请先登录。登录完成后，回到 AI 助手重新发起授权。
+            请先登录。登录完成后会自动回到授权页继续授权。
           </div>
-          <Button block color="primary" onClick={() => navigate('/login')}>去登录</Button>
+          <Button
+            block
+            color="primary"
+            onClick={() =>
+              navigate('/login', {
+                state: { from: location.pathname + location.search },
+                replace: true,
+              })
+            }
+          >
+            去登录
+          </Button>
         </>
       ) : (
         <>

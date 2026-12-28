@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Button, Checkbox, Form, Input, Toast } from 'antd-mobile';
 import { Capacitor } from '@capacitor/core';
 import { authApi } from '../api/auth';
@@ -98,6 +98,14 @@ const EyeOffIcon = () => (
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+  // 登录后可回跳的目标（OAuth 授权页：登录后自动回到授权流程保留参数）
+  const returnTarget = useMemo(() => {
+    const from = location.state?.from as any;
+    if (typeof from === 'string' && from) return from;
+    if (from && typeof from === 'object' && from.pathname) return from.pathname + (from.search ?? '');
+    return '';
+  }, [location]);
   const setAuth = useAuthStore((s) => s.setAuth);
   const [isRegister, setIsRegister] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -223,7 +231,8 @@ export default function Login() {
         setSavedPasswords(savePassword(values.email, values.password));
       }
       Toast.show({ content: isRegister ? '注册成功' : '登录成功' });
-      navigate('/ledgers', { replace: true });
+      // 登录成功后回跳：若来自 OAuth 授权页（登录前点击“去登录”），回到 /oauth/authorize 继续授权流程并恢复状态参数
+      navigate(returnTarget || '/ledgers', { replace: true });
     } catch (e: any) {
       Toast.show({ content: e.response?.data?.message ?? e.message ?? '操作失败' });
     } finally {
