@@ -167,7 +167,8 @@ export class McpOAuthService {
       client_id_issued_at: Math.floor(Date.now() / 1000),
       redirect_uris: uris,
       grant_types: ['authorization_code'],
-      token_endpoint_auth_method: ['none'],
+      // RFC 7591 客户端元数据中 token_endpoint_auth_method 是字符串；Claude Code SDK 校验注册响应期望字符串
+      token_endpoint_auth_method: 'none',
     };
   }
 

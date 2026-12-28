@@ -63,7 +63,7 @@ describe('McpOAuthService.registerClient / 动态客户端', () => {
     });
     expect(out.client_id).toBeTruthy();
     expect(out.redirect_uris).toEqual(['https://claude.ai/oauth/callback']);
-    expect(out.token_endpoint_auth_method).toContain('none');
+    expect(out.token_endpoint_auth_method).toBe('none');
   });
 
   test('兼容 RFC 7591 数组形式的 token_endpoint_auth_method（客户端实际发送 ["none"]）', async () => {
@@ -73,7 +73,7 @@ describe('McpOAuthService.registerClient / 动态客户端', () => {
       token_endpoint_auth_method: ['none'],
     });
     expect(out.client_id).toBeTruthy();
-    expect(out.token_endpoint_auth_method).toEqual(['none']);
+    expect(out.token_endpoint_auth_method).toBe('none');
   });
 
   test('兼容数组内含非 none 的 token_endpoint_auth_method 拒绝', async () => {
