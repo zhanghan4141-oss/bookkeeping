@@ -81,6 +81,21 @@ describe('McpOAuthService.registerClient / 动态客户端', () => {
     await expect(svc.registerClient({ redirect_uris: [] })).rejects.toThrow(BadRequestException);
   });
 
+  test('允许本地回环 redirect_uri（Claude Code 原生回调）', async () => {
+    const { svc } = makeService();
+    const out = await svc.registerClient({
+      redirect_uris: ['http://localhost:5173/oauth/redirect'],
+    });
+    expect(out.client_id).toBeTruthy();
+  });
+
+  test('非 https 且非回环 redirect_uri 拒绝', async () => {
+    const { svc } = makeService();
+    await expect(
+      svc.registerClient({ redirect_uris: ['http://example.com/cb'] }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   test('动态 client_id：已注册 redirect 允许、未注册拒绝', async () => {
     const { svc, prisma } = makeService();
     prisma.mcpOAuthClient.findUnique = async ({ where }: any) =>

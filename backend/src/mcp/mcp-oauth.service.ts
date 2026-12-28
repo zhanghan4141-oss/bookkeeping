@@ -34,14 +34,14 @@ function clientsFromEnv(): OAuthClientConfig[] {
 }
 
 /**
- * 解析 URL 的 host + scheme；无效 URL 返回 null
+ * 解析 URL 的 host（不含端口）+ scheme；无效 URL 返回 null
  */
 function parseUrl(u: string): { host: string; scheme: string } | null {
   try {
     const p = new URL(u);
     const scheme = p.protocol.replace(':', '');
     if (scheme !== 'http' && scheme !== 'https') return null;
-    return { host: p.host, scheme };
+    return { host: p.hostname, scheme };
   } catch {
     return null;
   }
@@ -137,14 +137,13 @@ export class McpOAuthService {
     if (uris.length === 0) {
       throw new BadRequestException('redirect_uris 不能为空');
     }
+    // 动态注册允许 native 客户端本地回环回调（RFC 8252 §7.3：localhost），其余必须 https
+    const LOOPBACK = ['localhost', '127.0.0.1', '::1'];
     for (const u of uris) {
       const p = parseUrl(u);
-      const allowLocal = this.allowLocalhost();
-      if (!p || (p.scheme !== 'https' && !(allowLocal && p.host === 'localhost'))) {
+      if (!p) throw new BadRequestException(`redirect_uri 无效：${u}`);
+      if (!LOOPBACK.includes(p.host) && p.scheme !== 'https') {
         throw new BadRequestException(`redirect_uri 必须是 https：${u}`);
-      }
-      if (p.host === 'localhost' && !allowLocal) {
-        throw new BadRequestException('拒绝 localhost redirect_uri');
       }
     }
     const clientId = randomBytes(16).toString('base64url');
