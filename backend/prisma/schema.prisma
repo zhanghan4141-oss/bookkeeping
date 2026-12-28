@@ -25,6 +25,7 @@ model User {
   spaces            UserSpace[]
   ledgerSpaces      LedgerSpace[]
   mcpAgentTokens    McpAgentToken[]
+  mcpOauthRecords   McpOAuthRecord[]
 }
 
 // 账本
@@ -296,6 +297,30 @@ model McpAgentToken {
   createdAt  DateTime  @default(now())
   revokedAt  DateTime?
   lastUsedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// OAuth 2.1（阶段二）：授权记录。一次性授权码 → access token（短短期）。
+// access token 同样 bk_ 前缀，内部「userId + scopes」语义与 Agent Token 一致并存。
+model McpOAuthRecord {
+  id             String    @id @default(cuid())
+  userId         String
+  clientId       String                // 客户端标识（域名形式，来自 Client ID 元数据文档）
+  redirectUri    String                // 授权后跳转地址（精确匹配注册）
+  scope          String                // 授权 scope（read/write/admin 档）
+  state          String?               // 客户端 state（授权时绑定，跳转回传校验）
+  codeChallenge  String?               // PKCE S256 挑战值（token 阶段比对 code_verifier）
+  codeHash       String?   @unique     // 一次性授权码 sha256（明文仅一次）
+  codeExpiresAt  DateTime?
+  codeUsedAt     DateTime?
+  tokenHash      String?   @unique     // access token sha256
+  tokenExpiresAt DateTime?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

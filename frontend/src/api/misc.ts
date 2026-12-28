@@ -58,3 +58,9 @@ export const mcpTokensApi = {
     }),
   revoke: (id: string) => api.delete(`/mcp-tokens/${id}`),
 };
+
+/** OAuth 阶段二：授权确认（前端授权页同意后调用，返回带 code/state 的跳转 URL） */
+export const mcpOAuthApi = {
+  confirm: (data: Record<string, unknown>) =>
+    api.post<{ data: { redirectUri: string } }>('/mcp/oauth/confirm', data),
+};

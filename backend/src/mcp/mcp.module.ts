@@ -12,6 +12,8 @@ import { TransactionModule } from '../transaction/transaction.module.js';
 import { McpController } from './mcp.controller.js';
 import { McpAuthService } from './mcp-auth.service.js';
 import { McpAuditService } from './mcp-audit.service.js';
+import { McpOAuthController } from './mcp-oauth.controller.js';
+import { McpOAuthService } from './mcp-oauth.service.js';
 import { McpRateLimitService } from './mcp-rate-limit.service.js';
 import { McpServerBuilder } from './mcp-server-builder.js';
 import { McpTokensController } from './mcp-tokens.controller.js';
@@ -30,10 +32,11 @@ import { McpTokensService } from './mcp-tokens.service.js';
     SpaceModule,
     ImportExportModule,
   ],
-  controllers: [McpController, McpTokensController],
+  controllers: [McpController, McpTokensController, McpOAuthController],
   providers: [
     McpAuthService,
     McpAuditService,
+    McpOAuthService,
     McpRateLimitService,
     McpServerBuilder,
     McpTokensService,

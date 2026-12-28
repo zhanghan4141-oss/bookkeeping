@@ -8,10 +8,24 @@ import {
   SCOPE_READ,
   SCOPE_WRITE,
   SCOPES_ADMIN,
+  SCOPES_READ,
+  SCOPES_WRITE,
 } from './mcp.types.js';
 import { McpAuthError } from './mcp.errors.js';
 import { hashToken } from './mcp.token.js';
 import { McpRateLimitService } from './mcp-rate-limit.service.js';
+
+/** OAuth 单档 scope → scope 数组（渐进语义：read ⊂ write ⊂ admin） */
+function scopesFromOauth(scope: string): string[] {
+  switch (scope) {
+    case SCOPE_ADMIN:
+      return SCOPES_ADMIN;
+    case SCOPE_WRITE:
+      return SCOPES_WRITE;
+    default:
+      return SCOPES_READ;
+  }
+}
 
 /**
  * MCP 鉴权（阶段一快速上线：Bearer token 两种来源）
@@ -57,22 +71,31 @@ export class McpAuthService {
     const row = await this.prisma.mcpAgentToken.findFirst({
       where: { tokenHash: hashToken(token), revokedAt: null },
     });
-    if (!row) return null;
-    // 更新最后使用时间（失败不影响校验）
-    try {
-      await this.prisma.mcpAgentToken.update({
-        where: { id: row.id },
-        data: { lastUsedAt: new Date() },
-      });
-    } catch {
-      /* ignore */
+    if (row) {
+      // 更新最后使用时间（失败不影响校验）
+      try {
+        await this.prisma.mcpAgentToken.update({
+          where: { id: row.id },
+          data: { lastUsedAt: new Date() },
+        });
+      } catch {
+        /* ignore */
+      }
+      const scopes = Array.isArray(row.scopes)
+        ? (row.scopes as string[])
+        : typeof row.scopes === 'string'
+          ? JSON.parse(row.scopes as string)
+          : [];
+      return { userId: row.userId, scopes };
     }
-    const scopes = Array.isArray(row.scopes)
-      ? (row.scopes as string[])
-      : typeof row.scopes === 'string'
-        ? JSON.parse(row.scopes as string)
-        : [];
-    return { userId: row.userId, scopes };
+    // OAuth 阶段二：短短期 access token（同 bk_ 前缀，未过期）
+    const oauth = await this.prisma.mcpOAuthRecord.findFirst({
+      where: { tokenHash: hashToken(token), tokenExpiresAt: { gt: new Date() } },
+    });
+    if (oauth) {
+      return { userId: oauth.userId, scopes: scopesFromOauth(oauth.scope) };
+    }
+    return null;
   }
 
   /**

@@ -236,13 +236,14 @@ Claude 接入（用户侧配置示例，写入方案附录）：
 }
 ```
 
-### 5.2 阶段二：OAuth 2.1（规范路径，M4 起）
+### 5.2 阶段二：OAuth 2.1（规范路径，已落地）
 
-- 端点：`/.well-known/oauth-protected-resource`、`oauth-authorization-server`、`/api/mcp/oauth/authorize`、`/token`；
-- PKCE 强制；`state` 单次 + 短过期；`redirect_uri` 精确匹配注册；
-- scope 沿用 5.1 三档；授权页复用现有登录态（已登录直接走同意页）；
-- 支持 `Client ID Metadata Documents`（域名校验 `zhangyuning.xyz`），拒绝 localhost redirect 高阶风险页提示；
-- Agent Token 与 OAuth 并存：OAuth token 也是 `bk_` 同 scope 语义，内部均为「userId + scopes」解析。
+- 端点：`/.well-known/oauth-protected-resource`、`oauth-authorization-server`（backend Express 直接承载，域根）、`/api/mcp/oauth/confirm`（登录态授权确认）、`/api/mcp/oauth/token`（换 access token）；
+- PKCE S256 强制（confirm 存 code_challenge，token 阶段比对 code_verifier）；授权码一次性（codeUsedAt）+ 10 分钟过期；`state` 授权时绑定、跳转回传；
+- scope 沿用 5.1 三档（完整值 `bookkeeping:read/write/admin`）；授权页为前端 `/oauth/authorize`（复用现有登录态：未登录引导登录，已登录直接同意页）；
+- 客户端校验：env `OAUTH_CLIENTS` 精确注册（client_id → redirectUris），未配置时宽松域名校验（client_id 域 == redirect_uri 域，拒绝 localhost/非 https redirect）；
+- access token 复用 `bk_` 前缀（`McpOAuthRecord` 表），默认 1 天 TTL（`OAUTH_TOKEN_TTL_SECONDS`），与 Agent Token 并存：`resolveAuthorization` 先查 `McpAgentToken` 再查未过期 OAuth 记录；
+- 部署：`.well-known` 由 frontend 容器 nginx 反代到 backend（frontend/nginx.conf），宿主机 nginx 零改动。
 
 ---
 
@@ -277,7 +278,7 @@ Claude 接入（用户侧配置示例，写入方案附录）：
 - MCP 路由 `POST/GET /api/mcp` 与现有 `/api/*` 同路径族，**前端容器 nginx 已把 `/api` 全量转给 backend**，无需改动 nginx/容器/deploy.yml；
 - 只需在 `backend` 内新增模块并随现有镜像构建（deploy.yml 自动触发，push master 即部署）；
 - 生产验证：`curl -s https://bookkeeping.zhangyuning.xyz/api/mcp`（POST initialize 握手）返回协议响应；
-- 阶段二 OAuth 的 `/.well-known/*` 需挂在域根：宿主机 nginx 加两行（或单独子路径），届时更新 `deploy/nginx-bookkeeping.conf`。
+- 阶段二 OAuth 的 `/.well-known/oauth-*` 由 backend 直接承载（Express 顶层路由，GlobalPrefix 之外），frontend 容器 nginx 已加 `location ~ ^/\.well-known/oauth-(protected-resource|authorization-server)$` 反代 → backend：宿主机 nginx 零改动。
 
 ---
 

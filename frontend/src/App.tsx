@@ -25,6 +25,7 @@ import Members from './pages/Members';
 import LedgerManage from './pages/LedgerManage';
 import AuditLogs from './pages/AuditLogs';
 import McpTokens from './pages/McpTokens';
+import OAuthAuthorize from './pages/OAuthAuthorize';
 import ExpensePlans from './pages/ExpensePlans';
 import ExpensePlanDetail from './pages/ExpensePlanDetail';
 import ExpensePlanForm from './pages/ExpensePlanForm';
@@ -140,6 +141,7 @@ export default function App() {
           <Route path="settings/audit-logs" element={<AuditLogs />} />
           <Route path="settings/mcp-tokens" element={<McpTokens />} />
         </Route>
+        <Route path="/oauth/authorize" element={<OAuthAuthorize />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <GlobalLoading />
