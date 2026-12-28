@@ -9,17 +9,41 @@
 |---|---|
 | 端点 | `https://bookkeeping.zhangyuning.xyz/api/mcp` |
 | 传输 | [Streamable HTTP](https://modelcontextprotocol.io)（POST + GET 支持） |
-| 鉴权 | `Authorization: Bearer <token>`（Agent Token `bk_…` 或应用 JWT） |
+| 鉴权 | 两种并存：**OAuth 2.1 + PKCE**（免 token，走授权页）或 Agent Token `bk_…`（`Authorization: Bearer`） |
+| 资源发现 | `/.well-known/oauth-protected-resource`、`/.well-known/oauth-authorization-server`（域根） |
 | 生产环境 | 宿主 nginx → frontend 容器反代，走 `/api/mcp` 无需额外配置 |
 | 本地调试 | `http://localhost:3001/api/mcp`（后端 dev，配 vite proxy） |
 
 > **dev 提示**：本地后端默认 3001 端口，前端 vite 已代理 `/api → 127.0.0.1:3001`。
 
-## 2. 快速接入（Claude Desktop）
+## 2. 接入方式（二选一）
+
+### 方式 A：OAuth 2.1（推荐，无需手动 token）
+
+客户端按 [MCP Remote Server OAuth](https://modelcontextprotocol.io) 流程接入——**只填服务 URL，不填任何 token**：
+
+```json
+{
+  "mcpServers": {
+    "bookkeeping": {
+      "url": "https://bookkeeping.zhangyuning.xyz/api/mcp"
+    }
+  }
+}
+```
+
+客户端首次连接会：
+1. 读 `/.well-known/oauth-*` 发现授权端点；
+2. 跳转到 `https://bookkeeping.zhangyuning.xyz/oauth/authorize`（已登录账号 → 同意页，展示权限 + 「同意/拒绝」）；
+3. 同意后带 `code`+`state` 回到回调，客户端自动用 PKCE `code_verifier` 换 access token（`bk_…`，默认 1 天有效）。
+
+支持任意登录账号，无需提前创建 token；浏览器内授权即完成。
+
+### 方式 B：Agent Token（阶段一，显式 header）
 
 1. 打开记账本 App → **我的 → MCP 授权**（`/settings/mcp-tokens`）→ 新建 token，选择 scope；
 2. 复制生成的 `bk_…` token（明文只在创建时显示一次，后端仅存 sha256）；
-3. Claude Desktop 添加 MCP server：
+3. 客户端配置带 header：
 
 ```json
 {
@@ -32,7 +56,7 @@
 }
 ```
 
-4. 重启 Claude Desktop，`tools/list` 自动拉取工具清单。
+4. 重启对端，`tools/list` 自动拉取工具清单。
 
 ## 3. scope 与工具表
 

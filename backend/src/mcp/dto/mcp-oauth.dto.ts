@@ -21,3 +21,11 @@ export interface TokenRequestDto {
   redirect_uri?: string;
   client_id?: string;
 }
+
+/** RFC 7591 动态客户端注册请求（MCP Remote 客户端首次连接） */
+export interface RegisterClientDto {
+  client_name?: string;
+  redirect_uris: string[];
+  grant_types?: string[];
+  token_endpoint_auth_method?: string;
+}

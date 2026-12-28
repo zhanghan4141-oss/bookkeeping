@@ -16,6 +16,10 @@ function makeService() {
       findFirst: async () => null,
       update: async () => ({}),
     },
+    mcpOAuthClient: {
+      findUnique: async () => null,
+      create: async () => ({}),
+    },
   } as unknown as PrismaService;
   return { svc: new McpOAuthService(prisma), prisma };
 }
@@ -26,26 +30,63 @@ const REDIRECT = 'https://claude.ai/oauth/callback';
 describe('McpOAuthService.assertClient（宽松域名校验）', () => {
   const { svc } = makeService();
 
-  test('同域 https redirect 允许', () => {
-    expect(() => svc.assertClient(CLIENT, REDIRECT)).not.toThrow();
+  test('同域 https redirect 允许', async () => {
+    await expect(svc.assertClient(CLIENT, REDIRECT)).resolves.toBeUndefined();
   });
 
-  test('localhost redirect 默认拒绝', () => {
-    expect(() => svc.assertClient(CLIENT, 'http://localhost:5173/oauth/callback')).toThrow(
+  test('localhost redirect 默认拒绝', async () => {
+    await expect(svc.assertClient(CLIENT, 'http://localhost:5173/oauth/callback')).rejects.toThrow(
       BadRequestException,
     );
   });
 
-  test('跨域 redirect 拒绝', () => {
-    expect(() => svc.assertClient(CLIENT, 'https://evil.xyz/cb')).toThrow(BadRequestException);
+  test('跨域 redirect 拒绝', async () => {
+    await expect(svc.assertClient(CLIENT, 'https://evil.xyz/cb')).rejects.toThrow(BadRequestException);
   });
 
-  test('非 https redirect 拒绝', () => {
-    expect(() => svc.assertClient(CLIENT, 'http://claude.ai/cb')).toThrow(BadRequestException);
+  test('非 https redirect 拒绝', async () => {
+    await expect(svc.assertClient(CLIENT, 'http://claude.ai/cb')).rejects.toThrow(BadRequestException);
   });
 
-  test('非 https client_id 拒绝', () => {
-    expect(() => svc.assertClient('http://claude.ai', REDIRECT)).toThrow(BadRequestException);
+  test('非 https client_id 拒绝', async () => {
+    await expect(svc.assertClient('http://claude.ai', REDIRECT)).rejects.toThrow(BadRequestException);
+  });
+});
+
+describe('McpOAuthService.registerClient / 动态客户端', () => {
+  test('注册返回 client_id + 绑定 redirect_uris（token 端点 auth none）', async () => {
+    const { svc } = makeService();
+    const out = await svc.registerClient({
+      client_name: 'claude-desktop',
+      redirect_uris: ['https://claude.ai/oauth/callback'],
+      token_endpoint_auth_method: 'none',
+    });
+    expect(out.client_id).toBeTruthy();
+    expect(out.redirect_uris).toEqual(['https://claude.ai/oauth/callback']);
+    expect(out.token_endpoint_auth_method).toContain('none');
+  });
+
+  test('拒绝非 none 的 token_endpoint_auth_method', async () => {
+    const { svc } = makeService();
+    await expect(
+      svc.registerClient({
+        redirect_uris: ['https://claude.ai/cb'],
+        token_endpoint_auth_method: 'client_secret_basic',
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  test('拒绝空 redirect_uris', async () => {
+    const { svc } = makeService();
+    await expect(svc.registerClient({ redirect_uris: [] })).rejects.toThrow(BadRequestException);
+  });
+
+  test('动态 client_id：已注册 redirect 允许、未注册拒绝', async () => {
+    const { svc, prisma } = makeService();
+    prisma.mcpOAuthClient.findUnique = async ({ where }: any) =>
+      where.id === 'abc123' ? { id: 'abc123', redirectUris: ['https://claude.ai/oauth/callback'] } : null;
+    await expect(svc.assertClient('abc123', 'https://claude.ai/oauth/callback')).resolves.toBeUndefined();
+    await expect(svc.assertClient('abc123', 'https://other.io/cb')).rejects.toThrow(BadRequestException);
   });
 });
 

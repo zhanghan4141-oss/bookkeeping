@@ -69,11 +69,23 @@ export class McpOAuthService {
     return process.env.OAUTH_ALLOW_LOCALHOST_REDIRECT === 'true';
   }
 
-  /** 校验 client_id/redirect_uri（域名校验 + 精确注册） */
-  assertClient(clientId: string, redirectUri: string): void {
+  /** 校验 client_id/redirect_uri：动态注册客户端（优先）→ env 精确注册 → 宽松域名校验 */
+  async assertClient(clientId: string, redirectUri: string): Promise<void> {
     if (!clientId || !redirectUri) {
       throw new BadRequestException('缺少 client_id 或 redirect_uri');
     }
+    // 1) RFC 7591 动态注册客户端（client_id 非 URL 形式，DB 精确匹配）
+    if (!/^https?:\/\//i.test(clientId)) {
+      const reg = await this.prisma.mcpOAuthClient.findUnique({ where: { id: clientId } });
+      if (reg) {
+        const uris = this.readRedirectUris(reg.redirectUris);
+        if (!uris.includes(redirectUri)) {
+          throw new BadRequestException('redirect_uri 与该客户端注册不一致');
+        }
+        return;
+      }
+    }
+    // 2) env OAUTH_CLIENTS 精确注册
     const configured = clientsFromEnv();
     if (configured.length > 0) {
       const client = configured.find((c) => c.clientId === clientId);
@@ -83,7 +95,7 @@ export class McpOAuthService {
       }
       return;
     }
-    // 宽松域名校验：client_id 与 redirect_uri 同域
+    // 3) 宽松域名校验：client_id 与 redirect_uri 同域
     const ci = parseUrl(clientId);
     const ri = parseUrl(redirectUri);
     if (!ci || !ri) throw new BadRequestException('client_id / redirect_uri 必须是合法 URL');
@@ -102,6 +114,69 @@ export class McpOAuthService {
     }
   }
 
+  /**
+   * RFC 7591 动态客户端注册（MCP Remote 客户端首次连接调用）：
+   * 生成 client_id + 记录 redirect_uris，返回注册响应。
+   */
+  async registerClient(input: {
+    client_name?: string;
+    redirect_uris: string[];
+    grant_types?: string[];
+    token_endpoint_auth_method?: string;
+  }): Promise<Record<string, unknown>> {
+    if (
+      input.token_endpoint_auth_method !== undefined &&
+      input.token_endpoint_auth_method !== 'none'
+    ) {
+      throw new BadRequestException('仅支持 token_endpoint_auth_method=none（PKCE 公开客户端）');
+    }
+    if (input.grant_types && !input.grant_types.includes('authorization_code')) {
+      throw new BadRequestException('仅支持 authorization_code 授权模式');
+    }
+    const uris = Array.isArray(input.redirect_uris) ? input.redirect_uris : [];
+    if (uris.length === 0) {
+      throw new BadRequestException('redirect_uris 不能为空');
+    }
+    for (const u of uris) {
+      const p = parseUrl(u);
+      const allowLocal = this.allowLocalhost();
+      if (!p || (p.scheme !== 'https' && !(allowLocal && p.host === 'localhost'))) {
+        throw new BadRequestException(`redirect_uri 必须是 https：${u}`);
+      }
+      if (p.host === 'localhost' && !allowLocal) {
+        throw new BadRequestException('拒绝 localhost redirect_uri');
+      }
+    }
+    const clientId = randomBytes(16).toString('base64url');
+    await this.prisma.mcpOAuthClient.create({
+      data: {
+        id: clientId,
+        name: input.client_name?.slice(0, 191) ?? null,
+        redirectUris: uris,
+      },
+    });
+    return {
+      client_id: clientId,
+      client_id_issued_at: Math.floor(Date.now() / 1000),
+      redirect_uris: uris,
+      grant_types: ['authorization_code'],
+      token_endpoint_auth_method: ['none'],
+    };
+  }
+
+  private readRedirectUris(json: unknown): string[] {
+    if (Array.isArray(json)) return json as string[];
+    if (typeof json === 'string') {
+      try {
+        const a = JSON.parse(json);
+        return Array.isArray(a) ? (a as string[]) : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  }
+
   /** scope 校验：仅三档单值 */
   private assertScope(scope: string): string {
     if (!VALID_SCOPES.has(scope)) {
@@ -116,7 +191,7 @@ export class McpOAuthService {
    */
   async confirm(userId: string, input: ConfirmAuthDto) {
     const scope = this.assertScope(input.scope);
-    this.assertClient(input.clientId, input.redirectUri);
+    await this.assertClient(input.clientId, input.redirectUri);
 
     if (input.codeChallengeMethod !== 'S256') {
       throw new BadRequestException('仅支持 PKCE S256');

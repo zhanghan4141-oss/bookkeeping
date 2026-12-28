@@ -326,3 +326,11 @@ model McpOAuthRecord {
 
   @@index([userId])
 }
+
+// OAuth 动态客户端注册（RFC 7591，MCP Remote 客户端首次连接自动注册）
+model McpOAuthClient {
+  id           String  @id             // client_id（RFC 7591 注册返回）
+  name         String?
+  redirectUris Json                  // ["https://<client>/oauth/callback", ...]
+  createdAt    DateTime @default(now())
+}

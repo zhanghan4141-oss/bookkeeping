@@ -51,6 +51,7 @@ async function bootstrap() {
         issuer: issuer(),
         authorization_endpoint: authorizeUrl(),
         token_endpoint: tokenUrl(),
+        registration_endpoint: issuer() + '/api/mcp/oauth/register',
         response_types_supported: ['code'],
         grant_types_supported: ['authorization_code'],
         code_challenge_methods_supported: ['S256'],

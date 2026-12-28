@@ -7,7 +7,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
 import { McpOAuthService } from './mcp-oauth.service.js';
-import type { ConfirmAuthDto, TokenRequestDto } from './dto/mcp-oauth.dto.js';
+import type { ConfirmAuthDto, RegisterClientDto, TokenRequestDto } from './dto/mcp-oauth.dto.js';
 
 /**
  * OAuth 阶段二控制器：
@@ -28,5 +28,11 @@ export class McpOAuthController {
   @Post('token')
   token(@Body() dto: TokenRequestDto) {
     return this.oauth.exchangeToken(dto);
+  }
+
+  @Public()
+  @Post('register')
+  register(@Body() dto: RegisterClientDto) {
+    return this.oauth.registerClient(dto);
   }
 }
