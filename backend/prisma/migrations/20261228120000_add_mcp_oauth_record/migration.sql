@@ -6,6 +6,7 @@ CREATE TABLE `McpOAuthRecord` (
   `redirectUri` VARCHAR(191) NOT NULL,
   `scope` VARCHAR(191) NOT NULL,
   `state` VARCHAR(191) NULL,
+  `codeChallenge` VARCHAR(191) NULL,
   `codeHash` VARCHAR(191) NULL,
   `codeExpiresAt` DATETIME(3) NULL,
   `codeUsedAt` DATETIME(3) NULL,
