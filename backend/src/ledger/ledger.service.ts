@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -7,9 +12,13 @@ import {
   UpdateLedgerDto,
 } from './dto/ledger.dto.js';
 
-// 内置类别模板
-const DAILY_EXPENSE_CATEGORIES = ['餐饮', '交通', '购物', '居住', '娱乐', '医疗', '教育', '人情'];
-const DAILY_INCOME_CATEGORIES = ['工资', '奖金', '理财', '其他收入'];
+// 内置类别模板（支出/收入各含兜底类）
+const DAILY_EXPENSE_CATEGORIES = [
+  '餐饮', '交通', '购物', '居住', '娱乐', '医疗', '教育', '人情', '保险', '其他支出',
+];
+const DAILY_INCOME_CATEGORIES = [
+  '工资', '奖金', '兼职收入', '理财', '礼金红包', '其他收入',
+];
 const LOAN_CATEGORIES = [
   { name: '还款本金', type: 'expense' },
   { name: '还款利息', type: 'expense' },
@@ -17,8 +26,47 @@ const LOAN_CATEGORIES = [
 ];
 
 @Injectable()
-export class LedgerService {
+export class LedgerService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * 启动时补齐内置类别：内置清单扩充后，已有账本缺的新内置类自动补 seed。
+   * 按 (type, name) 比对避免重复；新增类 sortOrder 接在现有最大值之后（不插队）。
+   * 幂等：启动多跑也只补缺失的。
+   */
+  async onModuleInit() {
+    const ledgers = await this.prisma.ledger.findMany({
+      where: { type: 'daily' },
+      select: { id: true },
+    });
+    for (const { id } of ledgers) {
+      await this.backfillBuiltinCategories(id);
+    }
+  }
+
+  private async backfillBuiltinCategories(ledgerId: string) {
+    const existing = await this.prisma.category.findMany({
+      where: { ledgerId },
+      select: { name: true, type: true, sortOrder: true },
+    });
+    const have = new Set(existing.map((c) => `${c.type}:${c.name}`));
+    const maxOrder = { expense: -1, income: -1 };
+    for (const c of existing) {
+      if (c.type !== 'expense' && c.type !== 'income') continue;
+      if (c.sortOrder > maxOrder[c.type]) maxOrder[c.type] = c.sortOrder;
+    }
+
+    const rows: Prisma.CategoryCreateManyInput[] = [];
+    const push = (name: string, type: 'expense' | 'income') => {
+      if (have.has(`${type}:${name}`)) return;
+      rows.push({ ledgerId, name, type, sortOrder: ++maxOrder[type], isBuiltin: true });
+    };
+    DAILY_EXPENSE_CATEGORIES.forEach((name) => push(name, 'expense'));
+    DAILY_INCOME_CATEGORIES.forEach((name) => push(name, 'income'));
+    if (rows.length > 0) {
+      await this.prisma.category.createMany({ data: rows });
+    }
+  }
 
   /** 我拥有的账本（owner）内名称不可重复 */
   private async assertNameAvailable(
