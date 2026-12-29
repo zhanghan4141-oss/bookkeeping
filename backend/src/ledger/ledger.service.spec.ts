@@ -14,6 +14,16 @@ function makeService(overrides: Record<string, unknown> = {}) {
   return new LedgerService(prisma as never);
 }
 
+const DAILY_TEMPLATES = {
+  expense: ['餐饮', '交通', '购物', '大额购物', '美容', '居住', '娱乐', '医疗', '教育', '人情', '保险', '通信', '赡养抚养', '投资', '其他支出'],
+  income: ['工资', '奖金', '兼职收入', '理财', '租金收入', '礼金红包', '其他收入'],
+};
+
+const BUSINESS_TEMPLATES = {
+  expense: ['采购成本', '员工薪酬', '房租', '水电物业', '广告推广', '办公费用', '交通差旅', '业务招待', '税费', '分红提现', '其他经营支出'],
+  income: ['营业收入', '其他业务收入', '筹资投入', '其他收入'],
+};
+
 describe('builtin categories backfill', () => {
   it('补齐缺失内置类：sortOrder 接在现有最大值之后，已存在的同名类跳过', async () => {
     const created: unknown[] = [];
@@ -34,8 +44,8 @@ describe('builtin categories backfill', () => {
     });
 
     // 直接调用私有方法（通过类型收窄）
-    const self = service as unknown as { backfillBuiltinCategories: (id: string) => Promise<void> };
-    await self.backfillBuiltinCategories('ledger-1');
+    const self = service as unknown as { backfillBuiltinCategories: (id: string, templates: { expense: string[]; income: string[] }) => Promise<void> };
+    await self.backfillBuiltinCategories('ledger-1', DAILY_TEMPLATES);
 
     // 已存在的餐厅/交通/工资/兼职收入 → 不重复创建
     expect(created).not.toContainEqual(expect.objectContaining({ name: '餐饮' }));
@@ -101,8 +111,43 @@ describe('builtin categories backfill', () => {
         },
       },
     });
-    const self = service as unknown as { backfillBuiltinCategories: (id: string) => Promise<void> };
-    await self.backfillBuiltinCategories('ledger-1');
+    const self = service as unknown as { backfillBuiltinCategories: (id: string, templates: { expense: string[]; income: string[] }) => Promise<void> };
+    await self.backfillBuiltinCategories('ledger-1', DAILY_TEMPLATES);
     expect(calls).toBe(0);
+  });
+
+  it('经营模板：补齐经营内置类且 sortOrder 正确', async () => {
+    const created: unknown[] = [];
+    const service = makeService({
+      category: {
+        findMany: async () => [
+          { name: '采购成本', type: 'expense', sortOrder: 0 },
+          { name: '营业收入', type: 'income', sortOrder: 0 },
+        ],
+        createMany: async (args: { data: unknown[] }) => {
+          created.push(...args.data);
+          return { count: args.data.length };
+        },
+      },
+    });
+    const self = service as unknown as { backfillBuiltinCategories: (id: string, templates: { expense: string[]; income: string[] }) => Promise<void> };
+    await self.backfillBuiltinCategories('ledger-1', BUSINESS_TEMPLATES);
+
+    const names = created.map((c) => ({ n: (c as any).name, t: (c as any).type }));
+    expect(names).toEqual([
+      { n: '员工薪酬', t: 'expense' },
+      { n: '房租', t: 'expense' },
+      { n: '水电物业', t: 'expense' },
+      { n: '广告推广', t: 'expense' },
+      { n: '办公费用', t: 'expense' },
+      { n: '交通差旅', t: 'expense' },
+      { n: '业务招待', t: 'expense' },
+      { n: '税费', t: 'expense' },
+      { n: '分红提现', t: 'expense' },
+      { n: '其他经营支出', t: 'expense' },
+      { n: '其他业务收入', t: 'income' },
+      { n: '筹资投入', t: 'income' },
+      { n: '其他收入', t: 'income' },
+    ]);
   });
 });

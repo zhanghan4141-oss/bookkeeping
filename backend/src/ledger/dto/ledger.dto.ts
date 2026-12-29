@@ -10,8 +10,8 @@ export class CreateLedgerDto {
   @IsNotEmpty({ message: '账本名称不能为空' })
   name!: string;
 
-  @IsIn(['daily', 'loan', 'custom'])
-  type!: 'daily' | 'loan' | 'custom';
+  @IsIn(['daily', 'loan', 'custom', 'business'])
+  type!: 'daily' | 'loan' | 'custom' | 'business';
 
   @IsOptional()
   @IsString()

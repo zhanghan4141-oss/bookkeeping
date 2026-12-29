@@ -356,7 +356,7 @@ export default function Ledgers() {
                 description={
                   <div>
                     <div className="text-secondary" style={{ fontSize: 12 }}>
-                      {l.type === 'loan' ? '贷款账本' : l.type === 'daily' ? '日常账本' : '自定义'} · {l.currency}
+                      {l.type === 'loan' ? '贷款账本' : l.type === 'daily' ? '日常账本' : l.type === 'business' ? '经营账本' : '自定义'} · {l.currency}
                     </div>
                     <div style={{ fontSize: 12, marginTop: 2 }}>
                       <span style={{ whiteSpace: 'nowrap' }}>
@@ -443,7 +443,7 @@ export default function Ledgers() {
               <Input placeholder="如：家庭日常" clearable onlyShowClearWhenFocus={false} />
             </Form.Item>
             <Form.Item name="type" label="类型">
-              <ChoiceButtons options={[{ label: '日常账本', value: 'daily' }, { label: '贷款账本', value: 'loan' }, { label: '自定义', value: 'custom' }]} />
+              <ChoiceButtons options={[{ label: '日常账本', value: 'daily' }, { label: '贷款账本', value: 'loan' }, { label: '经营账本', value: 'business' }, { label: '自定义', value: 'custom' }]} />
             </Form.Item>
             <Form.Item name="spaceId" label="空间">
               <ChoiceButtons compact options={[{ label: '默认空间', value: '' }, ...safeSpaces.map((s) => ({ label: s.name, value: s.id }))]} />

@@ -24,6 +24,14 @@ const LOAN_CATEGORIES = [
   { name: '还款利息', type: 'expense' },
   { name: '贷款', type: 'income' },
 ];
+// 经营账本模板：聚焦经营损益，资本往来仅留「筹资投入/分红提现」两类兜底
+const BUSINESS_EXPENSE_CATEGORIES = [
+  '采购成本', '员工薪酬', '房租', '水电物业', '广告推广', '办公费用',
+  '交通差旅', '业务招待', '税费', '分红提现', '其他经营支出',
+];
+const BUSINESS_INCOME_CATEGORIES = [
+  '营业收入', '其他业务收入', '筹资投入', '其他收入',
+];
 
 @Injectable()
 export class LedgerService implements OnModuleInit {
@@ -36,15 +44,21 @@ export class LedgerService implements OnModuleInit {
    */
   async onModuleInit() {
     const ledgers = await this.prisma.ledger.findMany({
-      where: { type: 'daily' },
-      select: { id: true },
+      where: { type: { in: ['daily', 'business'] } },
+      select: { id: true, type: true },
     });
-    for (const { id } of ledgers) {
-      await this.backfillBuiltinCategories(id);
+    for (const { id, type } of ledgers) {
+      const templates = type === 'business'
+        ? { expense: BUSINESS_EXPENSE_CATEGORIES, income: BUSINESS_INCOME_CATEGORIES }
+        : { expense: DAILY_EXPENSE_CATEGORIES, income: DAILY_INCOME_CATEGORIES };
+      await this.backfillBuiltinCategories(id, templates);
     }
   }
 
-  private async backfillBuiltinCategories(ledgerId: string) {
+  private async backfillBuiltinCategories(
+    ledgerId: string,
+    templates: { expense: string[]; income: string[] },
+  ) {
     const existing = await this.prisma.category.findMany({
       where: { ledgerId },
       select: { name: true, type: true, sortOrder: true },
@@ -61,8 +75,8 @@ export class LedgerService implements OnModuleInit {
       if (have.has(`${type}:${name}`)) return;
       rows.push({ ledgerId, name, type, sortOrder: ++maxOrder[type], isBuiltin: true });
     };
-    DAILY_EXPENSE_CATEGORIES.forEach((name) => push(name, 'expense'));
-    DAILY_INCOME_CATEGORIES.forEach((name) => push(name, 'income'));
+    templates.expense.forEach((name) => push(name, 'expense'));
+    templates.income.forEach((name) => push(name, 'income'));
     if (rows.length > 0) {
       await this.prisma.category.createMany({ data: rows });
     }
@@ -333,14 +347,20 @@ export class LedgerService implements OnModuleInit {
       return;
     }
 
-    const expense = DAILY_EXPENSE_CATEGORIES.map((name, i) => ({
+    // 自定义账本不预置内置类别，完全由用户自建
+    if (type === 'custom') return;
+
+    const expenseNames = type === 'business' ? BUSINESS_EXPENSE_CATEGORIES : DAILY_EXPENSE_CATEGORIES;
+    const incomeNames = type === 'business' ? BUSINESS_INCOME_CATEGORIES : DAILY_INCOME_CATEGORIES;
+
+    const expense = expenseNames.map((name, i) => ({
       ledgerId,
       name,
       type: 'expense',
       sortOrder: i,
       isBuiltin: true,
     }));
-    const income = DAILY_INCOME_CATEGORIES.map((name, i) => ({
+    const income = incomeNames.map((name, i) => ({
       ledgerId,
       name,
       type: 'income',

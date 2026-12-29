@@ -17,6 +17,7 @@ const TYPE_LABEL: Record<string, string> = {
   daily: '日常账本',
   loan: '贷款账本',
   custom: '自定义',
+  business: '经营账本',
 };
 
 /** 内置分组顺序：默认空间 → 共享空间 → 我的空间（按创建顺序） */

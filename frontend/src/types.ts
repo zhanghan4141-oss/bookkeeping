@@ -1,7 +1,7 @@
 export interface Ledger {
   id: string;
   name: string;
-  type: 'daily' | 'loan' | 'custom';
+  type: 'daily' | 'loan' | 'custom' | 'business';
   icon?: string | null;
   color?: string | null;
   currency: string;

@@ -15,7 +15,7 @@ interface SpaceLedgerPopupProps {
   disableBodyScroll?: boolean;
 }
 
-const LEDGER_ICON: Record<string, string> = { daily: '📒', loan: '💰', custom: '📁' };
+const LEDGER_ICON: Record<string, string> = { daily: '📒', loan: '💰', custom: '📁', business: '🏪' };
 
 /**
  * 「账本分组」管理：列出账本，每行选择归属空间。

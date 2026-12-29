@@ -32,7 +32,7 @@ model User {
 model Ledger {
   id        String   @id @default(cuid())
   name      String
-  type      String   @default("daily") // daily | loan | custom
+  type      String   @default("daily") // daily | loan | custom | business
   icon      String?
   color     String?
   currency  String   @default("CNY")
