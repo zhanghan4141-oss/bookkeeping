@@ -5,6 +5,7 @@ import { McpAuthError, mcpError } from './mcp.errors.js';
 import { McpCaller, toolResult } from './mcp.types.js';
 import { McpAuditService } from './mcp-audit.service.js';
 import type { McpToolContext } from './mcp.context.js';
+import { runWithContext } from '../common/request-context.js';
 
 /** scope 分档：read → write → admin（渐进授权） */
 export type ScopeLevel = 'read' | 'write' | 'admin';
@@ -93,7 +94,11 @@ export function defineTool(server: McpServer, ctx: McpToolContext, opts: DefineT
           });
         };
         try {
-          const data = await opts.run(args, caller, extra);
+          // 把操作人 userId 注入请求上下文：run 内 Prisma 写操作（批量审计 before 快照）
+          // 依赖 getCurrentUserId()，MCP 不经过 HTTP 拦截器，需在此手动建立上下文
+          const data = await runWithContext({ userId: caller.userId }, () =>
+            opts.run(args, caller, extra),
+          );
           await logAudit('ok');
           return toolResult(JSON.stringify(toSafePreview(data)), data);
         } catch (e) {

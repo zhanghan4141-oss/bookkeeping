@@ -4,6 +4,7 @@ import { defineTool } from './mcp.tool-core.js';
 import { McpAuthError } from './mcp.errors.js';
 import { McpCaller } from './mcp.types.js';
 import type { McpToolContext } from './mcp.context.js';
+import { getCurrentUserId } from '../common/request-context.js';
 
 /** 捕获 registerTool 的伪 server */
 function captureServer() {
@@ -147,6 +148,25 @@ describe('defineTool', () => {
     });
     await calls[1].cb({}, EXTRA); // 缺 admin scope → McpAuthError
     expect(audits).toHaveLength(1); // 仍只有 err_tool 一条，McpAuthError 不审计
+  });
+
+  test('run 内 getCurrentUserId 返回 caller.userId（批量审计 before 快照依赖）', async () => {
+    const { server, calls } = captureServer();
+    const { ctx } = makeCtx({ granted: ['bookkeeping:read'] });
+    let seenUserId: string | undefined;
+    defineTool(server, ctx, {
+      name: 'ctx_tool',
+      description: 'ctx',
+      scope: 'read',
+      annotations: { readOnly: true },
+      inputSchema: {},
+      run: async () => {
+        seenUserId = getCurrentUserId();
+        return { ok: true };
+      },
+    });
+    await calls[0].cb({}, EXTRA);
+    expect(seenUserId).toBe('u1');
   });
 
   test('写工具摘要含关键参数（ledgerId/金额/类型）', async () => {
