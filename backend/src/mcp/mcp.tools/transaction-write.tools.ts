@@ -218,4 +218,56 @@ export function registerTransactionWriteTools(server: McpServer, ctx: McpToolCon
       return { imported: created.length };
     },
   });
+
+  defineTool(server, ctx, {
+    name: 'transaction_update_category',
+    title: '批量修改流水类别',
+    description: '批量把流水改到某个类别（贷款/支出计划自动生成的流水、转账流水不可参与）。类别需属于该账本且与流水类型一致',
+    scope: 'write',
+    annotations: { readOnly: false, destructive: true },
+    audit: {},
+    inputSchema: {
+      ledgerId: z.string().describe('账本 id'),
+      ids: z.array(z.string()).min(1).max(200).describe('流水 id 列表，最多 200 条'),
+      categoryId: z.string().describe('目标类别 id（需属于该账本、类型与流水一致）'),
+    },
+    outputSchema: { success: z.boolean(), count: z.number().describe('成功修改条数') },
+    run: async (args, caller) => {
+      await ctx.access.assertWritable(args.ledgerId, caller.userId);
+      const result = await ctx.transaction.updateCategoryMany(
+        args.ledgerId,
+        args.ids,
+        args.categoryId,
+      );
+      return result;
+    },
+  });
+
+  defineTool(server, ctx, {
+    name: 'category_delete',
+    title: '删除类别',
+    description: '删除一个类别。传 targetCategoryId 把该类别下流水迁移到目标类别，否则迁移到未分类（镜像 REST：源类别账本需可写）',
+    scope: 'write',
+    annotations: { readOnly: false, destructive: true },
+    audit: {
+      ledgerIdFrom: (args, c) => {
+        try {
+          return c.category.findOne(args.categoryId).then((cat) => cat.ledgerId).catch(() => null);
+        } catch {
+          return null;
+        }
+      },
+    },
+    inputSchema: {
+      categoryId: z.string().describe('类别 id'),
+      targetCategoryId: z.string().optional().describe('流水迁移到的目标类别 id（同账本同类型，缺省=未分类）'),
+    },
+    outputSchema: { success: z.boolean() },
+    run: async (args, caller) => {
+      const cat = await ctx.category.findOne(args.categoryId);
+      await ctx.access.assertWritable(cat.ledgerId, caller.userId);
+      const result = await ctx.category.remove(args.categoryId, args.targetCategoryId ?? null);
+      return result;
+    },
+  });
 }
