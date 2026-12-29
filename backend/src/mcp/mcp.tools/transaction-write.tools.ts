@@ -6,6 +6,20 @@ import { defineTool } from '../mcp.tool-core.js';
 const TX_TYPE = z.enum(['expense', 'income', 'transfer']);
 
 /**
+ * 发生时间归一化：与导入约定一致——无时区的日期/时间字符串按北京时间（+08:00）解析，
+ * 避免 `new Date('YYYY-MM-DD')` 被当作 UTC 午夜而前端按本地时区显示成早上 8 点。
+ * 已带时区（Z / ±HH:mm）的字符串原样返回。
+ */
+function normalizeOccurredAt(v: string): string {
+  const s = String(v ?? '').trim();
+  if (!s) return s;
+  if (/[zZ]|[+-]\d{2}:\d{2}$/.test(s)) return s;
+  // 纯日期补 T00:00:00（与 transaction_import 一致），再按北京时间解析
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00` : s;
+  return `${t.replace(' ', 'T')}+08:00`;
+}
+
+/**
  * 允许编辑的流水：贷款/支出计划自动生成的流水不可直接改（只能在对应模块中编辑）。
  * 挂在 run 前校验，复用现有业务口径。
  */
@@ -50,7 +64,7 @@ export function registerTransactionWriteTools(server: McpServer, ctx: McpToolCon
         type: args.type,
         amount: args.amount,
         note: args.note,
-        occurredAt: args.occurredAt,
+        occurredAt: normalizeOccurredAt(args.occurredAt),
       });
       return { transaction: tx };
     },
@@ -88,7 +102,7 @@ export function registerTransactionWriteTools(server: McpServer, ctx: McpToolCon
         type: args.type,
         amount: args.amount,
         note: args.note,
-        occurredAt: args.occurredAt,
+        occurredAt: args.occurredAt ? normalizeOccurredAt(args.occurredAt) : undefined,
       });
       return { transaction: tx };
     },

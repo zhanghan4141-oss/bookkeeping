@@ -32,7 +32,9 @@ function parseImportDate(v: unknown): Date {
   const s = String(v ?? '').trim();
   // 已带时区（Z / ±HH:mm）→ 直接解析
   if (/[zZ]|[+-]\d{2}:\d{2}$/.test(s)) return new Date(s);
-  return new Date(`${s.replace(' ', 'T')}+08:00`);
+  // 纯日期补 T00:00:00，再按北京时间（+08:00）解析
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00` : s;
+  return new Date(`${t.replace(' ', 'T')}+08:00`);
 }
 
 @Injectable()
