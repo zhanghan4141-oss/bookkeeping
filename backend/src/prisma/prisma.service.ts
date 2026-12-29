@@ -80,6 +80,61 @@ async function runAudit(
   return result;
 }
 
+/**
+ * 批量审计钩子：updateMany / deleteMany 也要落日志（否则批量改类别等操作无回退依据）。
+ * - 先 findMany 取改前数组，按账本分组各记一条聚合日志（before 存改前数组，供回退还原）。
+ * - after 用影响计数（updateMany/deleteMany 返回 { count }，无改后对象）。
+ */
+export async function runBulkAudit(
+  client: any,
+  model: string,
+  action: 'updateMany' | 'deleteMany',
+  args: any,
+  query: (a: any) => any,
+) {
+  if (!AUDIT_MODELS.includes(model)) return query(args);
+
+  const userId = getCurrentUserId();
+  if (!userId) return query(args);
+
+  let before: any[] = [];
+  try {
+    const delegate = getDelegate(client, model);
+    if (delegate?.findMany) {
+      before = await delegate.findMany({ where: args.where });
+    }
+  } catch {
+    // 取改前值失败则跳过日志（仍执行主操作）
+  }
+
+  const result = await query(args);
+
+  if (before.length > 0) {
+    const ledgerIds = [...new Set(before.map((b) => b.ledgerId).filter((v) => !!v))];
+    for (const ledgerId of ledgerIds) {
+      const rows = before.filter((b) => b.ledgerId === ledgerId);
+      try {
+        await client.auditLog.create({
+          data: {
+            ledgerId,
+            userId,
+            action: action === 'updateMany' ? 'update' : 'delete',
+            entity: model,
+            entityId: 'bulk', // 聚合批量日志（前端按 ledgerId 查询，entityId 统一 bulk 便于聚合）
+            summary: `批量${action === 'updateMany' ? '修改' : '删除'}了${rows.length}条${ENTITY_LABEL[model]}`,
+            before: JSON.stringify(rows),
+            after: JSON.stringify(result),
+          },
+        });
+      } catch {
+        // 日志写入失败不影响主操作
+      }
+    }
+  }
+
+  return result;
+}
+
 @Injectable()
 export class PrismaService
   extends PrismaClient
@@ -99,6 +154,12 @@ export class PrismaService
           },
           async delete({ model, args, query }: any) {
             return runAudit(raw, model, 'delete', args, query);
+          },
+          async updateMany({ model, args, query }: any) {
+            return runBulkAudit(raw, model, 'updateMany', args, query);
+          },
+          async deleteMany({ model, args, query }: any) {
+            return runBulkAudit(raw, model, 'deleteMany', args, query);
           },
         },
       },
