@@ -194,6 +194,94 @@ export class LedgerService implements OnModuleInit {
   }
 
   /**
+   * 迁移账本类型：把旧类别流水按映射归入新类型的内置类别，删除所有旧类别，并改账本类型。
+   * 目标类型仅 daily/custom/business（loan 有还款计划，不适用）。
+   * 单个事务保证原子性；映射未覆盖的旧类别流水会落到「未分类」。
+   */
+  async migrateType(
+    ledgerId: string,
+    targetType: 'daily' | 'custom' | 'business',
+    mappings: { fromCategoryId: string; toCategoryName: string }[],
+  ) {
+    const templates =
+      targetType === 'business'
+        ? { expense: BUSINESS_EXPENSE_CATEGORIES, income: BUSINESS_INCOME_CATEGORIES }
+        : targetType === 'daily'
+          ? { expense: DAILY_EXPENSE_CATEGORIES, income: DAILY_INCOME_CATEGORIES }
+          : { expense: [], income: [] };
+
+    const nameToType = new Map<string, 'expense' | 'income'>();
+    const order = new Map<string, number>();
+    templates.expense.forEach((n, i) => {
+      nameToType.set(n, 'expense');
+      order.set(n, i);
+    });
+    templates.income.forEach((n, i) => {
+      nameToType.set(n, 'income');
+      order.set(n, i);
+    });
+
+    for (const m of mappings) {
+      if (!nameToType.has(m.toCategoryName)) {
+        throw new BadRequestException(`目标类别不在 ${targetType} 类型模板中：${m.toCategoryName}`);
+      }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const planCount = await tx.expensePlan.count({ where: { ledgerId } });
+      if (planCount > 0) {
+        throw new BadRequestException('该账本存在支出计划，暂不支持类型迁移');
+      }
+
+      const existing = await tx.category.findMany({ where: { ledgerId } });
+
+      // 1. 确保每个目标类别存在（复用同名同类型并转正为内置、校正 sortOrder）
+      const targetIdByName = new Map<string, string>();
+      for (const [name, type] of nameToType) {
+        const sort = order.get(name)!;
+        const found = existing.find((c) => c.name === name && c.type === type);
+        if (found) {
+          await tx.category.update({
+            where: { id: found.id },
+            data: { isBuiltin: true, sortOrder: sort },
+          });
+          targetIdByName.set(name, found.id);
+        } else {
+          const created = await tx.category.create({
+            data: { ledgerId, name, type, isBuiltin: true, sortOrder: sort },
+          });
+          targetIdByName.set(name, created.id);
+        }
+      }
+
+      // 2. 迁流水
+      for (const m of mappings) {
+        const targetId = targetIdByName.get(m.toCategoryName)!;
+        await tx.transaction.updateMany({
+          where: { categoryId: m.fromCategoryId },
+          data: { categoryId: targetId },
+        });
+      }
+
+      // 3. 删除旧类别（不在目标类别中的全部；残留流水兜底归未分类）
+      const keepIds = new Set(targetIdByName.values());
+      for (const c of existing) {
+        if (keepIds.has(c.id)) continue;
+        await tx.transaction.updateMany({
+          where: { categoryId: c.id },
+          data: { categoryId: null },
+        });
+        await tx.category.delete({ where: { id: c.id } });
+      }
+
+      // 4. 改账本类型
+      await tx.ledger.update({ where: { id: ledgerId }, data: { type: targetType } });
+
+      return { success: true, migratedCategories: mappings.length };
+    });
+  }
+
+  /**
    * 移动账本归属空间（仅限当前用户自己的空间；成员可移动共享账本做个人归类）。
    * spaceId 为空 = 取消归类（回到默认空间 / 共享空间，按是否本人所有区分）。
    */

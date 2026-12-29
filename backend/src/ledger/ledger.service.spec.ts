@@ -151,3 +151,109 @@ describe('builtin categories backfill', () => {
     ]);
   });
 });
+
+describe('migrateType', () => {
+  it('迁移到经营：复用同名类别转正、迁流水、删旧类别、改类型', async () => {
+    const existing = [
+      { id: 'c-employee', name: '员工工资', type: 'expense', isBuiltin: false },
+      { id: 'c-rent', name: '房租', type: 'expense', isBuiltin: false },
+      { id: 'c-dining', name: '餐饮', type: 'expense', isBuiltin: true },
+      { id: 'c-salary', name: '工资', type: 'income', isBuiltin: true },
+    ];
+    let nextId = 1;
+    const categoryUpdates: { id: string; data: Record<string, unknown> }[] = [];
+    const created: { id: string; name: string; type: string }[] = [];
+    const flowMoves: { from: string; to: string | null }[] = [];
+    const deletedIds: string[] = [];
+    const ledgerUpdates: Record<string, unknown>[] = [];
+
+    const tx = {
+      expensePlan: { count: async () => 0 as number },
+      category: {
+        findMany: async () => existing,
+        update: async (args: { where: { id: string }; data: Record<string, unknown> }) => {
+          categoryUpdates.push({ id: args.where.id, data: args.data });
+          return { id: args.where.id };
+        },
+        create: async (args: { data: { name: string; type: string } }) => {
+          const c = { id: `new-${nextId++}`, name: args.data.name, type: args.data.type };
+          created.push(c);
+          return c;
+        },
+        delete: async (args: { where: { id: string } }) => {
+          deletedIds.push(args.where.id);
+        },
+      },
+      transaction: {
+        updateMany: async (args: { where: { categoryId: string }; data: { categoryId: string | null } }) => {
+          flowMoves.push({ from: args.where.categoryId, to: args.data.categoryId });
+        },
+      },
+      ledger: {
+        update: async (args: { data: Record<string, unknown> }) => {
+          ledgerUpdates.push(args.data);
+        },
+      },
+    };
+
+    const service = makeService({
+      $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
+    });
+
+    const result = await service.migrateType('ledger-1', 'business', [
+      { fromCategoryId: 'c-employee', toCategoryName: '员工薪酬' },
+      { fromCategoryId: 'c-rent', toCategoryName: '房租' },
+    ]);
+
+    expect(result.success).toBe(true);
+    expect(result.migratedCategories).toBe(2);
+
+    // 复用同名「房租」转正为内置
+    expect(categoryUpdates).toContainEqual({ id: 'c-rent', data: { isBuiltin: true, sortOrder: 2 } });
+
+    // 缺失的经营类别被新建（含映射目标「员工薪酬」）
+    expect(created.some((c) => c.name === '员工薪酬' && c.type === 'expense')).toBe(true);
+    expect(created.some((c) => c.name === '营业收入' && c.type === 'income')).toBe(true);
+
+    // 流水：员工工资 → 员工薪酬（新建 id）
+    const employeeTarget = created.find((c) => c.name === '员工薪酬')!;
+    expect(flowMoves).toContainEqual({ from: 'c-employee', to: employeeTarget.id });
+
+    // 旧的员工工资、家庭内置「餐饮」「工资」被删；复用「房租」保留
+    expect(deletedIds).toContain('c-employee');
+    expect(deletedIds).toContain('c-dining');
+    expect(deletedIds).toContain('c-salary');
+    expect(deletedIds).not.toContain('c-rent');
+
+    // 账本类型改为 business
+    expect(ledgerUpdates).toContainEqual({ type: 'business' });
+  });
+
+  it('有支出计划的账本拒绝迁移', async () => {
+    const tx = {
+      expensePlan: { count: async () => 1 as number },
+    };
+    const service = makeService({
+      $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
+    });
+
+    await expect(
+      service.migrateType('ledger-1', 'business', []),
+    ).rejects.toThrow('该账本存在支出计划');
+  });
+
+  it('映射目标不在目标类型模板时拒绝', async () => {
+    const tx = {
+      expensePlan: { count: async () => 0 as number },
+    };
+    const service = makeService({
+      $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
+    });
+
+    await expect(
+      service.migrateType('ledger-1', 'business', [
+        { fromCategoryId: 'c1', toCategoryName: '不存在的类别' },
+      ]),
+    ).rejects.toThrow('目标类别不在 business 类型模板中');
+  });
+});

@@ -17,6 +17,7 @@ import { registerExpensePlanTools } from './mcp.tools/expense-plan.tools.js';
 import { registerExpensePlanWriteTools } from './mcp.tools/expense-plan-write.tools.js';
 import { registerExportTools } from './mcp.tools/export.tools.js';
 import { registerLedgerTools } from './mcp.tools/ledger.tools.js';
+import { registerLedgerWriteTools } from './mcp.tools/ledger-write.tools.js';
 import { registerLoanTools } from './mcp.tools/loan.tools.js';
 import { registerLoanWriteTools } from './mcp.tools/loan-write.tools.js';
 import { registerStatTools } from './mcp.tools/stat.tools.js';
@@ -60,6 +61,7 @@ export class McpServerBuilder {
     };
 
     registerLedgerTools(server, ctx);
+    registerLedgerWriteTools(server, ctx);
     registerTransactionTools(server, ctx);
     registerStatTools(server, ctx);
     registerLoanTools(server, ctx);
