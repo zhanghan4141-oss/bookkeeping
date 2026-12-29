@@ -109,6 +109,42 @@ export function registerTransactionWriteTools(server: McpServer, ctx: McpToolCon
   });
 
   defineTool(server, ctx, {
+    name: 'transaction_transfer',
+    title: '转移流水到其它账本',
+    description: '把一笔流水转移到其它账本（贷款流水不可转）。传 categoryId 指定目标账本的类别，或 autoCategorize=true 按源类别在目标账本查找/自动创建',
+    scope: 'write',
+    annotations: { readOnly: false, destructive: true },
+    audit: {
+      ledgerIdFrom: (args, c) => {
+        try {
+          return c.transaction.findOne(args.transactionId).then((t) => t.ledgerId).catch(() => null);
+        } catch {
+          return null;
+        }
+      },
+    },
+    inputSchema: {
+      transactionId: z.string().describe('流水 id'),
+      ledgerId: z.string().describe('目标账本 id'),
+      categoryId: z.string().optional().describe('目标账本的类别 id（缺省=未分类）'),
+      autoCategorize: z.boolean().optional().describe('按源类别在目标账本查找/创建对应类别'),
+    },
+    outputSchema: { transaction: z.unknown().describe('转移后的流水') },
+    run: async (args, caller) => {
+      const tx = await ctx.transaction.findOne(args.transactionId);
+      // 源账本与目标账本都必须可写（镜像 REST controller transfer 口径）
+      await ctx.access.assertWritable(tx.ledgerId, caller.userId);
+      await ctx.access.assertWritable(args.ledgerId, caller.userId);
+      const moved = await ctx.transaction.transfer(args.transactionId, {
+        ledgerId: args.ledgerId,
+        categoryId: args.categoryId ?? undefined,
+        autoCategorize: args.autoCategorize ?? false,
+      });
+      return { transaction: moved };
+    },
+  });
+
+  defineTool(server, ctx, {
     name: 'transaction_delete',
     title: '删除流水',
     description: '删除一笔流水（管理员）。贷款/支出计划自动生成的流水不可删除',
