@@ -270,4 +270,38 @@ export function registerTransactionWriteTools(server: McpServer, ctx: McpToolCon
       return result;
     },
   });
+
+  defineTool(server, ctx, {
+    name: 'category_update',
+    title: '编辑类别',
+    description: '编辑类别（改名/图标/颜色）。改名后该类别下流水（含支出计划流水）自动跟随新名称',
+    scope: 'write',
+    annotations: { readOnly: false, destructive: false },
+    audit: {
+      ledgerIdFrom: (args, c) => {
+        try {
+          return c.category.findOne(args.categoryId).then((cat) => cat.ledgerId).catch(() => null);
+        } catch {
+          return null;
+        }
+      },
+    },
+    inputSchema: {
+      categoryId: z.string().describe('类别 id'),
+      name: z.string().min(1).max(191).optional().describe('新类别名'),
+      icon: z.string().optional().describe('图标'),
+      color: z.string().optional().describe('颜色'),
+    },
+    outputSchema: { category: z.unknown().describe('更新后的类别') },
+    run: async (args, caller) => {
+      const cat = await ctx.category.findOne(args.categoryId);
+      await ctx.access.assertWritable(cat.ledgerId, caller.userId);
+      const updated = await ctx.category.update(args.categoryId, {
+        name: args.name,
+        icon: args.icon,
+        color: args.color,
+      });
+      return { category: updated };
+    },
+  });
 }
