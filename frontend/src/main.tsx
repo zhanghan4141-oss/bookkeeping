@@ -18,6 +18,15 @@ import './index.css';
   applyTheme({ themeColor: s.themeColor, darkMode: effectiveDark(s.themeMode) });
 }
 
+// 页面回到前台（浏览器标签切换 / App 回前台）时失效财务数据缓存：
+// 外部写入（MCP、其它设备、其它端）不经前端路由无法主动失效，此监听让返回页面即见最新数据。
+// keep-alive 隐藏页的 query observer 仍活跃 → 失效后自动后台重查，返回时即为新数据。
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    void queryClient.invalidateQueries({ refetchType: 'active' });
+  }
+});
+
 // 网页端（浏览器）注册 PWA Service Worker；App（Capacitor WebView）不注册，
 // 避免本地资源被 Service Worker 缓存旧版本，导致覆盖安装后仍显示旧界面
 if (Capacitor.isNativePlatform()) {

@@ -11,7 +11,9 @@ export const queryClient = new QueryClient({
         return failureCount < 5;
       },
       retryDelay: (failureCount) => Math.min(1000 * 2 ** failureCount, 10000),
-      refetchOnWindowFocus: false,
+      refetchOnWindowFocus: true,
+      // 外部写入（MCP、另一设备、其它端）不经前端路由，无法主动失效缓存；
+      // 打开窗口聚焦刷新（stale-aware，仅刷超过 staleTime 的查询）让「切回页面即见最新」。
       staleTime: 30_000,
     },
   },
