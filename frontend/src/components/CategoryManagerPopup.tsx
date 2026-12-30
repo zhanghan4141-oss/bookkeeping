@@ -132,7 +132,8 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose }: Pro
 
   return (
     <CenterPopup
-      visible={visible}      onMaskClick={onClose}
+      visible={visible}
+      onMaskClick={onClose}
       getContainer={() => document.body}
       disableBodyScroll={isActive}
       bodyStyle={{ borderRadius: 12 }}
@@ -167,7 +168,8 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose }: Pro
 
       {/* 添加分类弹窗 */}
       <CenterPopup
-        visible={showAdd}        onMaskClick={() => setShowAdd(false)}
+        visible={showAdd}
+        onMaskClick={() => setShowAdd(false)}
         getContainer={() => document.body}
         disableBodyScroll={isActive}
         bodyStyle={{ borderRadius: 12 }}
@@ -199,7 +201,8 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose }: Pro
 
       {/* 编辑分类弹窗（系统分类仅改名） */}
       <CenterPopup
-        visible={!!editing}        onMaskClick={() => setEditing(null)}
+        visible={!!editing}
+        onMaskClick={() => setEditing(null)}
         getContainer={() => document.body}
         disableBodyScroll={isActive}
         bodyStyle={{ borderRadius: 12 }}
@@ -233,7 +236,8 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose }: Pro
 
       {/* 删除分类弹窗（系统分类无删除入口） */}
       <CenterPopup
-        visible={!!deleting}        onMaskClick={() => setDeleting(null)}
+        visible={!!deleting}
+        onMaskClick={() => setDeleting(null)}
         getContainer={() => document.body}
         disableBodyScroll={isActive}
         bodyStyle={{ borderRadius: 12 }}

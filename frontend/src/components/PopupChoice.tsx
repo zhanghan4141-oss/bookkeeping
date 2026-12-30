@@ -71,7 +71,8 @@ export default function PopupChoice({
       </div>
 
       <CenterPopup
-        visible={open}        onMaskClick={() => setOpen(false)}
+        visible={open}
+        onMaskClick={() => setOpen(false)}
         getContainer={getContainer}
         disableBodyScroll={isActive}
         bodyStyle={{ borderRadius: 12 }}

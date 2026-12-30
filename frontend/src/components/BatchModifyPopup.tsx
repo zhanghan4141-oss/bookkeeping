@@ -178,7 +178,8 @@ export default function BatchModifyPopup({
   return (
     <>
       <CenterPopup
-        visible={visible}        onMaskClick={onClose}
+        visible={visible}
+        onMaskClick={onClose}
         getContainer={getContainer}
         disableBodyScroll={disableBodyScroll}
         bodyStyle={{ borderRadius: 12 }}

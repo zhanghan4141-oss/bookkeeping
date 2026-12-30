@@ -117,7 +117,8 @@ export default function LedgerSelectPopup({
 
   return (
     <CenterPopup
-      visible={visible}      onMaskClick={onClose}
+      visible={visible}
+      onMaskClick={onClose}
       getContainer={getContainer}
       disableBodyScroll={isActive}
       bodyStyle={{ borderRadius: 12 }}

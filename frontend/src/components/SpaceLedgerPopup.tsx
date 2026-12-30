@@ -59,7 +59,8 @@ export default function SpaceLedgerPopup({
 
   return (
     <CenterPopup
-      visible={open}      onMaskClick={onClose}
+      visible={open}
+      onMaskClick={onClose}
       getContainer={getContainer}
       disableBodyScroll={disableBodyScroll}
       bodyStyle={{ borderRadius: 12 }}

@@ -86,7 +86,8 @@ export default function TransferLedgerPopup({
 
   return (
     <CenterPopup
-      visible={visible}      onMaskClick={onClose}
+      visible={visible}
+      onMaskClick={onClose}
       getContainer={getContainer}
       bodyStyle={{ borderRadius: 12 }}
     >
