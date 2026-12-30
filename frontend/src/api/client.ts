@@ -21,6 +21,12 @@ const SERVER_ORIGIN = IS_APP
   : '';
 const BASE_URL = `${SERVER_ORIGIN}/api`;
 
+/** MCP 端点 URL（MCP 授权页复制配置用；与后端 mcpResourceUrl() 默认一致） */
+export function mcpServerUrl(): string {
+  const origin = SERVER_ORIGIN || window.location.origin;
+  return `${origin}/api/mcp`;
+}
+
 const api = axios.create({
   baseURL: BASE_URL,
   timeout: 15000,

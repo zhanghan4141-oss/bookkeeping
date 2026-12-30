@@ -30,4 +30,9 @@ export class McpTokensController {
   async revoke(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.tokens.revoke(user.id, id);
   }
+
+  @Delete(':id/permanent')
+  async remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.tokens.remove(user.id, id);
+  }
 }

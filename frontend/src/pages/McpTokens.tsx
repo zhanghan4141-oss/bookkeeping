@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Button, CenterPopup, Input, List, NavBar, Toast } from 'antd-mobile';
 import { mcpTokensApi, type McpTokenRow } from '../api/misc';
+import { mcpServerUrl } from '../api/client';
 import { formatDate } from '../lib/format';
 import { usePopupBack } from '../hooks/usePopupBack';
 import { TabActiveContext } from '../components/KeepAlive';
@@ -45,6 +46,27 @@ function fmtTime(s: string | null): string {
     return formatDate(new Date(s));
   } catch {
     return s;
+  }
+}
+
+/** 复制文本到剪贴板（clipboard API，非安全上下文回退 execCommand） */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -106,9 +128,36 @@ export default function McpTokens() {
     }
   };
 
+  const handleRemove = async (id: string, name_: string) => {
+    try {
+      await mcpTokensApi.remove(id);
+      Toast.show({ content: `已删除「${name_}」` });
+      refetch();
+    } catch (e: any) {
+      Toast.show({ content: e.response?.data?.message ?? '删除失败' });
+    }
+  };
+
+  const serverUrl = mcpServerUrl();
+  const configJson = newToken
+    ? JSON.stringify(
+        {
+          mcpServers: {
+            bookkeeping: {
+              type: 'http',
+              url: serverUrl,
+              headers: { Authorization: `Bearer ${newToken}` },
+            },
+          },
+        },
+        null,
+        2,
+      )
+    : '';
+
   return (
     <div className="page" ref={pageRef}>
-      <NavBar back={<span onClick={() => navigate('/settings')} />}>MCP 授权</NavBar>
+      <NavBar onBack={() => navigate('/settings')}>MCP 授权</NavBar>
 
       <div style={{ padding: 16 }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
@@ -176,7 +225,15 @@ export default function McpTokens() {
                     >
                       {t.revoked ? '已撤销' : scopeBadges(t.scopes)}
                     </span>
-                    {!t.revoked && (
+                    {t.revoked ? (
+                      <Button
+                        size="mini"
+                        color="default"
+                        onClick={() => handleRemove(t.id, t.name)}
+                      >
+                        删除
+                      </Button>
+                    ) : (
                       <Button
                         size="mini"
                         color="danger"
@@ -211,21 +268,46 @@ export default function McpTokens() {
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
             请立即复制，关闭此窗口后无法再次查看。此 token 可访问你的账本，请勿分享给不可信任的人。
           </div>
+          <div style={{ fontSize: 13, marginBottom: 4 }}>服务地址</div>
+          <div
+            style={{
+              background: 'var(--fill)',
+              borderRadius: 8,
+              padding: '10px 14px',
+              fontFamily: 'monospace',
+              fontSize: 13,
+              wordBreak: 'break-all',
+              marginBottom: 12,
+            }}
+          >
+            {serverUrl}
+          </div>
+          <div style={{ fontSize: 13, marginBottom: 4 }}>MCP 配置（含 token，可直接粘贴到客户端）</div>
           <div
             style={{
               background: 'var(--fill)',
               borderRadius: 8,
               padding: '12px 14px',
               fontFamily: 'monospace',
-              fontSize: 13,
+              fontSize: 12,
+              whiteSpace: 'pre-wrap',
               wordBreak: 'break-all',
               lineHeight: 1.6,
+              maxHeight: 220,
+              overflow: 'auto',
               marginBottom: 16,
             }}
           >
-            {newToken}
+            {configJson}
           </div>
-          <Button block color="primary" onClick={() => setNewToken('')}>
+          <Button
+            block
+            color="primary"
+            onClick={async () => {
+              await copyText(configJson);
+              setNewToken('');
+            }}
+          >
             已复制，关闭
           </Button>
         </div>

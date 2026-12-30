@@ -72,4 +72,12 @@ export class McpTokensService {
     });
     return { success: true };
   }
+
+  /** 硬删除（仅允许删除已撤销的记录，防止误删有效 token） */
+  async remove(userId: string, id: string) {
+    await this.prisma.mcpAgentToken.deleteMany({
+      where: { id, userId, revokedAt: { not: null } },
+    });
+    return { success: true };
+  }
 }
