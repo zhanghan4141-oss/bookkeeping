@@ -236,6 +236,13 @@ export default function Repayments() {
     setSelected(next.length === ledgers.length ? ledgers.map((l) => l.id) : next.length === 0 ? [NONE_LEDGER_MARKER] : next);
   };
 
+  // 切换空间时清空账本选择，让「空=当前空间全部」落到新空间（否则残留旧空间的显式选择）
+  const prevSpaceRef = useRef(selectedSpaceId);
+  useEffect(() => {
+    if (prevSpaceRef.current !== selectedSpaceId) setSelected([]);
+    prevSpaceRef.current = selectedSpaceId;
+  }, [selectedSpaceId, setSelected]);
+
   // 「贷款」入口：把有效选中解析成真实账本 id（0 个 = 空数组，按钮置灰）
   const loanLedgerIds = useMemo(() => {
     return effectiveSelectedIds[0] === NONE_LEDGER_MARKER ? [] : effectiveSelectedIds;

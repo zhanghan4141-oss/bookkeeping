@@ -10,6 +10,7 @@ import QuickAddCategoryPopup from '../components/QuickAddCategoryPopup';
 import AmountInput from '../components/AmountInput';
 import ChoiceButtons from '../components/ChoiceButtons';
 import ClearableTextArea from '../components/ClearableTextArea';
+import QuickFillChips from '../components/QuickFillChips';
 import InlineEditName from '../components/InlineEditName';
 import MoreActions from '../components/MoreActions';
 import { useBusy } from '../hooks/useBusy';
@@ -1300,25 +1301,15 @@ export default function LedgerDetail() {
                 autoSize={{ minRows: 2, maxRows: 6 }}
               />
               {noteQuickFills.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                  {noteQuickFills.map((word) => (
-                    <div
-                      key={word}
-                      role="button"
-                      onClick={() => setEditForm((f) => ({ ...f, note: word }))}
-                      style={{
-                        padding: '5px 12px',
-                        borderRadius: 14,
-                        border: `1px solid ${editForm.note === word ? 'var(--primary)' : 'var(--border)'}`,
-                        background: editForm.note === word ? 'var(--primary-weak)' : 'var(--fill)',
-                        color: editForm.note === word ? 'var(--primary)' : 'var(--text-secondary)',
-                        fontSize: 13,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {word}
-                    </div>
-                  ))}
+                <div style={{ marginTop: 8 }}>
+                  <QuickFillChips
+                    items={noteQuickFills.map((word) => ({
+                      key: word,
+                      label: word,
+                      active: editForm.note === word,
+                      onClick: () => setEditForm((f) => ({ ...f, note: word })),
+                    }))}
+                  />
                 </div>
               )}
             </div>

@@ -22,6 +22,7 @@ import QuickAddCategoryPopup from '../components/QuickAddCategoryPopup';
 import ClearableTextArea from '../components/ClearableTextArea';
 import ChoiceButtons from '../components/ChoiceButtons';
 import AmountInput from '../components/AmountInput';
+import QuickFillChips from '../components/QuickFillChips';
 import { hapticTap } from '../lib/haptic';
 import { useStatLedgerSelection } from '../stores/statLedgerSelection';
 import { useSpaceSelection } from '../stores/spaceSelection';
@@ -434,6 +435,13 @@ export default function Stats() {
     }
     setSelected(next.length === ledgers.length ? ledgers.map((l) => l.id) : next.length === 0 ? [NONE_LEDGER_MARKER] : next);
   };
+
+  // 切换空间时清空账本选择，让「空=当前空间全部」落到新空间（否则残留旧空间的显式选择）
+  const prevSpaceRef = useRef(selectedSpaceId);
+  useEffect(() => {
+    if (prevSpaceRef.current !== selectedSpaceId) setSelected([]);
+    prevSpaceRef.current = selectedSpaceId;
+  }, [selectedSpaceId, setSelected]);
 
   const { data: summary } = useQuery({
     queryKey: ['stats', 'summary', effectiveSelectedIds, calendar, range.start, range.end, trendMode],
@@ -1274,12 +1282,12 @@ export default function Stats() {
       />
 
       {/* 类别流水弹窗 */}
-      <CenterPopup
+      <Popup
         visible={showCategoryTx}
         onMaskClick={() => setShowCategoryTx(false)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderRadius: 12 }}
+        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
       >
         <div ref={categoryScrollRef} style={{ padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))', maxHeight: '85vh', overflowY: 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -1546,7 +1554,7 @@ export default function Stats() {
             </div>
           )}
         </div>
-      </CenterPopup>
+      </Popup>
 
       {/* 批量修改弹窗（类别/转移/备注，仅单账本） */}
       <BatchModifyPopup
@@ -1687,25 +1695,15 @@ export default function Stats() {
             <div style={{ flex: 1 }}>
               <ClearableTextArea placeholder="可选" value={editForm.note} onChange={(v) => setEditForm((f) => ({ ...f, note: v }))} maxLength={191} autoSize={{ minRows: 2 }} />
               {noteQuickFills.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                  {noteQuickFills.map((word) => (
-                    <div
-                      key={word}
-                      role="button"
-                      onClick={() => setEditForm((f) => ({ ...f, note: word }))}
-                      style={{
-                        padding: '5px 12px',
-                        borderRadius: 14,
-                        border: `1px solid ${editForm.note === word ? 'var(--primary)' : 'var(--border)'}`,
-                        background: editForm.note === word ? 'var(--primary-weak)' : 'var(--fill)',
-                        color: editForm.note === word ? 'var(--primary)' : 'var(--text-secondary)',
-                        fontSize: 13,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {word}
-                    </div>
-                  ))}
+                <div style={{ marginTop: 8 }}>
+                  <QuickFillChips
+                    items={noteQuickFills.map((word) => ({
+                      key: word,
+                      label: word,
+                      active: editForm.note === word,
+                      onClick: () => setEditForm((f) => ({ ...f, note: word })),
+                    }))}
+                  />
                 </div>
               )}
             </div>

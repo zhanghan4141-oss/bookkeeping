@@ -193,7 +193,7 @@ export default function LedgerSelectPopup({
                       当前
                     </span>
                   )}
-                  <span style={{ fontWeight: 400 }}>({g.ledgers.length})</span>
+                  <span style={{ fontWeight: 400 }}>({g.ledgers.filter((l) => selectedIds.includes(l.id)).length}/{g.ledgers.length})</span>
                   <span
                     style={{ marginLeft: 'auto', color: 'var(--primary)', fontWeight: 400, cursor: 'pointer', whiteSpace: 'nowrap' }}
                     onClick={(e) => {

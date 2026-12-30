@@ -10,6 +10,8 @@ interface AmountInputProps {
   placeholder?: string;
   /** 记账弹窗（TabBar 抬起菜单栏）内使用时置 true，计算键盘贴合菜单栏上端，避免底部被菜单栏遮挡 */
   alignToTabBar?: boolean;
+  /** 变为 true 时自动弹出计算键盘（记一笔打开即聚焦金额），变为 false 时收起 */
+  autoOpen?: boolean;
 }
 
 /** 严格白名单求值：只允许数字、小数点、四则运算符、括号、空格（字符集受限，无注入风险） */
@@ -92,7 +94,7 @@ const keyBase: React.CSSProperties = {
  * 金额输入：点击显示只读金额，弹出内置计算键盘（替代系统输入法），
  * 支持对已填金额做 + − × ÷ 连续计算，点「确定」或关闭弹窗（蒙层/返回键）时回填有效结果（保留两位小数）。
  */
-export default function AmountInput({ value, onChange, placeholder, alignToTabBar }: AmountInputProps) {
+export default function AmountInput({ value, onChange, placeholder, alignToTabBar, autoOpen }: AmountInputProps) {
   const isActive = useContext(TabActiveContext);
   const [open, setOpen] = useState(false);
   const [expr, setExpr] = useState('');
@@ -126,6 +128,20 @@ export default function AmountInput({ value, onChange, placeholder, alignToTabBa
     setFresh(true);
     setOpen(true);
   };
+
+  // 自动弹出/收起：记一笔打开时聚焦金额弹出计算键盘，关闭时收起
+  const prevAutoOpenRef = useRef(autoOpen);
+  useEffect(() => {
+    if (autoOpen && !prevAutoOpenRef.current) {
+      setExpr(value || '');
+      setFresh(true);
+      setOpen(true);
+    } else if (!autoOpen) {
+      setOpen(false);
+    }
+    prevAutoOpenRef.current = autoOpen;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpen]);
 
   const press = (k: KeyDef) => {
     hapticTap();

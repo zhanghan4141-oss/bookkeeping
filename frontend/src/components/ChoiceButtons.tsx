@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Toast } from 'antd-mobile';
+import { DownOutline, UpOutline } from 'antd-mobile-icons';
 
 export type Choice = { label: string; value: string; extra?: ReactNode; disabled?: boolean };
 export type ChoiceGroup = { label: string; options: Choice[] };
@@ -34,15 +35,15 @@ export default function ChoiceButtons({ options = [], groups, value, onChange = 
     const el = wrapRef.current;
     if (!el) return;
     const measure = () => {
-      const containerW = el.clientWidth;
+      const containerW = el.getBoundingClientRect().width;
       const catEls = Array.from(el.querySelectorAll<HTMLElement>('[data-measure]'));
       const moreEl = el.querySelector<HTMLElement>('[data-measure-more]');
       const addEl = el.querySelector<HTMLElement>('[data-measure-add]');
       if (!containerW || !catEls.length) return;
       const GAP = 8;
-      const moreW = moreEl?.offsetWidth ?? 0;
-      const addW = addEl?.offsetWidth ?? 0;
-      const catWs = catEls.map((e) => e.offsetWidth);
+      const moreW = moreEl?.getBoundingClientRect().width ?? 0;
+      const addW = addEl?.getBoundingClientRect().width ?? 0;
+      const catWs = catEls.map((e) => e.getBoundingClientRect().width);
       // 依次放 n 个类别，再接「更多」「+」，返回最后一行行号（0 起）；<=1 即仍在两行内
       const lastRow = (n: number) => {
         let row = 0;
@@ -179,11 +180,11 @@ export default function ChoiceButtons({ options = [], groups, value, onChange = 
               </span>
             </div>
           ))}
-          <div data-measure-more style={{ ...buttonStyle(false), borderStyle: 'dashed', fontSize: compact ? 12 : 13, whiteSpace: 'nowrap' }}>
-            更多
+          <div data-measure-more style={{ ...buttonStyle(false), borderStyle: 'dashed', fontSize: compact ? 12 : 13, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center' }}>
+            <DownOutline fontSize={compact ? 12 : 13} />
           </div>
           {onAdd && (
-            <div data-measure-add style={{ ...buttonStyle(false), borderStyle: 'dashed', fontSize: compact ? 14 : 18, lineHeight: 1 }}>
+            <div data-measure-add style={{ ...buttonStyle(false), borderStyle: 'dashed', fontSize: compact ? 12 : 13 }}>
               +
             </div>
           )}
@@ -193,6 +194,7 @@ export default function ChoiceButtons({ options = [], groups, value, onChange = 
           {needsMore && (
             <div
               role="button"
+              aria-expanded={expanded}
               onClick={() => setExpanded((v) => !v)}
               style={{
                 ...buttonStyle(false),
@@ -202,10 +204,10 @@ export default function ChoiceButtons({ options = [], groups, value, onChange = 
                 whiteSpace: 'nowrap',
                 display: 'flex',
                 alignItems: 'center',
-                minHeight: compact ? undefined : 40,
+                justifyContent: 'center',
               }}
             >
-              {expanded ? '收起' : '更多'}
+              {expanded ? <UpOutline fontSize={compact ? 12 : 13} /> : <DownOutline fontSize={compact ? 12 : 13} />}
             </div>
           )}
           {onAdd && (
@@ -219,12 +221,10 @@ export default function ChoiceButtons({ options = [], groups, value, onChange = 
                 ...buttonStyle(false),
                 borderStyle: 'dashed',
                 color: 'var(--primary)',
-                fontSize: compact ? 14 : 18,
-                lineHeight: 1,
+                fontSize: compact ? 12 : 13,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                minHeight: compact ? undefined : 40,
               }}
             >
               +
@@ -249,8 +249,7 @@ export default function ChoiceButtons({ options = [], groups, value, onChange = 
             ...buttonStyle(false),
             borderStyle: 'dashed',
             color: 'var(--primary)',
-            fontSize: 18,
-            lineHeight: 1,
+            fontSize: 13,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

@@ -18,6 +18,8 @@ interface Props {
   getContainer?: () => HTMLElement;
   /** 触发框样式覆盖（如 settings 列表内压缩内边距） */
   triggerStyle?: CSSProperties;
+  /** 弹窗宽度（CSS 值，如 '90vw'，同时作为最小/最大宽度固定为该值）；缺省用 antd-mobile 默认。选项较多时加宽 */
+  maxWidth?: string;
 }
 
 /**
@@ -34,6 +36,7 @@ export default function PopupChoice({
   disabled = false,
   getContainer,
   triggerStyle,
+  maxWidth,
 }: Props) {
   const [open, setOpen] = useState(false);
   const isActive = useContext(TabActiveContext);
@@ -76,6 +79,7 @@ export default function PopupChoice({
         getContainer={getContainer}
         disableBodyScroll={isActive}
         bodyStyle={{ borderRadius: 12 }}
+        style={maxWidth ? ({ '--min-width': maxWidth, '--max-width': maxWidth } as CSSProperties) : undefined}
       >
         <div style={{ padding: 20 }}>
           {title && <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 12 }}>{title}</div>}

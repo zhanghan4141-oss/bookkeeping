@@ -9,6 +9,7 @@ import { spaceApi } from '../api/space';
 import SelectDropdown from '../components/SelectDropdown';
 import ChoiceButtons from '../components/ChoiceButtons';
 import AmountInput from '../components/AmountInput';
+import QuickFillChips from '../components/QuickFillChips';
 import LedgerPicker from '../components/LedgerPicker';
 import CategoryManagerPopup from '../components/CategoryManagerPopup';
 import QuickAddCategoryPopup from '../components/QuickAddCategoryPopup';
@@ -353,30 +354,20 @@ export default function TransactionForm({
             金额 <span style={{ color: 'var(--expense)' }}>*</span>
           </div>
           <div style={inputWrapStyle}>
-            <AmountInput value={draft.amount ?? ''} onChange={setAmount} placeholder="0.00" alignToTabBar />
+            <AmountInput value={draft.amount ?? ''} onChange={setAmount} placeholder="0.00" alignToTabBar autoOpen={visible} />
             {frequentAmounts.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                {frequentAmounts.map((a) => (
-                  <div
-                    key={a}
-                    role="button"
-                    onClick={() => {
+              <div style={{ marginTop: 8 }}>
+                <QuickFillChips
+                  items={frequentAmounts.map((a) => ({
+                    key: String(a),
+                    label: `¥${a}`,
+                    active: Number(draft.amount) === a,
+                    onClick: () => {
                       hapticTap();
                       setAmount(String(a));
-                    }}
-                    style={{
-                      padding: '5px 12px',
-                      borderRadius: 14,
-                      border: `1px solid ${Number(draft.amount) === a ? 'var(--primary)' : 'var(--border)'}`,
-                      background: Number(draft.amount) === a ? 'var(--primary-weak)' : 'var(--fill)',
-                      color: Number(draft.amount) === a ? 'var(--primary)' : 'var(--text-secondary)',
-                      fontSize: 13,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ¥{a}
-                  </div>
-                ))}
+                    },
+                  }))}
+                />
               </div>
             )}
           </div>
@@ -450,25 +441,15 @@ export default function TransactionForm({
               onChange={setNote}
             />
             {quickFills.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                {quickFills.map((word) => (
-                  <div
-                    key={word}
-                    role="button"
-                    onClick={() => setNote(word)}
-                    style={{
-                      padding: '5px 12px',
-                      borderRadius: 14,
-                      border: `1px solid ${draft.note === word ? 'var(--primary)' : 'var(--border)'}`,
-                      background: draft.note === word ? 'var(--primary-weak)' : 'var(--fill)',
-                      color: draft.note === word ? 'var(--primary)' : 'var(--text-secondary)',
-                      fontSize: 13,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {word}
-                  </div>
-                ))}
+              <div style={{ marginTop: 8 }}>
+                <QuickFillChips
+                  items={quickFills.map((word) => ({
+                    key: word,
+                    label: word,
+                    active: draft.note === word,
+                    onClick: () => setNote(word),
+                  }))}
+                />
               </div>
             )}
           </div>

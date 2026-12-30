@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, DatePicker, Popup, Toast } from 'antd-mobile';
 import ChoiceButtons from './ChoiceButtons';
 import AmountInput from './AmountInput';
+import QuickFillChips from './QuickFillChips';
 import CategoryManagerPopup from './CategoryManagerPopup';
 import QuickAddCategoryPopup from './QuickAddCategoryPopup';
 import ClearableTextArea from './ClearableTextArea';
@@ -168,25 +169,15 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
           <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>备注</div>
           <ClearableTextArea placeholder="备注（可选）" rows={1} value={note} onChange={setNote} maxLength={191} autoSize={{ minRows: 1, maxRows: 6 }} />
           {quickFills.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-              {quickFills.map((word) => (
-                <div
-                  key={word}
-                  role="button"
-                  onClick={() => setNote(word)}
-                  style={{
-                    padding: '5px 12px',
-                    borderRadius: 14,
-                    border: `1px solid ${note === word ? 'var(--primary)' : 'var(--border)'}`,
-                    background: note === word ? 'var(--primary-weak)' : 'var(--fill)',
-                    color: note === word ? 'var(--primary)' : 'var(--text-secondary)',
-                    fontSize: 13,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {word}
-                </div>
-              ))}
+            <div style={{ marginTop: 8 }}>
+              <QuickFillChips
+                items={quickFills.map((word) => ({
+                  key: word,
+                  label: word,
+                  active: note === word,
+                  onClick: () => setNote(word),
+                }))}
+              />
             </div>
           )}
         </div>

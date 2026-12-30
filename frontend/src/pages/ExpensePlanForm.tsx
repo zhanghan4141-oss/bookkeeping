@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Checkbox, DatePicker, Input, Modal, NavBar, Toast } from 'antd-mobile';
 import PopupChoice from '../components/PopupChoice';
-import SelectDropdown from '../components/SelectDropdown';
+import ChoiceButtons from '../components/ChoiceButtons';
 import { expensePlanApi } from '../api/expense';
 import { categoryApi } from '../api/category';
 import { invalidateFinancialData } from '../lib/invalidate';
@@ -315,107 +315,149 @@ export default function ExpensePlanForm() {
     }
   };
 
-  const labelStyle = { fontSize: 13, color: 'var(--text-secondary)', marginBottom: 4 } as const;
-  const fieldWrap = { marginBottom: 14 } as const;
+  const fieldStyle = { display: 'flex', alignItems: 'center', marginBottom: 16 } as const;
+  const labelStyle = { width: 72, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0, lineHeight: '25.5px' } as const;
+  const inputWrapStyle = { flex: 1 } as const;
+  const unitStyle = { fontSize: 13, color: 'var(--text-muted)', flexShrink: 0 } as const;
 
   return (
     <div className="page" style={{ background: 'var(--card)' }}>
       <NavBar onBack={() => navigate(-1)}>{isEdit ? '编辑计划' : '添加计划'}</NavBar>
 
       <div style={{ padding: 16 }}>
-        <div style={fieldWrap}>
+        <div style={fieldStyle}>
           <div style={labelStyle}>计划名称 <span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input placeholder="如：女儿生活费" value={form.name} onChange={(v) => set('name', v)} clearable onlyShowClearWhenFocus={false} />
+          <div style={inputWrapStyle}>
+            <Input placeholder="如：女儿生活费" value={form.name} onChange={(v) => set('name', v)} clearable onlyShowClearWhenFocus={false} />
+          </div>
         </div>
 
-        <div style={fieldWrap}>
-          <div style={labelStyle}>支出类别 <span style={{ color: 'var(--expense)' }}>*</span></div>
-          <PopupChoice
-            title="支出类别"
-            value={form.categoryId}
-            options={expenseCategories.map((c) => ({ label: c.icon ? `${c.icon} ${c.name}` : c.name, value: c.id }))}
-            onChange={(v) => set('categoryId', v)}
-          />
-        </div>
-
-        <div style={fieldWrap}>
-          <div style={labelStyle}>每期金额（元）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="如：1200" value={form.periodAmount} onChange={(v) => set('periodAmount', v)} clearable onlyShowClearWhenFocus={false} />
-        </div>
-
-        <div style={fieldWrap}>
-          <div style={labelStyle}>期数 <span style={{ color: 'var(--expense)' }}>*</span></div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Input
-              type="number"
-              placeholder="如：12"
-              value={form.unlimited ? '' : form.termCount}
-              onChange={(v) => set('termCount', v)}
-              disabled={form.unlimited}
-              clearable
-              onlyShowClearWhenFocus={false}
-              style={{ flex: 1 }}
+        <div style={{ ...fieldStyle, alignItems: 'flex-start' }}>
+          <div style={{ ...labelStyle, marginTop: 6 }}>支出类别 <span style={{ color: 'var(--expense)' }}>*</span></div>
+          <div style={inputWrapStyle}>
+            <ChoiceButtons
+              collapsible
+              options={expenseCategories.map((c) => ({ label: c.icon ? `${c.icon} ${c.name}` : c.name, value: c.id }))}
+              value={form.categoryId}
+              onChange={(v) => set('categoryId', String(v))}
             />
-            <Checkbox checked={form.unlimited} onChange={(v) => set('unlimited', v)}>
-              不限
-            </Checkbox>
-          </div>
-          <div className="text-secondary" style={{ fontSize: 12, marginTop: 4 }}>
-            勾选不限后按长期计划生成（120 期），后续可编辑期数
           </div>
         </div>
 
-        <div style={fieldWrap}>
-          <div style={labelStyle}>周期</div>
-          <SelectDropdown value={form.frequency} options={FREQUENCIES} onChange={(v) => set('frequency', v)} />
-          {form.frequency !== 'month' && (
-            <div className="text-secondary" style={{ fontSize: 12, marginTop: 4 }}>
-              季/年付扣款日默认与开始日同日，可调整
+        <div style={fieldStyle}>
+          <div style={labelStyle}>每期金额 <span style={{ color: 'var(--expense)' }}>*</span></div>
+          <div style={{ ...inputWrapStyle, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Input type="number" placeholder="如：1200" value={form.periodAmount} onChange={(v) => set('periodAmount', v)} clearable onlyShowClearWhenFocus={false} style={{ flex: 1 }} />
+            <span style={unitStyle}>元</span>
+          </div>
+        </div>
+
+        <div style={{ ...fieldStyle, alignItems: 'flex-start' }}>
+          <div style={{ ...labelStyle, marginTop: 6 }}>期数 <span style={{ color: 'var(--expense)' }}>*</span></div>
+          <div style={inputWrapStyle}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Input
+                type="number"
+                placeholder="如：12"
+                value={form.unlimited ? '' : form.termCount}
+                onChange={(v) => set('termCount', v)}
+                disabled={form.unlimited}
+                clearable
+                onlyShowClearWhenFocus={false}
+                style={{ flex: 1 }}
+              />
+              <Checkbox checked={form.unlimited} onChange={(v) => set('unlimited', v)}>
+                不限
+              </Checkbox>
             </div>
-          )}
+            <div className="text-secondary" style={{ fontSize: 12, marginTop: 4 }}>
+              勾选不限后按长期计划生成（120 期），后续可编辑期数
+            </div>
+          </div>
         </div>
 
-        <div style={fieldWrap}>
-          <div style={labelStyle}>每期扣款日</div>
-          <PopupChoice
-            title="每期扣款日"
-            value={form.day}
-            options={undefined}
-            groups={[
-              { label: '上旬', options: Array.from({ length: 10 }, (_, i) => ({ label: `${i + 1}号`, value: String(i + 1) })) },
-              { label: '中旬', options: Array.from({ length: 10 }, (_, i) => ({ label: `${i + 11}号`, value: String(i + 11) })) },
-              { label: '下旬', options: Array.from({ length: 11 }, (_, i) => ({ label: `${i + 21}号`, value: String(i + 21) })) },
-            ]}
-            onChange={(v) => set('day', v)}
-          />
-        </div>
-
-        <div style={fieldWrap}>
-          <div style={labelStyle}>开始日期<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <DatePicker
-            value={new Date(form.startDate)}
-            onConfirm={(v) => v && set('startDate', formatDate(v))}
-          >
-            {(value, actions) => (
-              <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
-                {value ? formatDate(value) : '选择日期'}
+        <div style={fieldStyle}>
+          <div style={labelStyle}>周期</div>
+          <div style={inputWrapStyle}>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {FREQUENCIES.map((f) => (
+                <div
+                  key={f.value}
+                  onClick={() => set('frequency', f.value)}
+                  style={{
+                    flex: 1,
+                    textAlign: 'center',
+                    padding: '10px 0',
+                    borderRadius: 8,
+                    background: form.frequency === f.value ? 'var(--primary)' : 'var(--fill)',
+                    color: form.frequency === f.value ? '#fff' : 'var(--text-secondary)',
+                    fontWeight: form.frequency === f.value ? 600 : 400,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {f.label}
+                </div>
+              ))}
+            </div>
+            {form.frequency !== 'month' && (
+              <div className="text-secondary" style={{ fontSize: 12, marginTop: 4 }}>
+                季/年付扣款日默认与开始日同日，可调整
               </div>
             )}
-          </DatePicker>
+          </div>
         </div>
 
-        <div style={fieldWrap}>
+        <div style={fieldStyle}>
+          <div style={labelStyle}>每期扣款日</div>
+          <div style={inputWrapStyle}>
+            <PopupChoice
+              title="每期扣款日"
+              value={form.day}
+              options={undefined}
+              groups={[
+                { label: '上旬', options: Array.from({ length: 10 }, (_, i) => ({ label: `${i + 1}号`, value: String(i + 1) })) },
+                { label: '中旬', options: Array.from({ length: 10 }, (_, i) => ({ label: `${i + 11}号`, value: String(i + 11) })) },
+                { label: '下旬', options: Array.from({ length: 11 }, (_, i) => ({ label: `${i + 21}号`, value: String(i + 21) })) },
+              ]}
+              onChange={(v) => set('day', v)}
+              maxWidth="90vw"
+            />
+          </div>
+        </div>
+
+        <div style={fieldStyle}>
+          <div style={labelStyle}>开始日期 <span style={{ color: 'var(--expense)' }}>*</span></div>
+          <div style={inputWrapStyle}>
+            <DatePicker
+              value={new Date(form.startDate)}
+              onConfirm={(v) => v && set('startDate', formatDate(v))}
+            >
+              {(value, actions) => (
+                <div onClick={() => actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px' }}>
+                  {value ? formatDate(value) : '选择日期'}
+                </div>
+              )}
+            </DatePicker>
+          </div>
+        </div>
+
+        <div style={fieldStyle}>
           <div style={labelStyle}>备注</div>
-          <Input placeholder="可选" maxLength={191} value={form.note} onChange={(v) => set('note', v)} clearable onlyShowClearWhenFocus={false} />
+          <div style={inputWrapStyle}>
+            <Input placeholder="可选" maxLength={191} value={form.note} onChange={(v) => set('note', v)} clearable onlyShowClearWhenFocus={false} />
+          </div>
         </div>
 
-        <div style={{ ...fieldWrap, display: 'flex', gap: 12 }}>
-          <div style={{ width: 110, flexShrink: 0 }}>
-            <div style={labelStyle}>姓名</div>
+        <div style={fieldStyle}>
+          <div style={labelStyle}>姓名</div>
+          <div style={inputWrapStyle}>
             <Input placeholder="选填" maxLength={64} value={form.payeeName} onChange={(v) => set('payeeName', v)} clearable onlyShowClearWhenFocus={false} />
           </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={labelStyle}>卡号</div>
+        </div>
+
+        <div style={fieldStyle}>
+          <div style={labelStyle}>卡号</div>
+          <div style={inputWrapStyle}>
             <Input placeholder="选填" maxLength={39} value={formatCardNo(form.repaymentCardNo)} onChange={(v) => set('repaymentCardNo', unformatCardNo(v))} clearable onlyShowClearWhenFocus={false} />
           </div>
         </div>

@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, DatePicker, Input, Modal, NavBar, Toast } from 'antd-mobile';
 import PopupChoice from '../components/PopupChoice';
-import SelectDropdown from '../components/SelectDropdown';
 import { loanApi } from '../api/loan';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { formatCardNo, formatDate, formatMoney, unformatCardNo } from '../lib/format';
@@ -498,92 +497,138 @@ export default function LoanForm() {
     }
   };
 
-  const labelStyle = { fontSize: 13, color: 'var(--text-secondary)', marginBottom: 4 } as const;
-  const fieldWrap = { marginBottom: 14 } as const;
+  const fieldStyle = { display: 'flex', alignItems: 'center', marginBottom: 16 } as const;
+  const labelStyle = { width: 72, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0, lineHeight: '25.5px' } as const;
+  const inputWrapStyle = { flex: 1 } as const;
+  const unitStyle = { fontSize: 13, color: 'var(--text-muted)', flexShrink: 0 } as const;
 
   return (
     <div className="page" style={{ background: 'var(--card)' }}>
       <NavBar onBack={() => navigate(-1)}>{isEdit ? '编辑贷款' : '添加贷款'}</NavBar>
 
       <div style={{ padding: 16 }}>
-        <div style={fieldWrap}>
+        <div style={fieldStyle}>
           <div style={labelStyle}>贷款名称 <span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input placeholder="如：房贷" value={form.name} onChange={(v) => set('name', v)} clearable onlyShowClearWhenFocus={false} />
-        </div>
-
-        <div style={fieldWrap}>
-          <div style={labelStyle}>本金（元）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="如：100000" value={form.principal} onChange={(v) => set('principal', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
-        </div>
-
-        <div style={fieldWrap}>
-          <div style={labelStyle}>年利率（%）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="如：4.9" value={form.annualRate} onChange={(v) => set('annualRate', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
-        </div>
-
-        <div style={fieldWrap}>
-          <div style={labelStyle}>期数（月）<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <Input type="number" placeholder="如：12" value={form.termMonths} onChange={(v) => set('termMonths', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} />
-        </div>
-
-        <div style={fieldWrap}>
-          <div style={labelStyle}>每月还款日</div>
-          <PopupChoice
-            title="每月还款日"
-            value={form.repaymentDay}
-            options={undefined}
-            groups={[
-              { label: '上旬', options: Array.from({ length: 10 }, (_, i) => ({ label: `${i + 1}号`, value: String(i + 1) })) },
-              { label: '中旬', options: Array.from({ length: 10 }, (_, i) => ({ label: `${i + 11}号`, value: String(i + 11) })) },
-              { label: '下旬', options: Array.from({ length: 8 }, (_, i) => ({ label: `${i + 21}号`, value: String(i + 21) })) },
-            ]}
-            onChange={(v) => set('repaymentDay', v)}
-            disabled={isEditNonCustom}
-          />
-        </div>
-
-        <div style={fieldWrap}>
-          <div style={labelStyle}>开始日期<span style={{ color: 'var(--expense)' }}>*</span></div>
-          <DatePicker
-            value={new Date(form.startDate)}
-            onConfirm={(v) => v && set('startDate', formatDate(v))}
-          >
-            {(value, actions) => (
-              <div onClick={() => !isEditNonCustom && actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px', opacity: isEditNonCustom ? 0.6 : 1 }}>
-                {value ? formatDate(value) : '选择日期'}
-              </div>
-            )}
-          </DatePicker>
-        </div>
-
-          <div style={fieldWrap}>
-            <div style={labelStyle}>还款方式</div>
-            <SelectDropdown value={form.method} options={methodOptions} onChange={(v) => set('method', v)} disabled={isEdit && isCustom} />
+          <div style={inputWrapStyle}>
+            <Input placeholder="如：房贷" value={form.name} onChange={(v) => set('name', v)} clearable onlyShowClearWhenFocus={false} />
           </div>
+        </div>
+
+        <div style={fieldStyle}>
+          <div style={labelStyle}>本金 <span style={{ color: 'var(--expense)' }}>*</span></div>
+          <div style={{ ...inputWrapStyle, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Input type="number" placeholder="如：100000" value={form.principal} onChange={(v) => set('principal', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} style={{ flex: 1 }} />
+            <span style={unitStyle}>元</span>
+          </div>
+        </div>
+
+        <div style={fieldStyle}>
+          <div style={labelStyle}>年利率 <span style={{ color: 'var(--expense)' }}>*</span></div>
+          <div style={{ ...inputWrapStyle, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Input type="number" placeholder="如：4.9" value={form.annualRate} onChange={(v) => set('annualRate', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} style={{ flex: 1 }} />
+            <span style={unitStyle}>%</span>
+          </div>
+        </div>
+
+        <div style={fieldStyle}>
+          <div style={labelStyle}>期数 <span style={{ color: 'var(--expense)' }}>*</span></div>
+          <div style={{ ...inputWrapStyle, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Input type="number" placeholder="如：12" value={form.termMonths} onChange={(v) => set('termMonths', v)} disabled={isEditNonCustom} clearable={!isEditNonCustom} onlyShowClearWhenFocus={false} style={{ flex: 1 }} />
+            <span style={unitStyle}>月</span>
+          </div>
+        </div>
+
+        <div style={fieldStyle}>
+          <div style={labelStyle}>每月还款日</div>
+          <div style={inputWrapStyle}>
+            <PopupChoice
+              title="每月还款日"
+              value={form.repaymentDay}
+              options={undefined}
+              groups={[
+                { label: '上旬', options: Array.from({ length: 10 }, (_, i) => ({ label: `${i + 1}号`, value: String(i + 1) })) },
+                { label: '中旬', options: Array.from({ length: 10 }, (_, i) => ({ label: `${i + 11}号`, value: String(i + 11) })) },
+                { label: '下旬', options: Array.from({ length: 8 }, (_, i) => ({ label: `${i + 21}号`, value: String(i + 21) })) },
+              ]}
+              onChange={(v) => set('repaymentDay', v)}
+              disabled={isEditNonCustom}
+              maxWidth="90vw"
+            />
+          </div>
+        </div>
+
+        <div style={fieldStyle}>
+          <div style={labelStyle}>开始日期 <span style={{ color: 'var(--expense)' }}>*</span></div>
+          <div style={inputWrapStyle}>
+            <DatePicker
+              value={new Date(form.startDate)}
+              onConfirm={(v) => v && set('startDate', formatDate(v))}
+            >
+              {(value, actions) => (
+                <div onClick={() => !isEditNonCustom && actions.open()} style={{ background: 'var(--fill)', borderRadius: 8, padding: '10px 12px', opacity: isEditNonCustom ? 0.6 : 1 }}>
+                  {value ? formatDate(value) : '选择日期'}
+                </div>
+              )}
+            </DatePicker>
+          </div>
+        </div>
+
+        <div style={fieldStyle}>
+          <div style={labelStyle}>还款方式</div>
+          <div style={inputWrapStyle}>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {methodOptions.map((m) => (
+                <div
+                  key={m.value}
+                  onClick={() => { if (!(isEdit && isCustom)) set('method', m.value); }}
+                  style={{
+                    flex: 1,
+                    textAlign: 'center',
+                    padding: '10px 0',
+                    borderRadius: 8,
+                    background: form.method === m.value ? 'var(--primary)' : 'var(--fill)',
+                    color: form.method === m.value ? '#fff' : 'var(--text-secondary)',
+                    fontWeight: form.method === m.value ? 600 : 400,
+                    cursor: isEdit && isCustom ? 'not-allowed' : 'pointer',
+                    opacity: isEdit && isCustom ? 0.55 : 1,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {m.label}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
 
         {isEdit && isCustom && (
-          <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8 }}>
+          <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8, marginLeft: 72 }}>
             自定义贷款不支持改为其他还款方式
           </div>
         )}
         {isCustom && !isEdit && (
-          <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8 }}>
+          <div className="text-secondary" style={{ fontSize: 12, marginBottom: 8, marginLeft: 72 }}>
             默认最后一期还本，可直接编辑每期本金/利息，或点「添加计划」增加一期计划
           </div>
         )}
 
-        <div style={fieldWrap}>
+        <div style={fieldStyle}>
           <div style={labelStyle}>备注</div>
-          <Input placeholder="可选" maxLength={191} value={form.note} onChange={(v) => set('note', v)} clearable onlyShowClearWhenFocus={false} />
+          <div style={inputWrapStyle}>
+            <Input placeholder="可选" maxLength={191} value={form.note} onChange={(v) => set('note', v)} clearable onlyShowClearWhenFocus={false} />
+          </div>
         </div>
 
-        <div style={{ ...fieldWrap, display: 'flex', gap: 12 }}>
-          <div style={{ width: 110, flexShrink: 0 }}>
-            <div style={labelStyle}>贷款人</div>
+        <div style={fieldStyle}>
+          <div style={labelStyle}>贷款人</div>
+          <div style={inputWrapStyle}>
             <Input placeholder="选填" maxLength={64} value={form.borrowerName} onChange={(v) => set('borrowerName', v)} clearable onlyShowClearWhenFocus={false} />
           </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={labelStyle}>还款卡号</div>
+        </div>
+
+        <div style={fieldStyle}>
+          <div style={labelStyle}>还款卡号</div>
+          <div style={inputWrapStyle}>
             <Input placeholder="选填" maxLength={39} value={formatCardNo(form.repaymentCardNo)} onChange={(v) => set('repaymentCardNo', unformatCardNo(v))} clearable onlyShowClearWhenFocus={false} />
           </div>
         </div>
