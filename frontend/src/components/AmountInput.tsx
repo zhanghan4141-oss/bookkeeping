@@ -129,17 +129,17 @@ export default function AmountInput({ value, onChange, placeholder, alignToTabBa
     setOpen(true);
   };
 
-  // 自动弹出/收起：记一笔打开时聚焦金额弹出计算键盘，关闭时收起
-  const prevAutoOpenRef = useRef(autoOpen);
+  // 自动弹出/收起：记一笔打开时聚焦金额弹出计算键盘，关闭时收起。
+  // 直接跟随 autoOpen，不做「边沿检测」：弹窗内容首次打开才渲染，此时 autoOpen 已为 true，
+  // 边沿检测会把首帧当作「未变化」，漏掉第一次自动弹出。
   useEffect(() => {
-    if (autoOpen && !prevAutoOpenRef.current) {
+    if (autoOpen) {
       setExpr(value || '');
       setFresh(true);
       setOpen(true);
-    } else if (!autoOpen) {
+    } else {
       setOpen(false);
     }
-    prevAutoOpenRef.current = autoOpen;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpen]);
 
