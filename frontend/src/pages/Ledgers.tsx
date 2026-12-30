@@ -1,4 +1,4 @@
-import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, CenterPopup, Form, Input, List, NavBar, PullToRefresh, Toast } from 'antd-mobile';
@@ -424,6 +424,7 @@ export default function Ledgers() {
         onMaskClick={() => setShowCreate(false)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
+        style={{ '--min-width': '90vw', '--max-width': '90vw' } as CSSProperties}
         bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>

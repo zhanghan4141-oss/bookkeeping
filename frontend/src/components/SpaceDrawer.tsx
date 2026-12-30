@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Input, Popup, Toast } from 'antd-mobile';
+import { Button, Input, CenterPopup, Toast } from 'antd-mobile';
 import { confirm } from '../lib/confirm';
 import { TabActiveContext } from './KeepAlive';
 import SpaceLedgerPopup from './SpaceLedgerPopup';
@@ -302,12 +302,12 @@ export default function SpaceDrawer({
       )}
 
       {/* 新建空间 */}
-      <Popup
+      <CenterPopup
         visible={showCreate}
         onMaskClick={() => setShowCreate(false)}
         getContainer={() => document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>新建空间</h3>
@@ -321,15 +321,15 @@ export default function SpaceDrawer({
           />
           <Button block color="primary" onClick={handleCreate}>创建</Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 改名空间 */}
-      <Popup
+      <CenterPopup
         visible={!!editing}
         onMaskClick={() => setEditing(null)}
         getContainer={() => document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>改名空间</h3>
@@ -343,7 +343,7 @@ export default function SpaceDrawer({
           />
           <Button block color="primary" onClick={handleUpdate}>保存</Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 账本分组管理 */}
       <SpaceLedgerPopup

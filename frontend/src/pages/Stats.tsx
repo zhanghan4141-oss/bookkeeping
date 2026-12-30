@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, CenterPopup, DatePicker, NavBar, Popup, PullToRefresh, SearchBar, SwipeAction, Toast } from 'antd-mobile';
@@ -1202,6 +1202,7 @@ export default function Stats() {
       <CenterPopup
         visible={showRangePicker}
         onMaskClick={() => setShowRangePicker(false)}
+        style={{ '--min-width': '90vw', '--max-width': '90vw' } as CSSProperties}
         bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>

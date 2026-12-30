@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, CenterPopup, DatePicker, Input, NavBar, Toast } from 'antd-mobile';
@@ -918,6 +918,7 @@ export default function Repayments() {
       <CenterPopup
         visible={showEndPicker}
         onMaskClick={() => setShowEndPicker(false)}
+        style={{ '--min-width': '90vw', '--max-width': '90vw' } as CSSProperties}
         bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
