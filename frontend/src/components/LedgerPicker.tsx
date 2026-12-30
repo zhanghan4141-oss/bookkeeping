@@ -69,6 +69,7 @@ export default function LedgerPicker({ value, ledgers, onChange, placeholder = '
               </div>
             ) : (
               <ChoiceButtons
+                collapsible
                 compact
                 options={ledgers.map(toOption)}
                 value={value}

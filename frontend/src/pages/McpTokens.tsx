@@ -1,7 +1,7 @@
 import { useContext, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, CenterPopup, Input, List, NavBar, Toast } from 'antd-mobile';
 import { mcpTokensApi, type McpTokenRow } from '../api/misc';
 import { formatDate } from '../lib/format';
 import { usePopupBack } from '../hooks/usePopupBack';
@@ -199,12 +199,12 @@ export default function McpTokens() {
       </div>
 
       {/* 新 token 一次性展示 */}
-      <Popup
+      <CenterPopup
         visible={newToken !== ''}
         onMaskClick={() => setNewToken('')}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 20 }}>
           <h3 style={{ marginBottom: 8 }}>token 已生成（仅展示一次）</h3>
@@ -229,7 +229,7 @@ export default function McpTokens() {
             已复制，关闭
           </Button>
         </div>
-      </Popup>
+      </CenterPopup>
     </div>
   );
 }

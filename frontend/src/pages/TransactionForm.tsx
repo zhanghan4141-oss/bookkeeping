@@ -7,6 +7,7 @@ import { transactionApi } from '../api/transaction';
 import { ledgerApi } from '../api/ledger';
 import { spaceApi } from '../api/space';
 import SelectDropdown from '../components/SelectDropdown';
+import ChoiceButtons from '../components/ChoiceButtons';
 import AmountInput from '../components/AmountInput';
 import LedgerPicker from '../components/LedgerPicker';
 import CategoryManagerPopup from '../components/CategoryManagerPopup';
@@ -258,11 +259,10 @@ export default function TransactionForm({
       bodyStyle={{
         borderTopLeftRadius: 12,
         borderTopRightRadius: 12,
-        // 弹窗夹在顶部 NavBar 与底部 TabBar 之间：顶部留一小段空隙露出遮罩，底部贴合菜单栏上端，
-        // 收起时下滑到菜单栏上端（藏在 TabBar 之后，TabBar 在 recordOpen 时 z-index 更高）。
-        top: 'calc(45px + env(safe-area-inset-top) + 12px)',
+        // 底部贴合菜单栏上端，从下往上自适应高度（内容少则矮、顶部露出遮罩），
+        // 超上限时内部表单滚动；顶部最多到 NavBar 下方（留 12px 遮罩）。
         bottom: 'calc(50px + env(safe-area-inset-bottom))',
-        maxHeight: 'none',
+        maxHeight: 'calc(100vh - 45px - env(safe-area-inset-top) - 12px - 50px - env(safe-area-inset-bottom))',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -321,28 +321,31 @@ export default function TransactionForm({
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, marginBottom: 24 }}>
-          {[
-            { key: 'expense', label: '支出', color: 'var(--expense)' },
-            { key: 'income', label: '收入', color: 'var(--income)' },
-            { key: 'transfer', label: '转账', color: '#1677ff' },
-          ].map((t) => (
-            <div
-              key={t.key}
-              onClick={() => setType(t.key as 'expense' | 'income' | 'transfer')}
-              style={{
-                flex: 1,
-                textAlign: 'center',
-                padding: '10px 0',
-                borderRadius: 8,
-                background: type === t.key ? t.color : 'var(--fill)',
-                color: type === t.key ? '#fff' : 'var(--text-secondary)',
-                fontWeight: type === t.key ? 600 : 400,
-              }}
-            >
-              {t.label}
-            </div>
-          ))}
+        <div style={fieldStyle}>
+          <div style={labelStyle}>类型 <span style={{ color: 'var(--expense)' }}>*</span></div>
+          <div style={{ ...inputWrapStyle, display: 'flex', gap: 8 }}>
+            {[
+              { key: 'expense', label: '支出', color: 'var(--expense)' },
+              { key: 'income', label: '收入', color: 'var(--income)' },
+              { key: 'transfer', label: '转账', color: '#1677ff' },
+            ].map((t) => (
+              <div
+                key={t.key}
+                onClick={() => setType(t.key as 'expense' | 'income' | 'transfer')}
+                style={{
+                  flex: 1,
+                  textAlign: 'center',
+                  padding: '10px 0',
+                  borderRadius: 8,
+                  background: type === t.key ? t.color : 'var(--fill)',
+                  color: type === t.key ? '#fff' : 'var(--text-secondary)',
+                  fontWeight: type === t.key ? 600 : 400,
+                }}
+              >
+                {t.label}
+              </div>
+            ))}
+          </div>
         </div>
 
         <div style={{ ...fieldStyle, alignItems: 'flex-start' }}>
@@ -380,24 +383,18 @@ export default function TransactionForm({
         </div>
 
         {type !== 'transfer' && (
-          <div style={fieldStyle}>
-            <div style={labelStyle}>
+          <div style={{ ...fieldStyle, alignItems: 'flex-start' }}>
+            <div style={{ ...labelStyle, marginTop: 6 }}>
               类别 <span style={{ color: 'var(--expense)' }}>*</span>
             </div>
             <div style={inputWrapStyle}>
-              <SelectDropdown
-                value={categoryId}
+              <ChoiceButtons
+                collapsible
                 options={typeCategories.map((c) => ({ label: c.name, value: c.id }))}
-                onChange={setCategoryId}
-                placeholder="请选择类别"
-                footer={{ label: '管理', onClick: () => setManageOpen(true), disabled: isViewer }}
+                value={categoryId}
+                onChange={(v) => setCategoryId(String(v))}
                 onAdd={() => setQuickAddType(type)}
-                addDisabled={isViewer}
-                onOpenCheck={() => {
-                  if (!effectiveLedgerId) return '请先选择账本';
-                  if (typeCategories.length === 0) return '该账本暂无类别，请先新增类别';
-                  return undefined;
-                }}
+                disabled={isViewer}
               />
             </div>
           </div>
@@ -489,10 +486,10 @@ export default function TransactionForm({
       >
         <div style={{ display: 'flex', gap: 8 }}>
           <Button block color="primary" style={{ flex: 1, opacity: isViewer ? 0.5 : 1 }} onClick={() => handleSubmit(false)}>
-            保存并继续
+            再记一笔
           </Button>
           <Button block fill="outline" style={{ flex: 1, opacity: isViewer ? 0.5 : 1 }} onClick={() => handleSubmit(true)}>
-            保存并关闭
+            保存
           </Button>
         </div>
       </div>
@@ -501,7 +498,6 @@ export default function TransactionForm({
         visible={manageOpen}
         ledgerId={effectiveLedgerId}
         onClose={() => setManageOpen(false)}
-        alignToTabBar
       />
 
       <QuickAddCategoryPopup
@@ -513,7 +509,6 @@ export default function TransactionForm({
           justAddedCategoryId.current = c.id;
           setCategoryId(c.id);
         }}
-        alignToTabBar
       />
     </Popup>
   );

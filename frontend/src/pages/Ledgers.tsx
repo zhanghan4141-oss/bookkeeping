@@ -1,7 +1,7 @@
 import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Form, Input, List, NavBar, Popup, PullToRefresh, Toast } from 'antd-mobile';
+import { Button, CenterPopup, Form, Input, List, NavBar, PullToRefresh, Toast } from 'antd-mobile';
 import ChoiceButtons from '../components/ChoiceButtons';
 import { AddCircleOutline } from 'antd-mobile-icons';
 import { ledgerApi } from '../api/ledger';
@@ -419,12 +419,12 @@ export default function Ledgers() {
       </div>
       </PullToRefresh>
 
-      <Popup
+      <CenterPopup
         visible={showCreate}
         onMaskClick={() => setShowCreate(false)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>新建账本</h3>
@@ -446,11 +446,11 @@ export default function Ledgers() {
               <ChoiceButtons options={[{ label: '日常账本', value: 'daily' }, { label: '贷款账本', value: 'loan' }, { label: '经营账本', value: 'business' }, { label: '自定义', value: 'custom' }]} />
             </Form.Item>
             <Form.Item name="spaceId" label="空间">
-              <ChoiceButtons compact options={[{ label: '默认空间', value: '' }, ...safeSpaces.map((s) => ({ label: s.name, value: s.id }))]} />
+              <ChoiceButtons collapsible compact options={[{ label: '默认空间', value: '' }, ...safeSpaces.map((s) => ({ label: s.name, value: s.id }))]} />
             </Form.Item>
           </Form>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 左侧空间抽屉（支持左滑手势跟手滑入：drag 为跟手进度，null 走 open 布尔动画） */}
       <SpaceDrawer

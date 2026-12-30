@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { List, Popup, Toast } from 'antd-mobile';
+import { CenterPopup, List, Toast } from 'antd-mobile';
 import ChoiceButtons from './ChoiceButtons';
 import { ledgerApi } from '../api/ledger';
 import type { Ledger, UserSpace } from '../types';
@@ -58,12 +58,11 @@ export default function SpaceLedgerPopup({
   const sharedOptions = [{ label: '共享空间', value: SHARED_SPACE_ID }, ...namedOptions];
 
   return (
-    <Popup
-      visible={open}
-      onMaskClick={onClose}
+    <CenterPopup
+      visible={open}      onMaskClick={onClose}
       getContainer={getContainer}
       disableBodyScroll={disableBodyScroll}
-      bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+      bodyStyle={{ borderRadius: 12 }}
     >
       <div style={{ padding: 24 }}>
         <h3 style={{ marginBottom: 4 }}>账本分组</h3>
@@ -84,6 +83,7 @@ export default function SpaceLedgerPopup({
                 description={
                   <div style={{ marginTop: 8 }}>
                     <ChoiceButtons
+                      collapsible
                       compact
                       options={owned ? ownedOptions : sharedOptions}
                       value={owned ? (l.spaceId ?? '') : (l.spaceId ?? SHARED_SPACE_ID)}
@@ -101,6 +101,6 @@ export default function SpaceLedgerPopup({
           })}
         </List>
       </div>
-    </Popup>
+    </CenterPopup>
   );
 }

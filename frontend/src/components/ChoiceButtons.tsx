@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Toast } from 'antd-mobile';
 
 export type Choice = { label: string; value: string; extra?: ReactNode; disabled?: boolean };
@@ -18,10 +18,63 @@ type Props = {
   allowDeselect?: boolean;
   /** 紧凑布局：小号内容宽度胶囊、左对齐换行（适合空间选择等条目少的场景） */
   compact?: boolean;
+  /** 折叠显示：默认只露出两行，「更多」展开全部、「收起」折叠回两行 */
+  collapsible?: boolean;
 };
 
 /** 小选项集使用按钮，避免打开滚轮选择器。等宽网格排布（最后一行不再被拉宽），支持按组标题分组。 */
-export default function ChoiceButtons({ options = [], groups, value, onChange = () => undefined, multiple = false, disabled = false, onAdd, allowDeselect = false, compact = false }: Props) {
+export default function ChoiceButtons({ options = [], groups, value, onChange = () => undefined, multiple = false, disabled = false, onAdd, allowDeselect = false, compact = false, collapsible = false }: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [collapseCount, setCollapseCount] = useState<number | null>(null);
+
+  // 折叠到「两行」且包含末尾的「更多」「+」：按实际宽度流式模拟换行，求出两行内最多能放几个类别（按钮宽度随内容/屏幕自适应）
+  useLayoutEffect(() => {
+    if (!collapsible) return;
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => {
+      const containerW = el.clientWidth;
+      const catEls = Array.from(el.querySelectorAll<HTMLElement>('[data-measure]'));
+      const moreEl = el.querySelector<HTMLElement>('[data-measure-more]');
+      const addEl = el.querySelector<HTMLElement>('[data-measure-add]');
+      if (!containerW || !catEls.length) return;
+      const GAP = 8;
+      const moreW = moreEl?.offsetWidth ?? 0;
+      const addW = addEl?.offsetWidth ?? 0;
+      const catWs = catEls.map((e) => e.offsetWidth);
+      // 依次放 n 个类别，再接「更多」「+」，返回最后一行行号（0 起）；<=1 即仍在两行内
+      const lastRow = (n: number) => {
+        let row = 0;
+        let cur = 0;
+        const place = (w: number) => {
+          if (w <= 0) return;
+          if (cur > 0 && cur + GAP + w > containerW) {
+            row += 1;
+            cur = 0;
+          }
+          cur = cur === 0 ? w : cur + GAP + w;
+        };
+        for (let i = 0; i < n; i++) place(catWs[i]);
+        place(moreW);
+        place(addW);
+        return row;
+      };
+      let lo = 0;
+      let hi = catWs.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (lastRow(mid) <= 1) lo = mid;
+        else hi = mid - 1;
+      }
+      setCollapseCount(Math.max(1, lo));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [collapsible, options]);
+
   // '' 是合法的「未分类/默认空间」选项值，须与 undefined/null（未选择）区分开
   const selected = new Set(Array.isArray(value) ? value : value == null ? [] : [value]);
   const buttonStyle = (active: boolean): CSSProperties => ({
@@ -92,6 +145,92 @@ export default function ChoiceButtons({ options = [], groups, value, onChange = 
             <div style={gridStyle}>{g.options.map(renderButton)}</div>
           </div>
         ))}
+      </div>
+    );
+  }
+
+  // 折叠布局：类别按钮自适应宽度铺开，默认折叠到「两行」（按实际宽度动态测量），「更多/收起」「+」跟在末尾
+  if (collapsible) {
+    const needsMore = options.length > (collapseCount ?? options.length);
+    const visible = expanded || !needsMore ? options : options.slice(0, collapseCount ?? options.length);
+    return (
+      <div style={{ position: 'relative' }}>
+        {/* 隐藏测量层：与可见层同宽，始终渲染全部按钮以测量两行容纳数（随宽度变化由 ResizeObserver 重算） */}
+        <div
+          ref={wrapRef}
+          aria-hidden
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            visibility: 'hidden',
+            pointerEvents: 'none',
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
+          }}
+        >
+          {options.map((o) => (
+            <div key={o.value} data-measure style={buttonStyle(false)}>
+              <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4 }}>
+                {o.label}
+                {o.extra}
+              </span>
+            </div>
+          ))}
+          <div data-measure-more style={{ ...buttonStyle(false), borderStyle: 'dashed', fontSize: compact ? 12 : 13, whiteSpace: 'nowrap' }}>
+            更多
+          </div>
+          {onAdd && (
+            <div data-measure-add style={{ ...buttonStyle(false), borderStyle: 'dashed', fontSize: compact ? 14 : 18, lineHeight: 1 }}>
+              +
+            </div>
+          )}
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {visible.map(renderButton)}
+          {needsMore && (
+            <div
+              role="button"
+              onClick={() => setExpanded((v) => !v)}
+              style={{
+                ...buttonStyle(false),
+                borderStyle: 'dashed',
+                color: 'var(--primary)',
+                fontSize: compact ? 12 : 13,
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                minHeight: compact ? undefined : 40,
+              }}
+            >
+              {expanded ? '收起' : '更多'}
+            </div>
+          )}
+          {onAdd && (
+            <div
+              role="button"
+              onClick={() => {
+                if (disabled) return;
+                onAdd();
+              }}
+              style={{
+                ...buttonStyle(false),
+                borderStyle: 'dashed',
+                color: 'var(--primary)',
+                fontSize: compact ? 14 : 18,
+                lineHeight: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minHeight: compact ? undefined : 40,
+              }}
+            >
+              +
+            </div>
+          )}
+        </div>
       </div>
     );
   }

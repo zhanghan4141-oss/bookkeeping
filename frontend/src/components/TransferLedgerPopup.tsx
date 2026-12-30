@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Popup, Toast } from 'antd-mobile';
+import { Button, CenterPopup, Toast } from 'antd-mobile';
 import { ledgerApi } from '../api/ledger';
 import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
@@ -85,11 +85,10 @@ export default function TransferLedgerPopup({
   };
 
   return (
-    <Popup
-      visible={visible}
-      onMaskClick={onClose}
+    <CenterPopup
+      visible={visible}      onMaskClick={onClose}
       getContainer={getContainer}
-      bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+      bodyStyle={{ borderRadius: 12 }}
     >
       <div style={{ padding: 24 }}>
         <h3 style={{ marginBottom: 16 }}>转移流水到账本</h3>
@@ -158,6 +157,6 @@ export default function TransferLedgerPopup({
           确认转移
         </Button>
       </div>
-    </Popup>
+    </CenterPopup>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Input, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, CenterPopup, DatePicker, Input, NavBar, Toast } from 'antd-mobile';
 import { confirm } from '../lib/confirm';
 import { repaymentApi } from '../api/misc';
 import { loanApi } from '../api/loan';
@@ -908,10 +908,10 @@ export default function Repayments() {
       />
 
       {/* 统计截止时间选择弹窗 */}
-      <Popup
+      <CenterPopup
         visible={showEndPicker}
         onMaskClick={() => setShowEndPicker(false)}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>设置统计截止日期</h3>
@@ -959,13 +959,13 @@ export default function Repayments() {
             确定
           </Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 标记为已还弹窗 */}
-      <Popup
+      <CenterPopup
         visible={!!markItem}
         onMaskClick={() => setMarkItem(null)}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 8 }}>{markItem?.expensePlanId ? '标记支出' : '标记为已还'}</h3>
@@ -994,7 +994,7 @@ export default function Repayments() {
           </div>
           <Button block color="primary" loading={markBusy} onClick={submitMark}>确认标记</Button>
         </div>
-      </Popup>
+      </CenterPopup>
     </div>
   );
 }

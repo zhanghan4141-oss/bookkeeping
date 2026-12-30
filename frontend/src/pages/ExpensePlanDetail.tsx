@@ -2,7 +2,7 @@ import { useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, CenterPopup, DatePicker, Input, List, NavBar, Toast } from 'antd-mobile';
 import { confirm } from '../lib/confirm';
 import { MoreOutline } from 'antd-mobile-icons';
 import { TabActiveContext } from '../components/KeepAlive';
@@ -630,12 +630,12 @@ export default function ExpensePlanDetail() {
       </div>
 
       {/* 标记支出弹窗 */}
-      <Popup
+      <CenterPopup
         visible={!!paying}
         onMaskClick={() => setPaying(null)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 8 }}>第 {paying?.periodNo} 期支出</h3>
@@ -668,15 +668,15 @@ export default function ExpensePlanDetail() {
           />
           <Button block color="success" loading={markBusy} onClick={() => runMark(handleMark)}>标记支出</Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 长按单行编辑弹窗：只改这一期的日期/金额 */}
-      <Popup
+      <CenterPopup
         visible={!!editingRow}
         onMaskClick={() => setEditingRow(null)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 8 }}>第 {editingRow?.periodNo} 期</h3>
@@ -700,7 +700,7 @@ export default function ExpensePlanDetail() {
           </div>
           <Button block color="primary" loading={editRowBusy} onClick={() => runEditRow(saveRowEdit)}>保存</Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 更多操作下拉菜单（导出计划/删除），锚定标题栏「⋯」 */}
       {menuPos &&

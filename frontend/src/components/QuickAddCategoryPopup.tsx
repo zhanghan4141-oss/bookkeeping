@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { Button, Input, Popup, Toast } from 'antd-mobile';
+import { Button, CenterPopup, Input, Toast } from 'antd-mobile';
 import { useQueryClient } from '@tanstack/react-query';
 import { categoryApi } from '../api/category';
 import { invalidateFinancialData } from '../lib/invalidate';
@@ -12,19 +12,14 @@ type Props = {
   type: 'expense' | 'income';
   onClose: () => void;
   onCreated: (category: Category) => void;
-  /** 记账弹窗（TabBar 抬起菜单栏）内使用时置 true，面板贴合菜单栏上端，避免被菜单遮挡 */
-  alignToTabBar?: boolean;
 };
 
 /** 类别选择处「+」打开的快速新增：类型由上下文固定，只填名称 */
-export default function QuickAddCategoryPopup({ visible, ledgerId, type, onClose, onCreated, alignToTabBar }: Props) {
+export default function QuickAddCategoryPopup({ visible, ledgerId, type, onClose, onCreated }: Props) {
   const queryClient = useQueryClient();
   const isActive = useContext(TabActiveContext);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
-
-  // 面板下沿：记账弹窗内贴合菜单栏上端，普通弹窗内保持默认（贴屏幕底部）
-  const sheetBottom = alignToTabBar ? { bottom: 'calc(50px + env(safe-area-inset-bottom))' } : undefined;
 
   const submit = async () => {
     const n = name.trim();
@@ -51,12 +46,12 @@ export default function QuickAddCategoryPopup({ visible, ledgerId, type, onClose
   };
 
   return (
-    <Popup
+    <CenterPopup
       visible={visible}
       onMaskClick={onClose}
       getContainer={() => document.body}
       disableBodyScroll={isActive}
-      bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12, ...sheetBottom }}
+      bodyStyle={{ borderRadius: 12 }}
     >
       <div style={{ padding: 20 }}>
         <div style={{ textAlign: 'center', fontWeight: 600, fontSize: 16, marginBottom: 16 }}>
@@ -67,6 +62,6 @@ export default function QuickAddCategoryPopup({ visible, ledgerId, type, onClose
           添加
         </Button>
       </div>
-    </Popup>
+    </CenterPopup>
   );
 }

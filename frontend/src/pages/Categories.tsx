@@ -1,7 +1,7 @@
 import { useContext, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Form, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, CenterPopup, Form, Input, List, NavBar, Toast } from 'antd-mobile';
 import ChoiceButtons from '../components/ChoiceButtons';
 import { DeleteOutline } from 'antd-mobile-icons';
 import { TabActiveContext } from '../components/KeepAlive';
@@ -184,12 +184,12 @@ export default function Categories() {
         </List>
       </div>
 
-      <Popup
+      <CenterPopup
         visible={showAdd}
         onMaskClick={() => setShowAdd(false)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>添加分类</h3>
@@ -215,15 +215,15 @@ export default function Categories() {
             </Form.Item>
           </Form>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 编辑分类弹窗 */}
-      <Popup
+      <CenterPopup
         visible={!!editing}
         onMaskClick={() => setEditing(null)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>编辑分类</h3>
@@ -253,15 +253,15 @@ export default function Categories() {
             )}
           </Form>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 删除类别弹窗：有流水时选择迁移目标类别 */}
-      <Popup
+      <CenterPopup
         visible={!!deleting}
         onMaskClick={() => setDeleting(null)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 8 }}>删除类别</h3>
@@ -273,6 +273,7 @@ export default function Categories() {
           </div>
           {(deleting?._count?.transactions ?? 0) > 0 && (
             <ChoiceButtons
+              collapsible
               options={[
                 { label: '未分类', value: '' },
                 ...categories
@@ -285,7 +286,7 @@ export default function Categories() {
           )}
           <Button block color="danger" onClick={confirmDelete}>确认删除</Button>
         </div>
-      </Popup>
+      </CenterPopup>
     </div>
   );
 }

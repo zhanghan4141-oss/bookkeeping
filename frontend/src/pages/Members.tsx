@@ -1,7 +1,7 @@
 import { useContext, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, CenterPopup, Input, List, NavBar, Toast } from 'antd-mobile';
 import { confirm } from '../lib/confirm';
 import ChoiceButtons from '../components/ChoiceButtons';
 import { AddOutline } from 'antd-mobile-icons';
@@ -265,12 +265,12 @@ export default function Members() {
       </div>
 
       {/* 邀请成员弹窗 */}
-      <Popup
+      <CenterPopup
         visible={showInvite}
         onMaskClick={() => setShowInvite(false)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>邀请成员</h3>
@@ -294,15 +294,15 @@ export default function Members() {
             邀请
           </Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 转让所有权弹窗（二次确认：输入「转让所有权」文案） */}
-      <Popup
+      <CenterPopup
         visible={!!transferTarget}
         onMaskClick={() => setTransferTarget(null)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>转让所有权</h3>
@@ -323,7 +323,7 @@ export default function Members() {
             确认转让
           </Button>
         </div>
-      </Popup>
+      </CenterPopup>
     </div>
   );
 }

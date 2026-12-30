@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Form, Input, List, Popup, Toast } from 'antd-mobile';
+import { Button, CenterPopup, Form, Input, List, Toast } from 'antd-mobile';
 import ChoiceButtons from './ChoiceButtons';
 import { DeleteOutline } from 'antd-mobile-icons';
 import { TabActiveContext } from './KeepAlive';
@@ -14,8 +14,6 @@ type Props = {
   visible: boolean;
   ledgerId: string;
   onClose: () => void;
-  /** 记账弹窗（TabBar 抬起菜单栏）内使用时置 true，面板与内部弹窗都贴合菜单栏上端 */
-  alignToTabBar?: boolean;
 };
 
 /**
@@ -25,7 +23,7 @@ type Props = {
  * - 自定义分类可增删改（含类型）。
  * 作为弹窗叠加在「类别选择弹窗」之上，关闭后回到原选择弹窗。
  */
-export default function CategoryManagerPopup({ visible, ledgerId, onClose, alignToTabBar }: Props) {
+export default function CategoryManagerPopup({ visible, ledgerId, onClose }: Props) {
   const queryClient = useQueryClient();
   const isActive = useContext(TabActiveContext);
   const [showAdd, setShowAdd] = useState(false);
@@ -33,9 +31,6 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
   const [addForm] = Form.useForm();
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [deleteTarget, setDeleteTarget] = useState('');
-
-  // 面板及内部弹窗统一下沿：记账弹窗内贴合菜单栏上端，普通弹窗内保持默认（贴屏幕底部）
-  const sheetBottom = alignToTabBar ? { bottom: 'calc(50px + env(safe-area-inset-bottom))' } : undefined;
 
   usePopupBack(visible, onClose);
   usePopupBack(!!deleting, () => setDeleting(null));
@@ -136,12 +131,11 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
   );
 
   return (
-    <Popup
-      visible={visible}
-      onMaskClick={onClose}
+    <CenterPopup
+      visible={visible}      onMaskClick={onClose}
       getContainer={() => document.body}
       disableBodyScroll={isActive}
-      bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12, ...sheetBottom }}
+      bodyStyle={{ borderRadius: 12 }}
     >
       <div style={{ padding: 16, maxHeight: '78vh', overflowY: 'auto' }}>
         <div style={{ textAlign: 'center', fontWeight: 600, fontSize: 16, marginBottom: 16 }}>
@@ -172,12 +166,13 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
       </div>
 
       {/* 添加分类弹窗 */}
-      <Popup
+      <CenterPopup
         visible={showAdd}
+        position="center"
         onMaskClick={() => setShowAdd(false)}
         getContainer={() => document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12, ...sheetBottom }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>添加分类</h3>
@@ -202,15 +197,16 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
             </Form.Item>
           </Form>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 编辑分类弹窗（系统分类仅改名） */}
-      <Popup
+      <CenterPopup
         visible={!!editing}
+        position="center"
         onMaskClick={() => setEditing(null)}
         getContainer={() => document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12, ...sheetBottom }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>编辑分类</h3>
@@ -237,15 +233,16 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
             )}
           </Form>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 删除分类弹窗（系统分类无删除入口） */}
-      <Popup
+      <CenterPopup
         visible={!!deleting}
+        position="center"
         onMaskClick={() => setDeleting(null)}
         getContainer={() => document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12, ...sheetBottom }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 8 }}>删除类别</h3>
@@ -257,6 +254,7 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
           </div>
           {(deleting?._count?.transactions ?? 0) > 0 && (
             <ChoiceButtons
+              collapsible
               options={[
                 { label: '未分类', value: '' },
                 ...categories
@@ -269,7 +267,7 @@ export default function CategoryManagerPopup({ visible, ledgerId, onClose, align
           )}
           <Button block color="danger" onClick={confirmDelete}>确认删除</Button>
         </div>
-      </Popup>
-    </Popup>
+      </CenterPopup>
+    </CenterPopup>
   );
 }

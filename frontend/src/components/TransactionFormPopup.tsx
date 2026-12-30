@@ -135,6 +135,7 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
               </span>
             </div>
             <ChoiceButtons
+              collapsible
               options={typeCategories.map((c) => ({ label: c.name, value: c.id }))}
               value={categoryId}
               onChange={(v) => setCategoryId(String(v))}

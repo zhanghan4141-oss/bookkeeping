@@ -90,7 +90,7 @@ const keyBase: React.CSSProperties = {
 
 /**
  * 金额输入：点击显示只读金额，弹出内置计算键盘（替代系统输入法），
- * 支持对已填金额做 + − × ÷ 连续计算，确定后回填结果（保留两位小数）。
+ * 支持对已填金额做 + − × ÷ 连续计算，点「确定」或关闭弹窗（蒙层/返回键）时回填有效结果（保留两位小数）。
  */
 export default function AmountInput({ value, onChange, placeholder, alignToTabBar }: AmountInputProps) {
   const isActive = useContext(TabActiveContext);
@@ -99,8 +99,17 @@ export default function AmountInput({ value, onChange, placeholder, alignToTabBa
   // 弹出后尚未按过键：此时直接按数字/小数点视为输入新金额（丢弃旧值），按运算符则基于旧金额继续算
   const [fresh, setFresh] = useState(false);
 
+  // 关闭弹窗（蒙层/返回键）：表达式是有效金额就直接回填，不再要求点「确定」
+  const closeAndCommit = () => {
+    if (expr.trim()) {
+      const r = safeCalc(expr);
+      if (r != null) onChange(fmtAmount(r));
+    }
+    setOpen(false);
+  };
+
   // 返回键先关计算键盘，再关外层弹窗/退页面
-  usePopupBack(open, () => setOpen(false));
+  usePopupBack(open, closeAndCommit);
 
   const amountRef = useRef<HTMLDivElement>(null);
 
@@ -182,7 +191,7 @@ export default function AmountInput({ value, onChange, placeholder, alignToTabBa
       {/* 只读金额：点击弹出计算键盘；输入时把「过程=结果」回显到输入框，点「确定」回填结果 */}
       <div ref={amountRef} onClick={openPopup} style={{ cursor: 'pointer' }}>
         {open ? (
-          <div style={{ fontSize: 28, fontWeight: 700, lineHeight: '38px', minHeight: 38, color: 'var(--text)', textAlign: 'right', wordBreak: 'break-all' }}>
+          <div style={{ fontSize: 28, fontWeight: 700, lineHeight: '38px', minHeight: 38, color: 'var(--text)', textAlign: 'left', wordBreak: 'break-all' }}>
             {!expr ? '0.00' : hasOp && result != null ? `${displayExpr}=${fmtAmount(result)}` : displayExpr}
           </div>
         ) : (
@@ -194,7 +203,7 @@ export default function AmountInput({ value, onChange, placeholder, alignToTabBa
 
       <Popup
         visible={open}
-        onMaskClick={() => setOpen(false)}
+        onMaskClick={closeAndCommit}
         getContainer={() => document.body}
         disableBodyScroll={isActive}
         bodyStyle={{

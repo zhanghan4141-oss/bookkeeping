@@ -1,7 +1,7 @@
 import { useContext, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Checkbox, ImageViewer, Input, List, NavBar, Popup, Stepper, Switch, Toast } from 'antd-mobile';
+import { Button, CenterPopup, Checkbox, ImageViewer, Input, List, NavBar, Stepper, Switch, Toast } from 'antd-mobile';
 import SelectDropdown from '../components/SelectDropdown';
 import InlineEditName from '../components/InlineEditName';
 import PinPad from '../components/PinPad';
@@ -521,12 +521,12 @@ export default function Settings() {
       </div>
 
       {/* 导出数据弹窗 */}
-      <Popup
+      <CenterPopup
         visible={showExport}
         onMaskClick={() => setShowExport(false)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 20 }}>
           <h3 style={{ marginBottom: 12 }}>导出数据</h3>
@@ -579,10 +579,10 @@ export default function Settings() {
             导出
           </Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 应用锁密码弹窗（开/关/改密码共用） */}
-      <Popup
+      <CenterPopup
         visible={lockMode !== null}
         onMaskClick={() => {
           setLockMode(null);
@@ -591,7 +591,7 @@ export default function Settings() {
         }}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           <h3 style={{ marginBottom: 4 }}>
@@ -612,7 +612,7 @@ export default function Settings() {
           </div>
           <PinPad key={`${lockMode}-${lockAttempt}`} error={lockError} onComplete={handleLockPin} />
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 头像大图查看（声明式，走 usePopupBack，返回键先关图） */}
       <ImageViewer

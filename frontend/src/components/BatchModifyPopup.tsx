@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Input, Popup, Toast } from 'antd-mobile';
+import { Button, CenterPopup, Input, Toast } from 'antd-mobile';
 import { categoryApi } from '../api/category';
 import { ledgerApi } from '../api/ledger';
 import { transactionApi } from '../api/transaction';
@@ -177,12 +177,11 @@ export default function BatchModifyPopup({
 
   return (
     <>
-      <Popup
-        visible={visible}
-        onMaskClick={onClose}
+      <CenterPopup
+        visible={visible}        onMaskClick={onClose}
         getContainer={getContainer}
         disableBodyScroll={disableBodyScroll}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
       <div style={{ padding: 24 }}>
         <h3 style={{ marginBottom: 8 }}>修改</h3>
@@ -225,6 +224,7 @@ export default function BatchModifyPopup({
                   收入流水{txSummary?.income ? `（${txSummary.income}）` : ''} → 目标收入类别
                 </div>
                 <ChoiceButtons
+                  collapsible
                   options={incomeCategoryOptions.map((c) => ({ label: c.name, value: c.id }))}
                   value={incomeCatId}
                   onChange={(v) => setIncomeCatId(String(v))}
@@ -239,6 +239,7 @@ export default function BatchModifyPopup({
                   支出流水{txSummary?.expense ? `（${txSummary.expense}）` : ''} → 目标支出类别
                 </div>
                 <ChoiceButtons
+                  collapsible
                   options={expenseCategoryOptions.map((c) => ({ label: c.name, value: c.id }))}
                   value={expenseCatId}
                   onChange={(v) => setExpenseCatId(String(v))}
@@ -291,6 +292,7 @@ export default function BatchModifyPopup({
                       收入流水{txSummary?.income ? `（${txSummary.income}）` : ''} → 目标收入类别（未选则按原类别自动建类）
                     </div>
                     <ChoiceButtons
+                      collapsible
                       options={transferIncomeCats.map((c) => ({ label: c.name, value: c.id }))}
                       value={transferIncomeCatId}
                       onChange={(v) => setTransferIncomeCatId(String(v))}
@@ -305,6 +307,7 @@ export default function BatchModifyPopup({
                       支出流水{txSummary?.expense ? `（${txSummary.expense}）` : ''} → 目标支出类别（未选则按原类别自动建类）
                     </div>
                     <ChoiceButtons
+                      collapsible
                       options={transferExpenseCats.map((c) => ({ label: c.name, value: c.id }))}
                       value={transferExpenseCatId}
                       onChange={(v) => setTransferExpenseCatId(String(v))}
@@ -342,7 +345,7 @@ export default function BatchModifyPopup({
           </>
         )}
       </div>
-    </Popup>
+    </CenterPopup>
       <QuickAddCategoryPopup
         visible={quickAdd !== null}
         ledgerId={quickAdd?.ledgerId ?? ''}

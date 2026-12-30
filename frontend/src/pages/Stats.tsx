@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, NavBar, Popup, PullToRefresh, SearchBar, SwipeAction, Toast } from 'antd-mobile';
+import { Button, CenterPopup, DatePicker, NavBar, Popup, PullToRefresh, SearchBar, SwipeAction, Toast } from 'antd-mobile';
 import { confirm } from '../lib/confirm';
 import { LeftOutline, RightOutline } from 'antd-mobile-icons';
 import { Lunar, LunarMonth, Solar } from 'lunar-javascript';
@@ -1191,10 +1191,10 @@ export default function Stats() {
       <UndoToast pendingId={undoDelete.pendingId} label={undoDelete.label} onUndo={undoDelete.undo} />
 
       {/* 自定义日期范围弹窗 */}
-      <Popup
+      <CenterPopup
         visible={showRangePicker}
         onMaskClick={() => setShowRangePicker(false)}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>设置统计区间</h3>
@@ -1257,7 +1257,7 @@ export default function Stats() {
           </div>
           <Button block color="primary" onClick={confirmRange}>确定</Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       <LedgerSelectPopup
         visible={showLedgerPicker}
@@ -1274,12 +1274,12 @@ export default function Stats() {
       />
 
       {/* 类别流水弹窗 */}
-      <Popup
+      <CenterPopup
         visible={showCategoryTx}
         onMaskClick={() => setShowCategoryTx(false)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div ref={categoryScrollRef} style={{ padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))', maxHeight: '85vh', overflowY: 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -1546,7 +1546,7 @@ export default function Stats() {
             </div>
           )}
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 批量修改弹窗（类别/转移/备注，仅单账本） */}
       <BatchModifyPopup
@@ -1595,53 +1595,66 @@ export default function Stats() {
         disableBodyScroll={isActive}
         bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
       >
-        <div style={{ padding: 24 }}>
-          <h3 style={{ marginBottom: 16 }}>编辑流水</h3>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-            {[
-              { key: 'expense', label: '支出', color: 'var(--expense)' },
-              { key: 'income', label: '收入', color: 'var(--income)' },
-              { key: 'transfer', label: '转账', color: '#1677ff' },
-            ].map((x) => (
-              <div
-                key={x.key}
-                onClick={() => setEditForm((f) => ({ ...f, type: x.key }))}
-                style={{
-                  flex: 1,
-                  textAlign: 'center',
-                  padding: '8px 0',
-                  borderRadius: 8,
-                  background: editForm.type === x.key ? x.color : 'var(--fill)',
-                  color: editForm.type === x.key ? '#fff' : 'var(--text-secondary)',
-                  fontWeight: editForm.type === x.key ? 600 : 400,
-                }}
-              >
-                {x.label}
-              </div>
-            ))}
+        <div style={{ padding: 16 }}>
+          <div style={{ textAlign: 'center', fontWeight: 600, fontSize: 16, marginBottom: 16 }}>编辑流水</div>
+
+          {/* 类型切换 */}
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: 16 }}>
+            <div style={{ width: 72, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0, lineHeight: '25.5px' }}>类型 <span style={{ color: 'var(--expense)' }}>*</span></div>
+            <div style={{ flex: 1, display: 'flex', gap: 8 }}>
+              {[
+                { key: 'expense', label: '支出', color: 'var(--expense)' },
+                { key: 'income', label: '收入', color: 'var(--income)' },
+                { key: 'transfer', label: '转账', color: '#1677ff' },
+              ].map((x) => (
+                <div
+                  key={x.key}
+                  onClick={() => setEditForm((f) => ({ ...f, type: x.key }))}
+                  style={{
+                    flex: 1,
+                    textAlign: 'center',
+                    padding: '10px 0',
+                    borderRadius: 8,
+                    background: editForm.type === x.key ? x.color : 'var(--fill)',
+                    color: editForm.type === x.key ? '#fff' : 'var(--text-secondary)',
+                    fontWeight: editForm.type === x.key ? 600 : 400,
+                  }}
+                >
+                  {x.label}
+                </div>
+              ))}
+            </div>
           </div>
-          {editForm.type !== 'transfer' && (
-            <div style={{ marginBottom: 12 }}>
-              <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>类别</div>
-              <ChoiceButtons
-                options={editCategories.filter((c) => c.type === editForm.type).map((c) => ({ label: c.name, value: c.id }))}
-                value={editForm.categoryId}
-                onChange={(v) => setEditForm((f) => ({ ...f, categoryId: String(v) }))}
-                onAdd={() => setQuickAddType(editForm.type === 'income' ? 'income' : 'expense')}
+
+          <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 16 }}>
+            <div style={{ width: 72, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0, lineHeight: '25.5px', marginTop: 6 }}>金额 <span style={{ color: 'var(--expense)' }}>*</span></div>
+            <div style={{ flex: 1 }}>
+              <AmountInput
+                value={editForm.amount}
+                onChange={(v) => setEditForm((f) => ({ ...f, amount: v }))}
+                placeholder="0.00"
               />
             </div>
-          )}
-          <div style={{ marginBottom: 12 }}>
-            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>金额</div>
-            <AmountInput
-              value={editForm.amount}
-              onChange={(v) => setEditForm((f) => ({ ...f, amount: v }))}
-              placeholder="0.00"
-            />
           </div>
-          <div style={{ marginBottom: 12 }}>
-            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>日期时间</div>
-            <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
+
+          {editForm.type !== 'transfer' && (
+            <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 16 }}>
+              <div style={{ width: 72, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0, lineHeight: '25.5px', marginTop: 6 }}>类别 <span style={{ color: 'var(--expense)' }}>*</span></div>
+              <div style={{ flex: 1 }}>
+                <ChoiceButtons
+                  collapsible
+                  options={editCategories.filter((c) => c.type === editForm.type).map((c) => ({ label: c.name, value: c.id }))}
+                  value={editForm.categoryId}
+                  onChange={(v) => setEditForm((f) => ({ ...f, categoryId: String(v) }))}
+                  onAdd={() => setQuickAddType(editForm.type === 'income' ? 'income' : 'expense')}
+                />
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: 16 }}>
+            <div style={{ width: 72, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0, lineHeight: '25.5px' }}>时间 <span style={{ color: 'var(--expense)' }}>*</span></div>
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <DatePicker
                   precision="minute"
@@ -1668,32 +1681,36 @@ export default function Stats() {
               </Button>
             </div>
           </div>
-          <div style={{ marginBottom: 12 }}>
-            <div className="text-secondary" style={{ fontSize: 13, marginBottom: 4 }}>备注</div>
-            <ClearableTextArea placeholder="可选" value={editForm.note} onChange={(v) => setEditForm((f) => ({ ...f, note: v }))} maxLength={191} autoSize={{ minRows: 2 }} />
-            {noteQuickFills.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                {noteQuickFills.map((word) => (
-                  <div
-                    key={word}
-                    role="button"
-                    onClick={() => setEditForm((f) => ({ ...f, note: word }))}
-                    style={{
-                      padding: '5px 12px',
-                      borderRadius: 14,
-                      border: `1px solid ${editForm.note === word ? 'var(--primary)' : 'var(--border)'}`,
-                      background: editForm.note === word ? 'var(--primary-weak)' : 'var(--fill)',
-                      color: editForm.note === word ? 'var(--primary)' : 'var(--text-secondary)',
-                      fontSize: 13,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {word}
-                  </div>
-                ))}
-              </div>
-            )}
+
+          <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 16 }}>
+            <div style={{ width: 72, fontSize: 13, color: 'var(--text-secondary)', flexShrink: 0, lineHeight: '25.5px' }}>备注</div>
+            <div style={{ flex: 1 }}>
+              <ClearableTextArea placeholder="可选" value={editForm.note} onChange={(v) => setEditForm((f) => ({ ...f, note: v }))} maxLength={191} autoSize={{ minRows: 2 }} />
+              {noteQuickFills.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                  {noteQuickFills.map((word) => (
+                    <div
+                      key={word}
+                      role="button"
+                      onClick={() => setEditForm((f) => ({ ...f, note: word }))}
+                      style={{
+                        padding: '5px 12px',
+                        borderRadius: 14,
+                        border: `1px solid ${editForm.note === word ? 'var(--primary)' : 'var(--border)'}`,
+                        background: editForm.note === word ? 'var(--primary-weak)' : 'var(--fill)',
+                        color: editForm.note === word ? 'var(--primary)' : 'var(--text-secondary)',
+                        fontSize: 13,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {word}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
+
           <Button block color="primary" onClick={saveEditTx}>保存</Button>
         </div>
       </Popup>

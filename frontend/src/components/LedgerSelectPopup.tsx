@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { Checkbox, Popup } from 'antd-mobile';
+import { CenterPopup, Checkbox } from 'antd-mobile';
 import type { Ledger, UserSpace } from '../types';
 import { TabActiveContext } from './KeepAlive';
 import { usePopupBack } from '../hooks/usePopupBack';
@@ -116,12 +116,11 @@ export default function LedgerSelectPopup({
   };
 
   return (
-    <Popup
-      visible={visible}
-      onMaskClick={onClose}
+    <CenterPopup
+      visible={visible}      onMaskClick={onClose}
       getContainer={getContainer}
       disableBodyScroll={isActive}
-      bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+      bodyStyle={{ borderRadius: 12 }}
     >
       <div style={{ padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -239,6 +238,6 @@ export default function LedgerSelectPopup({
           )}
         </div>
       </div>
-    </Popup>
+    </CenterPopup>
   );
 }

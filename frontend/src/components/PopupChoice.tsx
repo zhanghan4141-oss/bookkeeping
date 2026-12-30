@@ -1,5 +1,5 @@
 import { useContext, useState, type CSSProperties } from 'react';
-import { Popup } from 'antd-mobile';
+import { CenterPopup } from 'antd-mobile';
 import ChoiceButtons, { type Choice, type ChoiceGroup } from './ChoiceButtons';
 import { TabActiveContext } from './KeepAlive';
 import { usePopupBack } from '../hooks/usePopupBack';
@@ -70,17 +70,17 @@ export default function PopupChoice({
         <span style={{ color: 'var(--text-muted)', fontSize: 13, marginLeft: 8 }}>▾</span>
       </div>
 
-      <Popup
-        visible={open}
-        onMaskClick={() => setOpen(false)}
+      <CenterPopup
+        visible={open}        onMaskClick={() => setOpen(false)}
         getContainer={getContainer}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 20 }}>
           {title && <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 12 }}>{title}</div>}
           <div style={{ maxHeight: '70vh', overflowY: 'auto' }}>
             <ChoiceButtons
+              collapsible
               options={options}
               groups={groups}
               value={value}
@@ -91,7 +91,7 @@ export default function PopupChoice({
             />
           </div>
         </div>
-      </Popup>
+      </CenterPopup>
     </>
   );
 }

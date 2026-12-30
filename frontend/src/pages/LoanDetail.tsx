@@ -2,7 +2,7 @@ import { useContext, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, CenterPopup, DatePicker, Input, List, NavBar, Toast } from 'antd-mobile';
 import { confirm } from '../lib/confirm';
 import { MoreOutline } from 'antd-mobile-icons';
 import { TabActiveContext } from '../components/KeepAlive';
@@ -1227,12 +1227,12 @@ export default function LoanDetail() {
         )}
       </div>
 
-      <Popup
+      <CenterPopup
         visible={!!paying}
         onMaskClick={() => setPaying(null)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 8 }}>第 {paying?.periodNo} 期还款</h3>
@@ -1263,15 +1263,15 @@ export default function LoanDetail() {
           />
           <Button block color="primary" onClick={handlePay}>确认还款</Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 提前还款弹窗 */}
-      <Popup
+      <CenterPopup
         visible={showPrepay}
         onMaskClick={() => setShowPrepay(false)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>提前还款</h3>
@@ -1352,15 +1352,15 @@ export default function LoanDetail() {
           </div>
           <Button block color="primary" loading={prepayBusy} onClick={() => runPrepay(handlePrepay)}>确认提前还款</Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 添加计划弹窗（自定义贷款：任意日期、本金/利息可 0） */}
-      <Popup
+      <CenterPopup
         visible={showAddPlan}
         onMaskClick={() => setShowAddPlan(false)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>添加计划</h3>
@@ -1388,15 +1388,15 @@ export default function LoanDetail() {
           </div>
           <Button block color="primary" loading={addPlanBusy} onClick={() => runAddPlan(handleAddPlan)}>确认添加</Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 长按单行编辑弹窗：只改这一行的日期/本金/利息 */}
-      <Popup
+      <CenterPopup
         visible={!!editingRow}
         onMaskClick={() => setEditingRow(null)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 8 }}>
@@ -1426,7 +1426,7 @@ export default function LoanDetail() {
           </div>
           <Button block color="primary" loading={editRowBusy} onClick={() => runEditRow(saveRowEdit)}>保存</Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 更多操作下拉菜单（导出计划/删除），锚定标题栏「⋯」 */}
       {menuPos &&

@@ -1,7 +1,7 @@
 import { useContext, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Input, List, NavBar, Popup, Toast } from 'antd-mobile';
+import { Button, CenterPopup, Input, List, NavBar, Toast } from 'antd-mobile';
 import { TabActiveContext } from '../components/KeepAlive';
 import { ledgerApi } from '../api/ledger';
 import { spaceApi } from '../api/space';
@@ -216,12 +216,12 @@ export default function LedgerManage() {
       </div>
 
       {/* 编辑账本弹窗 */}
-      <Popup
+      <CenterPopup
         visible={!!editing}
         onMaskClick={() => setEditing(null)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 16 }}>编辑账本</h3>
@@ -279,15 +279,15 @@ export default function LedgerManage() {
             保存
           </Button>
         </div>
-      </Popup>
+      </CenterPopup>
 
       {/* 删除账本确认（输入账本名，数据不可恢复强制二次确认） */}
-      <Popup
+      <CenterPopup
         visible={!!deleting}
         onMaskClick={() => setDeleting(null)}
         getContainer={() => pageRef.current ?? document.body}
         disableBodyScroll={isActive}
-        bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
+        bodyStyle={{ borderRadius: 12 }}
       >
         <div style={{ padding: 24 }}>
           <h3 style={{ marginBottom: 12 }}>删除账本</h3>
@@ -307,7 +307,7 @@ export default function LedgerManage() {
             确认删除
           </Button>
         </div>
-      </Popup>
+      </CenterPopup>
     </div>
   );
 }
