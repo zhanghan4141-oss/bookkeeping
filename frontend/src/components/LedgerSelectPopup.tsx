@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { CenterPopup, Checkbox } from 'antd-mobile';
 import type { Ledger, UserSpace } from '../types';
 import { TabActiveContext } from './KeepAlive';
@@ -21,8 +21,14 @@ interface Props {
   onSelectNone: () => void;
   /** 弹窗渲染容器（keep-alive 下渲染回页面内，避免 display:none 藏不住 portal） */
   getContainer?: () => HTMLElement;
-  /** 当前所在空间（账本页所选空间）；打开弹窗时该空间默认展开，其余折叠。null = 默认空间 */
+  /** 当前所在空间（账本页所选空间）；打开弹窗时该空间默认展开，其余折叠。null = 默认空间，undefined = 无当前空间（不显示「当前」角标、全部展开） */
   currentSpaceId?: string | null;
+  /** 弹窗标题，默认「选择账本」 */
+  title?: string;
+  /** 额外内容（如导出弹窗的格式选择 + 导出按钮），渲染在账本列表下方 */
+  children?: ReactNode;
+  /** CenterPopup 宽度样式（如导出弹窗加宽到 90vw） */
+  style?: CSSProperties;
 }
 
 /** 表示「0 个账本」的哨兵 id：后端按 id 过滤时天然匹配不到任何账本 */
@@ -31,7 +37,7 @@ export const NONE_LEDGER_MARKER = '__none__';
 type Group = { space: UserSpace | null; shared: boolean; ledgers: Ledger[] };
 
 /**
- * 账本多选弹窗：用于还款/统计页面选择参与统计的账本。
+ * 账本多选弹窗：用于还款/统计/导出页面选择参与统计或导出的账本。
  * 按空间分组展示（默认空间 + 各命名空间），组内选中置顶；选中状态由调用方传入。
  */
 export default function LedgerSelectPopup({
@@ -46,6 +52,9 @@ export default function LedgerSelectPopup({
   onSelectNone,
   getContainer,
   currentSpaceId,
+  title = '选择账本',
+  children,
+  style,
 }: Props) {
   // 打开弹窗时冻结一次分组顺序；打开期间勾选不再重排
   const [frozenGroups, setFrozenGroups] = useState<Group[]>([]);
@@ -56,6 +65,8 @@ export default function LedgerSelectPopup({
 
   const safeLedgers = useMemo(() => (Array.isArray(ledgers) ? ledgers : []), [ledgers]);
   const safeSpaces = useMemo(() => (Array.isArray(spaces) ? spaces : []), [spaces]);
+  // undefined = 无当前空间（导出弹窗）：不显示「当前」角标、所有分组默认展开
+  const hasCurrent = currentSpaceId !== undefined;
 
   useEffect(() => {
     if (!visible) return;
@@ -87,19 +98,22 @@ export default function LedgerSelectPopup({
       if (arr && arr.length) groups.push({ space: s, shared: false, ledgers: arr.slice().sort(sortSel) });
     }
     setFrozenGroups(groups);
-    // 打开时重置折叠：仅当前空间展开，其余折叠
+    // 打开时重置折叠：有当前空间 → 仅当前空间展开；无当前空间 → 全部展开
     const nextCollapsed = new Set<string>();
-    for (const g of groups) {
-      const key = g.shared ? SHARED_SPACE_ID : g.space?.id ?? '__default__';
-      const isCurrent = g.shared
-        ? currentSpaceId === SHARED_SPACE_ID
-        : g.space
-          ? g.space.id === currentSpaceId
-          : currentSpaceId == null;
-      if (!isCurrent) nextCollapsed.add(key);
+    if (hasCurrent) {
+      for (const g of groups) {
+        const key = g.shared ? SHARED_SPACE_ID : g.space?.id ?? '__default__';
+        const isCurrent = g.shared
+          ? currentSpaceId === SHARED_SPACE_ID
+          : g.space
+            ? g.space.id === currentSpaceId
+            : currentSpaceId == null;
+        if (!isCurrent) nextCollapsed.add(key);
+      }
     }
     setCollapsed(nextCollapsed);
-  }, [visible, safeLedgers, safeSpaces, currentSpaceId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, safeLedgers, safeSpaces, currentSpaceId, hasCurrent]);
 
   const isActive = useContext(TabActiveContext);
   // selectedIds 传入的是「有效选中」平铺列表：调用方已把「空=全部」解析为「空=当前空间账本」
@@ -122,10 +136,11 @@ export default function LedgerSelectPopup({
       getContainer={getContainer}
       disableBodyScroll={isActive}
       bodyStyle={{ borderRadius: 12 }}
+      style={style}
     >
       <div style={{ padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <span style={{ fontWeight: 600, fontSize: 16 }}>选择账本</span>
+          <span style={{ fontWeight: 600, fontSize: 16 }}>{title}</span>
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {/* 选中数/总数 */}
             <span className="text-secondary" style={{ fontSize: 13 }}>
@@ -143,11 +158,13 @@ export default function LedgerSelectPopup({
           {frozenGroups.map((g) => {
             const gkey = g.shared ? SHARED_SPACE_ID : g.space?.id ?? '__default__';
             const isCollapsed = collapsed.has(gkey);
-            const isCurrent = g.shared
-              ? currentSpaceId === SHARED_SPACE_ID
-              : g.space
-                ? g.space.id === currentSpaceId
-                : currentSpaceId == null;
+            const isCurrent = hasCurrent
+              ? g.shared
+                ? currentSpaceId === SHARED_SPACE_ID
+                : g.space
+                  ? g.space.id === currentSpaceId
+                  : currentSpaceId == null
+              : false;
             return (
               <div key={gkey}>
                 <div
@@ -238,6 +255,7 @@ export default function LedgerSelectPopup({
             <div className="text-secondary" style={{ padding: 20, textAlign: 'center' }}>暂无账本</div>
           )}
         </div>
+        {children}
       </div>
     </CenterPopup>
   );

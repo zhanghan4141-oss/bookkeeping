@@ -1,14 +1,16 @@
-import { useContext, useRef, useState } from 'react';
+import { useContext, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Button, CenterPopup, Checkbox, ImageViewer, Input, List, NavBar, Stepper, Switch, Toast } from 'antd-mobile';
+import { Button, CenterPopup, ImageViewer, Input, List, NavBar, Stepper, Switch, Toast } from 'antd-mobile';
 import SelectDropdown from '../components/SelectDropdown';
 import InlineEditName from '../components/InlineEditName';
 import PinPad from '../components/PinPad';
+import LedgerSelectPopup from '../components/LedgerSelectPopup';
 import { Capacitor } from '@capacitor/core';
 import api from '../api/client';
 import { authApi } from '../api/auth';
 import { ledgerApi } from '../api/ledger';
+import { spaceApi } from '../api/space';
 import { settingsApi } from '../api/misc';
 import { checkAppUpdate } from '../lib/appUpdate';
 import { downloadApk } from '../lib/downloadApk';
@@ -22,7 +24,7 @@ import { useAppLockStore, useLockGateStore } from '../stores/appLock';
 import { useThemeStore, THEME_COLORS } from '../stores/themeStore';
 import { useBusy } from '../hooks/useBusy';
 import { usePopupBack } from '../hooks/usePopupBack';
-import type { Ledger, ReminderSetting } from '../types';
+import type { Ledger, ReminderSetting, UserSpace } from '../types';
 
 export default function Settings() {
   const navigate = useNavigate();
@@ -43,7 +45,6 @@ export default function Settings() {
   // 全量导出耗时较长，按钮转圈防重复点击
   const { busy: exportBusy, run: runExport } = useBusy();
 
-  usePopupBack(showExport, () => setShowExport(false));
   usePopupBack(viewerOpen, () => setViewerOpen(false));
 
   const { data: setting, refetch } = useQuery({
@@ -54,6 +55,11 @@ export default function Settings() {
   const { data: ledgers = [] } = useQuery({
     queryKey: ['ledgers'],
     queryFn: async () => (await ledgerApi.list()).data as Ledger[],
+  });
+
+  const { data: spaces = [] } = useQuery({
+    queryKey: ['spaces'],
+    queryFn: async () => (await spaceApi.list()).data as UserSpace[],
   });
 
   const handleLogout = () => {
@@ -169,6 +175,19 @@ export default function Settings() {
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
   };
+
+  const toggleExportSpace = (spaceIds: string[]) => {
+    setExportLedgerIds((prev) => {
+      const allSelected = spaceIds.length > 0 && spaceIds.every((id) => prev.includes(id));
+      if (allSelected) return prev.filter((id) => !spaceIds.includes(id));
+      const next = new Set(prev);
+      spaceIds.forEach((id) => next.add(id));
+      return Array.from(next);
+    });
+  };
+
+  const selectAllExportLedgers = () => setExportLedgerIds(ledgers.map((l) => l.id));
+  const clearExportLedgers = () => setExportLedgerIds([]);
 
   const doExport = async () => {
     if (exportLedgerIds.length === 0) {
@@ -520,66 +539,48 @@ export default function Settings() {
         </Button>
       </div>
 
-      {/* 导出数据弹窗 */}
-      <CenterPopup
+      {/* 导出数据弹窗（账本按空间分组，格式同统计页账本选择） */}
+      <LedgerSelectPopup
         visible={showExport}
-        onMaskClick={() => setShowExport(false)}
+        onClose={() => setShowExport(false)}
+        ledgers={ledgers}
+        spaces={spaces}
+        selectedIds={exportLedgerIds}
+        onToggle={toggleExportLedger}
+        onToggleSpace={toggleExportSpace}
+        onSelectAll={selectAllExportLedgers}
+        onSelectNone={clearExportLedgers}
         getContainer={() => pageRef.current ?? document.body}
-        disableBodyScroll={isActive}
-        bodyStyle={{ borderRadius: 12 }}
+        title="选择账本"
+        style={{ '--min-width': '90vw', '--max-width': '90vw' } as CSSProperties}
       >
-        <div style={{ padding: 20 }}>
-          <h3 style={{ marginBottom: 12 }}>导出数据</h3>
-
-          <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>选择账本</div>
-          <div style={{ maxHeight: '40vh', overflowY: 'auto', marginBottom: 12 }}>
-            {ledgers.map((l) => (
-              <div
-                key={l.id}
-                onClick={() => toggleExportLedger(l.id)}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '10px 4px',
-                  borderBottom: '1px solid var(--border)',
-                }}
-              >
-                <span className="truncate" style={{ fontSize: 14, flex: 1, minWidth: 0 }}>{l.name}</span>
-                <Checkbox checked={exportLedgerIds.includes(l.id)} />
-              </div>
-            ))}
-          </div>
-
-          <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>格式</div>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-            {[
-              { key: 'excel', label: 'Excel' },
-              { key: 'json', label: 'JSON（备份）' },
-            ].map((f) => (
-              <div
-                key={f.key}
-                onClick={() => setExportFormat(f.key as 'excel' | 'json')}
-                style={{
-                  flex: 1,
-                  textAlign: 'center',
-                  padding: '8px 0',
-                  borderRadius: 8,
-                  background: exportFormat === f.key ? 'var(--primary)' : 'var(--fill)',
-                  color: exportFormat === f.key ? '#fff' : 'var(--text-secondary)',
-                  fontSize: 13,
-                }}
-              >
-                {f.label}
-              </div>
-            ))}
-          </div>
-
-          <Button block color="primary" loading={exportBusy} onClick={() => runExport(doExport)}>
-            导出
-          </Button>
+        <div style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '12px 0 6px' }}>格式</div>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+          {[
+            { key: 'excel', label: 'Excel' },
+            { key: 'json', label: 'JSON（备份）' },
+          ].map((f) => (
+            <div
+              key={f.key}
+              onClick={() => setExportFormat(f.key as 'excel' | 'json')}
+              style={{
+                flex: 1,
+                textAlign: 'center',
+                padding: '8px 0',
+                borderRadius: 8,
+                background: exportFormat === f.key ? 'var(--primary)' : 'var(--fill)',
+                color: exportFormat === f.key ? '#fff' : 'var(--text-secondary)',
+                fontSize: 13,
+              }}
+            >
+              {f.label}
+            </div>
+          ))}
         </div>
-      </CenterPopup>
+        <Button block color="primary" loading={exportBusy} onClick={() => runExport(doExport)}>
+          导出
+        </Button>
+      </LedgerSelectPopup>
 
       {/* 应用锁密码弹窗（开/关/改密码共用） */}
       <CenterPopup
