@@ -625,7 +625,7 @@ export default function Stats() {
   // 编辑流水备注快捷词：按当前选中类别名匹配
   const editCategoryName = editCategories.find((c) => c.id === editForm.categoryId)?.name;
   const noteQuickFills = quickFillsForCategory(editCategoryName);
-  const [collapsedCategoryDates, setCollapsedCategoryDates] = useState<Set<string>>(new Set());
+  const [expandedCategoryDates, setExpandedCategoryDates] = useState<Set<string>>(new Set());
   // 转移流水
   const [transferTx, setTransferTx] = useState<Transaction | null>(null);
   // 批量修改（类别/转移/备注，仅单账本显示入口）
@@ -645,13 +645,20 @@ export default function Stats() {
     [filteredCategoryTx, detailPeriod, calendar],
   );
 
-  // 弹窗打开时默认「全部展开」（空集合 = 无折叠分组）；编辑等数据刷新不重置
+  // 弹窗打开（切换类别/类型/周期）时默认只展开最近一组；编辑等数据刷新不重置
+  const flowKey = flowFilter
+    ? [flowFilter.kind, flowFilter.categoryId ?? '', flowFilter.type, flowFilter.startDate, flowFilter.endDate].join('|')
+    : '';
+  const prevFlowKey = useRef('');
   useEffect(() => {
-    if (showCategoryTx) setCollapsedCategoryDates(new Set());
-  }, [showCategoryTx]);
+    if (categoryGroups.length > 0 && prevFlowKey.current !== flowKey) {
+      setExpandedCategoryDates(new Set([categoryGroups[0][0]]));
+      prevFlowKey.current = flowKey;
+    }
+  }, [categoryGroups, flowKey]);
 
   const toggleCategoryDate = (date: string) => {
-    setCollapsedCategoryDates((prev) => {
+    setExpandedCategoryDates((prev) => {
       const next = new Set(prev);
       if (next.has(date)) next.delete(date);
       else next.add(date);
@@ -661,10 +668,10 @@ export default function Stats() {
 
   // 全部日期分组是否都已展开（用于一键折叠/展开按钮的文案与动作）
   const allDatesExpanded =
-    categoryGroups.length > 0 && categoryGroups.every(([d]) => !collapsedCategoryDates.has(d));
+    categoryGroups.length > 0 && categoryGroups.every(([d]) => expandedCategoryDates.has(d));
   const toggleCollapseAll = () => {
-    setCollapsedCategoryDates(
-      allDatesExpanded ? new Set(categoryGroups.map(([d]) => d)) : new Set(),
+    setExpandedCategoryDates(
+      allDatesExpanded ? new Set() : new Set(categoryGroups.map(([d]) => d)),
     );
   };
 
@@ -1605,7 +1612,7 @@ export default function Stats() {
               {categoryGroups.map(([date, items]) => {
                 const dayIncome = items.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
                 const dayExpense = items.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
-                const isExpanded = !collapsedCategoryDates.has(date);
+                const isExpanded = expandedCategoryDates.has(date);
                 return (
                   <div key={date} style={{ background: 'var(--card)', marginBottom: 8, borderRadius: 12, overflow: 'hidden' }}>
                     <div onClick={() => toggleCategoryDate(date)} style={{ padding: '8px 12px', fontSize: 13, color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', borderBottom: isExpanded ? '1px solid var(--border)' : 'none' }}>

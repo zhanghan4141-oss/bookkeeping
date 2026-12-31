@@ -532,18 +532,22 @@ export default function Repayments() {
     [filteredExpenseItems, repayScale],
   );
 
-  // 折叠展示：默认全部展开（待还款 / 待支出由同一个按钮统一控制）
-  const [collapsedRepay, setCollapsedRepay] = useState<Set<string>>(new Set());
-  const [collapsedExpense, setCollapsedExpense] = useState<Set<string>>(new Set());
+  // 折叠展示：默认只展开最近一组（待还款 / 待支出由同一个按钮统一控制）
+  const [expandedRepay, setExpandedRepay] = useState<Set<string>>(new Set());
+  const [expandedExpense, setExpandedExpense] = useState<Set<string>>(new Set());
 
-  // 切换尺度（按日/按月/按年）时默认全部展开
+  // 切换尺度（按日/按月/按年）时默认只展开第一组；编辑等数据刷新不重置
+  const repayHeadDate = (groupedRepay[0] as any)?.date ?? '';
+  const expenseHeadDate = (groupedExpense[0] as any)?.date ?? '';
   useEffect(() => {
-    setCollapsedRepay(new Set());
-    setCollapsedExpense(new Set());
-  }, [repayScale]);
+    setExpandedRepay(repayHeadDate ? new Set([repayHeadDate]) : new Set());
+  }, [repayHeadDate]);
+  useEffect(() => {
+    setExpandedExpense(expenseHeadDate ? new Set([expenseHeadDate]) : new Set());
+  }, [expenseHeadDate]);
 
   const toggleRepay = (date: string) => {
-    setCollapsedRepay((prev) => {
+    setExpandedRepay((prev) => {
       const next = new Set(prev);
       if (next.has(date)) next.delete(date);
       else next.add(date);
@@ -552,7 +556,7 @@ export default function Repayments() {
   };
 
   const toggleExpense = (date: string) => {
-    setCollapsedExpense((prev) => {
+    setExpandedExpense((prev) => {
       const next = new Set(prev);
       if (next.has(date)) next.delete(date);
       else next.add(date);
@@ -562,15 +566,15 @@ export default function Repayments() {
 
   // 一键折叠/展开：待还款与待支出由同一个按钮统一控制
   const bothAllExpanded =
-    (groupedRepay.length === 0 || groupedRepay.every((d: any) => !collapsedRepay.has(d.date))) &&
-    (groupedExpense.length === 0 || groupedExpense.every((d: any) => !collapsedExpense.has(d.date)));
+    (groupedRepay.length === 0 || groupedRepay.every((d: any) => expandedRepay.has(d.date))) &&
+    (groupedExpense.length === 0 || groupedExpense.every((d: any) => expandedExpense.has(d.date)));
   const toggleCollapseAll = () => {
     if (bothAllExpanded) {
-      setCollapsedRepay(new Set(groupedRepay.map((d: any) => d.date)));
-      setCollapsedExpense(new Set(groupedExpense.map((d: any) => d.date)));
+      setExpandedRepay(new Set());
+      setExpandedExpense(new Set());
     } else {
-      setCollapsedRepay(new Set());
-      setCollapsedExpense(new Set());
+      setExpandedRepay(new Set(groupedRepay.map((d: any) => d.date)));
+      setExpandedExpense(new Set(groupedExpense.map((d: any) => d.date)));
     }
   };
 
@@ -731,7 +735,7 @@ export default function Repayments() {
           </div>
         </div>
         {groupedRepay.map((d: any) => {
-          const isExpanded = !collapsedRepay.has(d.date);
+          const isExpanded = expandedRepay.has(d.date);
           return (
             <div key={d.date} style={{ background: 'var(--card)', borderRadius: 12, overflow: 'hidden', marginBottom: 8 }}>
               <div
@@ -830,7 +834,7 @@ export default function Repayments() {
           </div>
         </div>
         {groupedExpense.map((d: any) => {
-          const isExpanded = !collapsedExpense.has(d.date);
+          const isExpanded = expandedExpense.has(d.date);
           return (
             <div key={d.date} style={{ background: 'var(--card)', borderRadius: 12, overflow: 'hidden', marginBottom: 8 }}>
               <div
