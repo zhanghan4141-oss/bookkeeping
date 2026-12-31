@@ -327,7 +327,7 @@ export default function Loans() {
             onChange={setSearch}
             clearable
             onlyShowClearWhenFocus={false}
-            style={{ background: 'var(--card)', borderRadius: 8, '--text-align': 'center' }}
+            style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, '--text-align': 'center' }}
           />
         </div>
 

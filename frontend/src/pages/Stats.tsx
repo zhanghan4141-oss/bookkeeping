@@ -625,7 +625,7 @@ export default function Stats() {
   // 编辑流水备注快捷词：按当前选中类别名匹配
   const editCategoryName = editCategories.find((c) => c.id === editForm.categoryId)?.name;
   const noteQuickFills = quickFillsForCategory(editCategoryName);
-  const [expandedCategoryDates, setExpandedCategoryDates] = useState<Set<string>>(new Set());
+  const [collapsedCategoryDates, setCollapsedCategoryDates] = useState<Set<string>>(new Set());
   // 转移流水
   const [transferTx, setTransferTx] = useState<Transaction | null>(null);
   // 批量修改（类别/转移/备注，仅单账本显示入口）
@@ -645,12 +645,13 @@ export default function Stats() {
     [filteredCategoryTx, detailPeriod, calendar],
   );
 
+  // 弹窗打开时默认「全部展开」（空集合 = 无折叠分组）；编辑等数据刷新不重置
   useEffect(() => {
-    setExpandedCategoryDates(categoryGroups.length > 0 ? new Set([categoryGroups[0][0]]) : new Set());
-  }, [categoryGroups]);
+    if (showCategoryTx) setCollapsedCategoryDates(new Set());
+  }, [showCategoryTx]);
 
   const toggleCategoryDate = (date: string) => {
-    setExpandedCategoryDates((prev) => {
+    setCollapsedCategoryDates((prev) => {
       const next = new Set(prev);
       if (next.has(date)) next.delete(date);
       else next.add(date);
@@ -658,12 +659,12 @@ export default function Stats() {
     });
   };
 
-  // 全部日期分组是否都已折叠（用于一键折叠/展开按钮的文案与动作）
-  const allDatesCollapsed =
-    categoryGroups.length > 0 && categoryGroups.every(([d]) => !expandedCategoryDates.has(d));
+  // 全部日期分组是否都已展开（用于一键折叠/展开按钮的文案与动作）
+  const allDatesExpanded =
+    categoryGroups.length > 0 && categoryGroups.every(([d]) => !collapsedCategoryDates.has(d));
   const toggleCollapseAll = () => {
-    setExpandedCategoryDates(
-      allDatesCollapsed ? new Set(categoryGroups.map(([d]) => d)) : new Set(),
+    setCollapsedCategoryDates(
+      allDatesExpanded ? new Set(categoryGroups.map(([d]) => d)) : new Set(),
     );
   };
 
@@ -1481,7 +1482,7 @@ export default function Stats() {
             />
             {categoryKeyword.trim() === '' && (
               <Button size="mini" fill="outline" onClick={toggleCollapseAll} disabled={categoryGroups.length === 0}>
-                {allDatesCollapsed ? '展开' : '折叠'}
+                {allDatesExpanded ? '折叠' : '展开'}
               </Button>
             )}
           </div>
@@ -1604,7 +1605,7 @@ export default function Stats() {
               {categoryGroups.map(([date, items]) => {
                 const dayIncome = items.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
                 const dayExpense = items.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
-                const isExpanded = expandedCategoryDates.has(date);
+                const isExpanded = !collapsedCategoryDates.has(date);
                 return (
                   <div key={date} style={{ background: 'var(--card)', marginBottom: 8, borderRadius: 12, overflow: 'hidden' }}>
                     <div onClick={() => toggleCategoryDate(date)} style={{ padding: '8px 12px', fontSize: 13, color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', borderBottom: isExpanded ? '1px solid var(--border)' : 'none' }}>

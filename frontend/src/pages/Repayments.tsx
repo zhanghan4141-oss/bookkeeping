@@ -532,22 +532,18 @@ export default function Repayments() {
     [filteredExpenseItems, repayScale],
   );
 
-  // 折叠展示：默认展开最近一天，其余折叠（待还款 / 待支出各自独立）
-  const [expandedRepay, setExpandedRepay] = useState<Set<string>>(new Set());
-  const [expandedExpense, setExpandedExpense] = useState<Set<string>>(new Set());
+  // 折叠展示：默认全部展开（待还款 / 待支出由同一个按钮统一控制）
+  const [collapsedRepay, setCollapsedRepay] = useState<Set<string>>(new Set());
+  const [collapsedExpense, setCollapsedExpense] = useState<Set<string>>(new Set());
 
+  // 切换尺度（按日/按月/按年）时默认全部展开
   useEffect(() => {
-    const first = groupedRepay[0]?.date;
-    if (first) setExpandedRepay(new Set([first]));
-  }, [groupedRepay[0]?.date]);
-
-  useEffect(() => {
-    const first = groupedExpense[0]?.date;
-    if (first) setExpandedExpense(new Set([first]));
-  }, [groupedExpense[0]?.date]);
+    setCollapsedRepay(new Set());
+    setCollapsedExpense(new Set());
+  }, [repayScale]);
 
   const toggleRepay = (date: string) => {
-    setExpandedRepay((prev) => {
+    setCollapsedRepay((prev) => {
       const next = new Set(prev);
       if (next.has(date)) next.delete(date);
       else next.add(date);
@@ -556,7 +552,7 @@ export default function Repayments() {
   };
 
   const toggleExpense = (date: string) => {
-    setExpandedExpense((prev) => {
+    setCollapsedExpense((prev) => {
       const next = new Set(prev);
       if (next.has(date)) next.delete(date);
       else next.add(date);
@@ -564,20 +560,18 @@ export default function Repayments() {
     });
   };
 
-  // 全部日期分组是否都已折叠（待还款/待支出各自独立，一键折叠/展开）
-  const repayAllCollapsed =
-    groupedRepay.length > 0 && groupedRepay.every((d: any) => !expandedRepay.has(d.date));
-  const toggleRepayCollapseAll = () => {
-    setExpandedRepay(
-      repayAllCollapsed ? new Set(groupedRepay.map((d: any) => d.date)) : new Set(),
-    );
-  };
-  const expenseAllCollapsed =
-    groupedExpense.length > 0 && groupedExpense.every((d: any) => !expandedExpense.has(d.date));
-  const toggleExpenseCollapseAll = () => {
-    setExpandedExpense(
-      expenseAllCollapsed ? new Set(groupedExpense.map((d: any) => d.date)) : new Set(),
-    );
+  // 一键折叠/展开：待还款与待支出由同一个按钮统一控制
+  const bothAllExpanded =
+    (groupedRepay.length === 0 || groupedRepay.every((d: any) => !collapsedRepay.has(d.date))) &&
+    (groupedExpense.length === 0 || groupedExpense.every((d: any) => !collapsedExpense.has(d.date)));
+  const toggleCollapseAll = () => {
+    if (bothAllExpanded) {
+      setCollapsedRepay(new Set(groupedRepay.map((d: any) => d.date)));
+      setCollapsedExpense(new Set(groupedExpense.map((d: any) => d.date)));
+    } else {
+      setCollapsedRepay(new Set());
+      setCollapsedExpense(new Set());
+    }
   };
 
   return (
@@ -701,14 +695,18 @@ export default function Repayments() {
         </div>
 
         {/* 搜索：匹配日期/金额/贷款名或计划名，过滤待还款与待支出；结果统计见上方汇总 */}
-        <div style={{ marginBottom: 12 }}>
+        <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
           <Input
             placeholder="搜索日期、金额、贷款名或计划名"
             value={searchKw}
             onChange={setSearchKw}
             clearable
             onlyShowClearWhenFocus={false}
+            style={{ flex: 1, background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, padding: '0 12px' }}
           />
+          <Button size="small" fill="outline" onClick={toggleCollapseAll} disabled={groupedRepay.length === 0 && groupedExpense.length === 0}>
+            {bothAllExpanded ? '折叠' : '展开'}
+          </Button>
         </div>
 
         {/* 待还款列表 */}
@@ -730,13 +728,10 @@ export default function Repayments() {
                 {k === 'day' ? '按日' : k === 'month' ? '按月' : '按年'}
               </Button>
             ))}
-            <Button size="mini" fill="outline" onClick={toggleRepayCollapseAll} disabled={groupedRepay.length === 0}>
-              {repayAllCollapsed ? '展开' : '折叠'}
-            </Button>
           </div>
         </div>
         {groupedRepay.map((d: any) => {
-          const isExpanded = expandedRepay.has(d.date);
+          const isExpanded = !collapsedRepay.has(d.date);
           return (
             <div key={d.date} style={{ background: 'var(--card)', borderRadius: 12, overflow: 'hidden', marginBottom: 8 }}>
               <div
@@ -832,13 +827,10 @@ export default function Repayments() {
                 {k === 'day' ? '按日' : k === 'month' ? '按月' : '按年'}
               </Button>
             ))}
-            <Button size="mini" fill="outline" onClick={toggleExpenseCollapseAll} disabled={groupedExpense.length === 0}>
-              {expenseAllCollapsed ? '展开' : '折叠'}
-            </Button>
           </div>
         </div>
         {groupedExpense.map((d: any) => {
-          const isExpanded = expandedExpense.has(d.date);
+          const isExpanded = !collapsedExpense.has(d.date);
           return (
             <div key={d.date} style={{ background: 'var(--card)', borderRadius: 12, overflow: 'hidden', marginBottom: 8 }}>
               <div

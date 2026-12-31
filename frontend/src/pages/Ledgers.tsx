@@ -88,8 +88,9 @@ export default function Ledgers() {
   };
   const period = useLedgerPeriodStore((s) => s.period);
   const setPeriod = useLedgerPeriodStore((s) => s.setPeriod);
-  const selectedIds = useLedgerSelectionStore((s) => s.selectedIds);
   const selectOne = useLedgerSelectionStore((s) => s.selectOne);
+  const currentBySpace = useLedgerSelectionStore((s) => s.currentBySpace);
+  const setCurrentForSpace = useLedgerSelectionStore((s) => s.setCurrentForSpace);
 
   usePopupBack(showCreate, () => setShowCreate(false));
 
@@ -151,6 +152,13 @@ export default function Ledgers() {
   }, [showCreate, effSpaceId, createForm]);
 
   const filteredLedgers = safeLedgers.filter((l) => spaceMatches(l, effSpaceId));
+  // 当前空间里的「当前账本」：优先该空间记住的，否则默认第一个（空间必选，永远有一个当前）
+  const spaceKey = effSpaceId ?? 'default';
+  const currentLedgerId = useMemo(() => {
+    const remembered = currentBySpace[spaceKey];
+    if (remembered && filteredLedgers.some((l) => l.id === remembered)) return remembered;
+    return filteredLedgers[0]?.id ?? null;
+  }, [currentBySpace, spaceKey, filteredLedgers]);
   const defaultCount = safeLedgers.filter((l) => spaceMatches(l, null)).length;
   const sharedCount = safeLedgers.filter((l) => spaceMatches(l, SHARED_SPACE_ID)).length;
   const currentSpace = safeSpaces.find((s) => s.id === effSpaceId);
@@ -182,14 +190,14 @@ export default function Ledgers() {
     enabled: ledgersFetched && spacesFetched && safeLedgers.length > 0,
   });
 
-  // 选中的账本排最上方（在当前空间内）
+  // 当前账本排最上方
   const sortedLedgers = useMemo(() => {
     return [...filteredLedgers].sort((a, b) => {
-      const aSel = selectedIds.includes(a.id) ? 1 : 0;
-      const bSel = selectedIds.includes(b.id) ? 1 : 0;
+      const aSel = a.id === currentLedgerId ? 1 : 0;
+      const bSel = b.id === currentLedgerId ? 1 : 0;
       return bSel - aSel;
     });
-  }, [filteredLedgers, selectedIds]);
+  }, [filteredLedgers, currentLedgerId]);
 
   const handleCreate = async (values: { name: string; type: string | string[]; spaceId?: string | string[] }) => {
     try {
@@ -216,6 +224,7 @@ export default function Ledgers() {
 
   const handleOpenLedger = (l: Ledger) => {
     selectOne(l.id);
+    setCurrentForSpace(spaceKey, l.id);
     navigate(`/ledgers/${l.id}`);
   };
 
@@ -335,7 +344,7 @@ export default function Ledgers() {
         {sortedLedgers.length > 0 && (
           <List style={{ borderRadius: 12, overflow: 'hidden' }}>
             {sortedLedgers.map((l) => {
-            const isSelected = selectedIds.includes(l.id);
+            const isSelected = l.id === currentLedgerId;
             const s = summaryMap.get(l.id);
             return (
               <List.Item

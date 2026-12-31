@@ -177,8 +177,8 @@ export default function LedgerDetail() {
   usePopupBack(!!editing, () => setEditing(null));
   // 转移流水弹窗状态
   const [transferTx, setTransferTx] = useState<Transaction | null>(null);
-  // 展开的日期集合（默认展开最近一天，其余折叠）
-  const [expandedDates, setExpandedDates] = useState<Set<string>>(new Set());
+  // 折叠的日期集合（默认全部展开）
+  const [collapsedDates, setCollapsedDates] = useState<Set<string>>(new Set());
   const [editForm, setEditForm] = useState({
     type: 'expense',
     categoryId: '',
@@ -269,19 +269,19 @@ export default function LedgerDetail() {
     return groupByYear(filtered);
   }, [filtered, aggregation]);
 
-  // 切换范围/聚合方式时默认展开最近一个分组；删除流水时不重置（修复删除后聚合收起）
+  // 切换范围/聚合方式时默认全部展开；删除/编辑流水时不重置
   const groupKey = `${period}-${aggregation}-${month}-${year}`;
   const prevGroupKey = useRef('');
   useEffect(() => {
-    if (groups.length > 0 && prevGroupKey.current !== groupKey) {
-      setExpandedDates(new Set([groups[0][0]]));
+    if (prevGroupKey.current !== groupKey) {
+      setCollapsedDates(new Set());
       prevGroupKey.current = groupKey;
     }
-  }, [groups, groupKey]);
+  }, [groupKey]);
 
   // 切换某天的展开/折叠
   const toggleDate = (date: string) => {
-    setExpandedDates((prev) => {
+    setCollapsedDates((prev) => {
       const next = new Set(prev);
       if (next.has(date)) {
         next.delete(date);
@@ -292,12 +292,12 @@ export default function LedgerDetail() {
     });
   };
 
-  // 全部日期分组是否都已折叠（用于一键折叠/展开按钮的文案与动作）
-  const allDatesCollapsed =
-    groups.length > 0 && groups.every(([d]) => !expandedDates.has(d));
+  // 全部日期分组是否都已展开（用于一键折叠/展开按钮的文案与动作）
+  const allDatesExpanded =
+    groups.length > 0 && groups.every(([d]) => !collapsedDates.has(d));
   const toggleCollapseAll = () => {
-    setExpandedDates(
-      allDatesCollapsed ? new Set(groups.map(([d]) => d)) : new Set(),
+    setCollapsedDates(
+      allDatesExpanded ? new Set(groups.map(([d]) => d)) : new Set(),
     );
   };
 
@@ -1028,14 +1028,14 @@ export default function LedgerDetail() {
                   </Button>
                 ))}
                 <Button size="mini" fill="outline" onClick={toggleCollapseAll} disabled={groups.length === 0}>
-                  {allDatesCollapsed ? '展开' : '折叠'}
+                  {allDatesExpanded ? '折叠' : '展开'}
                 </Button>
               </div>
             </div>
             {groups.map(([date, items]) => {
           const dayIncome = items.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
           const dayExpense = items.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
-          const isExpanded = expandedDates.has(date);
+          const isExpanded = !collapsedDates.has(date);
           return (
             <div key={date} style={{ background: 'var(--card)', marginBottom: 8, borderRadius: 12, overflow: 'hidden' }}>
               <div

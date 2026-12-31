@@ -870,7 +870,7 @@ export default function LoanDetail() {
               onChange={setPlanSearch}
               clearable
               onlyShowClearWhenFocus={false}
-              style={{ flex: 1, minWidth: 0, background: 'var(--fill)', borderRadius: 8, '--font-size': '13px', '--text-align': 'center' }}
+              style={{ flex: 1, minWidth: 0, background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, '--font-size': '13px', '--text-align': 'center' }}
             />
           </div>
         )}
