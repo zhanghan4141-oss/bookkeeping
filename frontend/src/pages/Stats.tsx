@@ -14,6 +14,7 @@ import { categoryApi } from '../api/category';
 import { transactionApi } from '../api/transaction';
 import Chart from '../components/Chart';
 import ExpandableNote from '../components/ExpandableNote';
+import LockBadge from '../components/LockBadge';
 import LedgerSelectPopup, { NONE_LEDGER_MARKER } from '../components/LedgerSelectPopup';
 import TransferLedgerPopup from '../components/TransferLedgerPopup';
 import BatchModifyPopup from '../components/BatchModifyPopup';
@@ -146,6 +147,53 @@ function lunarYearSpan(lunarYear: number): { start: string; end: string } {
   const s = Lunar.fromYmd(lunarYear, 1, 1).getSolar().toYmd();
   const e = Lunar.fromYmd(lunarYear, 12, dayCount).getSolar().toYmd();
   return { start: s, end: e };
+}
+
+/** 趋势键 → 起止日期区间（含起止当天），用于趋势图点击后查询该周期流水 */
+function trendKeySpan(
+  key: string,
+  period: 'day' | 'month' | 'year',
+  calendar: 'solar' | 'lunar',
+): { start: string; end: string } {
+  if (period === 'day') return { start: key, end: key };
+  if (calendar === 'solar') {
+    if (period === 'month') {
+      const [y, m] = key.split('-').map(Number);
+      return solarMonthSpan(y, m);
+    }
+    return solarYearSpan(Number(key));
+  }
+  // 农历：月键形如 "2024-2" / 闰月 "2024-r2"
+  if (period === 'month') {
+    const m = key.match(/^(\d+)-r?(\d+)$/);
+    if (m) {
+      const y = Number(m[1]);
+      const month = Number(m[2]);
+      return lunarMonthSpan(y, key.includes('-r') ? -month : month);
+    }
+  }
+  return lunarYearSpan(Number(key));
+}
+
+/** 趋势键 → 展示标签 */
+function trendKeyLabel(
+  key: string,
+  period: 'day' | 'month' | 'year',
+  calendar: 'solar' | 'lunar',
+): string {
+  if (period === 'day') return key;
+  if (calendar === 'solar') {
+    if (period === 'month') {
+      const [y, m] = key.split('-');
+      return `${y}年${Number(m)}月`;
+    }
+    return `${key}年`;
+  }
+  if (period === 'month') {
+    const m = key.match(/^(\d+)-r?(\d+)$/);
+    if (m) return `${m[1]}年${key.includes('-r') ? '闰' : ''}${Number(m[2])}月`;
+  }
+  return `${key}年`;
 }
 
 /** 快捷区间分组按钮 */
@@ -458,31 +506,39 @@ export default function Stats() {
     },
   });
 
-  // 点开的类别（弹窗用）
+  // 点开的流水过滤器（类别 / 类型 / 周期）
   const [showCategoryTx, setShowCategoryTx] = useState(false);
 
   usePopupBack(showCategoryTx, () => setShowCategoryTx(false));
-  const [activeCategory, setActiveCategory] = useState<{
-    categoryId: string;
-    name: string;
-    type: string;
+  const [flowFilter, setFlowFilter] = useState<{
+    kind: 'category' | 'type' | 'period';
+    categoryId?: string;
+    categoryName?: string;
+    type: 'income' | 'expense' | 'all';
     icon: string | null;
+    title: string;
+    startDate: string;
+    endDate: string;
   } | null>(null);
 
   const { data: categoryTxList = EMPTY_TX } = useQuery({
-    queryKey: ['stats', 'category-transactions', activeCategory?.categoryId, range.start, range.end, effectiveSelectedIds],
+    queryKey: ['stats', 'flow', flowFilter?.kind, flowFilter?.categoryId, flowFilter?.type, flowFilter?.startDate, flowFilter?.endDate, effectiveSelectedIds],
     queryFn: async () => {
-      if (!activeCategory) return [];
+      if (!flowFilter) return [];
       const params: Record<string, string> = {
-        categoryId: activeCategory.categoryId,
-        categoryName: activeCategory.name,
-        startDate: range.start,
-        endDate: range.end,
+        startDate: flowFilter.startDate,
+        endDate: flowFilter.endDate,
       };
       if (effectiveSelectedIds.length) params.ledgerIds = effectiveSelectedIds.join(',');
-      return (await statApi.categoryTransactions(params)).data as Transaction[];
+      if (flowFilter.kind === 'category') {
+        params.categoryId = flowFilter.categoryId ?? '';
+        if (flowFilter.categoryName) params.categoryName = flowFilter.categoryName;
+        return (await statApi.categoryTransactions(params)).data as Transaction[];
+      }
+      if (flowFilter.type !== 'all') params.type = flowFilter.type;
+      return (await statApi.transactions(params)).data as Transaction[];
     },
-    enabled: !!activeCategory,
+    enabled: !!flowFilter,
   });
 
   const [categoryKeyword, setCategoryKeyword] = useState('');
@@ -526,12 +582,17 @@ export default function Stats() {
 
   // 类别流水「合计/笔数」：批量勾选非空 → 只统计勾选流水；否则搜索后的全部
   const categoryTotal = useMemo(
-    () =>
-      (batchMode && selectedTxIds.size > 0
+    () => {
+      const list = batchMode && selectedTxIds.size > 0
         ? filteredCategoryTx.filter((t) => selectedTxIds.has(t.id))
-        : filteredCategoryTx
-      ).reduce((s, t) => s + Number(t.amount), 0),
-    [filteredCategoryTx, batchMode, selectedTxIds],
+        : filteredCategoryTx;
+      if (flowFilter?.type === 'all') {
+        // 盈余/全部流水：净额 = 收入 − 支出
+        return list.reduce((s, t) => s + (t.type === 'income' ? Number(t.amount) : -Number(t.amount)), 0);
+      }
+      return list.reduce((s, t) => s + Number(t.amount), 0);
+    },
+    [filteredCategoryTx, batchMode, selectedTxIds, flowFilter?.type],
   );
   const categoryCount = useMemo(
     () =>
@@ -595,6 +656,15 @@ export default function Stats() {
       else next.add(date);
       return next;
     });
+  };
+
+  // 全部日期分组是否都已折叠（用于一键折叠/展开按钮的文案与动作）
+  const allDatesCollapsed =
+    categoryGroups.length > 0 && categoryGroups.every(([d]) => !expandedCategoryDates.has(d));
+  const toggleCollapseAll = () => {
+    setExpandedCategoryDates(
+      allDatesCollapsed ? new Set(categoryGroups.map(([d]) => d)) : new Set(),
+    );
   };
 
   const refreshCategoryTx = () => invalidateFinancialData(queryClient);
@@ -732,7 +802,8 @@ export default function Stats() {
     if (selectedTxIds.size === 0) return;
     const targets = filteredCategoryTx.filter(
       (t) =>
-        selectedTxIds.has(t.id) && !t.loanId && !t.expensePlanId && t.type === activeCategory?.type,
+        selectedTxIds.has(t.id) && !t.loanId && !t.expensePlanId &&
+        (flowFilter?.type === 'all' || t.type === flowFilter?.type),
     );
     if (!targets.length) {
       Toast.show({ content: '所选流水不支持修改（贷款/支出计划流水除外）' });
@@ -778,7 +849,44 @@ export default function Stats() {
   };
 
   const openCategory = (c: { categoryId: string; name: string; type: string; icon: string | null }) => {
-    setActiveCategory(c);
+    setFlowFilter({
+      kind: 'category',
+      categoryId: c.categoryId,
+      categoryName: c.name,
+      type: c.type === 'income' ? 'income' : 'expense',
+      icon: c.icon,
+      title: `${c.icon ?? ''} ${c.name} 流水`.trim(),
+      startDate: range.start,
+      endDate: range.end,
+    });
+    setShowCategoryTx(true);
+  };
+
+  // 汇总卡片：按类型打开（收入/支出/全部）；周期点击：按趋势键打开对应周期
+  const openTypeFlow = (type: 'income' | 'expense' | 'all') => {
+    setFlowFilter({
+      kind: 'type',
+      type,
+      icon: null,
+      title: type === 'income' ? '收入流水' : type === 'expense' ? '支出流水' : '全部流水',
+      startDate: range.start,
+      endDate: range.end,
+    });
+    setShowCategoryTx(true);
+  };
+
+  const openPeriodFlow = (key: string) => {
+    const period = summary?.period ?? 'month';
+    const calendar = summary?.calendar ?? 'solar';
+    const span = trendKeySpan(key, period, calendar);
+    setFlowFilter({
+      kind: 'period',
+      type: 'all',
+      icon: null,
+      title: `${trendKeyLabel(key, period, calendar)} 流水`,
+      startDate: span.start,
+      endDate: span.end,
+    });
     setShowCategoryTx(true);
   };
 
@@ -993,22 +1101,61 @@ export default function Stats() {
 
   const trendOption = useMemo(() => {
     const trend = summary?.trend ?? [];
-    const moneyLabel = {
-      show: true,
-      position: 'top' as const,
-      fontSize: 9,
-      color: cssVar('--text-muted'),
-      formatter: (p: any) => (p.value ? `¥${formatMoney(Number(p.value))}` : ''),
-    };
+    // 只标峰值：markPoint 自动找该序列最大值打点，标签显示金额（dataZoom 后跟随可见窗口）
+    const peakMark = (color: string) => ({
+      symbol: 'circle' as const,
+      symbolSize: 6,
+      itemStyle: { color, borderColor: cssVar('--card'), borderWidth: 2 },
+      label: {
+        show: true,
+        position: 'top' as const,
+        fontSize: 9,
+        color: cssVar('--text-muted'),
+        formatter: (p: any) => (p.value ? `¥${formatMoney(Number(p.value))}` : ''),
+      },
+      data: [{ type: 'max' as const, name: '最高' }],
+    });
     return {
       tooltip: { trigger: 'axis' as const, backgroundColor: cssVar('--card'), borderColor: cssVar('--border'), textStyle: { color: cssVar('--text') } },
-      legend: { bottom: 0, textStyle: { color: cssVar('--text') } },
-      grid: { left: 40, right: 16, top: 28, bottom: 40 },
-      xAxis: { type: 'category' as const, data: trend.map((t) => shortAxisKey(t.key, summary?.period ?? 'month')) },
-      yAxis: { type: 'value' as const },
+      legend: { top: 0, textStyle: { color: cssVar('--text') } },
+      grid: { left: 40, right: 16, top: 30, bottom: 34 },
+      xAxis: {
+        type: 'category' as const,
+        data: trend.map((t) => shortAxisKey(t.key, summary?.period ?? 'month')),
+        axisLabel: { color: cssVar('--text-secondary') },
+        axisLine: { lineStyle: { color: cssVar('--border') } },
+        axisTick: { lineStyle: { color: cssVar('--border') } },
+      },
+      yAxis: {
+        type: 'value' as const,
+        axisLabel: { color: cssVar('--text-secondary') },
+        splitLine: { lineStyle: { color: cssVar('--border') } },
+      },
+      dataZoom: [
+        { type: 'inside' as const, throttle: 50 },
+        { type: 'slider' as const, height: 16, bottom: 4 },
+      ],
       series: [
-        { name: '收入', type: 'bar' as const, data: trend.map((t) => t.income), itemStyle: { color: cssVar('--income') }, label: moneyLabel },
-        { name: '支出', type: 'bar' as const, data: trend.map((t) => t.expense), itemStyle: { color: cssVar('--expense') }, label: moneyLabel },
+        {
+          name: '收入',
+          type: 'line' as const,
+          data: trend.map((t) => t.income),
+          symbol: 'circle' as const,
+          symbolSize: 5,
+          itemStyle: { color: cssVar('--income') },
+          lineStyle: { color: cssVar('--income'), width: 2 },
+          markPoint: peakMark(cssVar('--income')),
+        },
+        {
+          name: '支出',
+          type: 'line' as const,
+          data: trend.map((t) => t.expense),
+          symbol: 'circle' as const,
+          symbolSize: 5,
+          itemStyle: { color: cssVar('--expense') },
+          lineStyle: { color: cssVar('--expense'), width: 2 },
+          markPoint: peakMark(cssVar('--expense')),
+        },
       ],
     };
   }, [summary, themeColor, darkMode]);
@@ -1127,12 +1274,14 @@ export default function Stats() {
         <div className="hide-scrollbar" style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', gap: 8 }}>
             {[
-              { label: '收入', value: summary?.totalIncome ?? 0, color: 'var(--income)' },
-              { label: '支出', value: summary?.totalExpense ?? 0, color: 'var(--expense)' },
-              { label: '盈余', value: summary?.surplus ?? 0, color: 'var(--primary)' },
+              { label: '收入', value: summary?.totalIncome ?? 0, color: 'var(--income)', flow: 'income' as const },
+              { label: '支出', value: summary?.totalExpense ?? 0, color: 'var(--expense)', flow: 'expense' as const },
+              { label: '盈余', value: summary?.surplus ?? 0, color: 'var(--primary)', flow: 'all' as const },
             ].map((s) => (
               <div
                 key={s.label}
+                role="button"
+                onClick={() => openTypeFlow(s.flow)}
                 style={{
                   flexGrow: 1,
                   flexShrink: 0,
@@ -1142,6 +1291,7 @@ export default function Stats() {
                   borderRadius: 12,
                   padding: 12,
                   textAlign: 'center',
+                  cursor: 'pointer',
                 }}
               >
                 <div className="text-secondary" style={{ fontSize: 12 }}>{s.label}</div>
@@ -1171,7 +1321,15 @@ export default function Stats() {
               </Button>
             ))}
           </div>
-          <Chart option={trendOption} height={240} />
+          <Chart
+            option={trendOption}
+            height={240}
+            onChartClick={(params: any) => {
+              const trend = summary?.trend ?? [];
+              const idx = params?.dataIndex;
+              if (typeof idx === 'number' && trend[idx]) openPeriodFlow(trend[idx].key);
+            }}
+          />
         </div>
 
         <div style={{ background: 'var(--card)', borderRadius: 12, padding: 8 }}>
@@ -1290,10 +1448,10 @@ export default function Stats() {
         disableBodyScroll={isActive}
         bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
       >
-        <div ref={categoryScrollRef} style={{ padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))', maxHeight: '85vh', overflowY: 'auto' }}>
+        <div ref={categoryScrollRef} style={{ padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))', height: '85vh', overflowY: 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <span style={{ fontWeight: 600, fontSize: 16 }}>
-              {activeCategory?.icon} {activeCategory?.name} 流水
+              {flowFilter?.title}
             </span>
             <span onClick={() => setShowCategoryTx(false)} style={{ fontSize: 22, color: 'var(--text-muted)', cursor: 'pointer', lineHeight: 1 }}>
               ×
@@ -1302,7 +1460,7 @@ export default function Stats() {
 
           <div ref={catStatsStuck.ref} style={{ display: 'flex', gap: 8, marginBottom: 8, position: 'sticky', top: 0, background: 'var(--card)', zIndex: 40, paddingTop: 4, boxShadow: catStatsStuck.stuck ? '0 2px 8px rgba(0,0,0,.08)' : undefined }}>
             <div style={{ flex: 1, background: 'var(--fill)', borderRadius: 8, padding: '6px 12px', textAlign: 'center' }}>
-              <div style={{ fontSize: 16, fontWeight: 700, color: activeCategory?.type === 'income' ? 'var(--income)' : 'var(--expense)' }}>
+              <div style={{ fontSize: 16, fontWeight: 700, color: flowFilter?.type === 'income' ? 'var(--income)' : flowFilter?.type === 'expense' ? 'var(--expense)' : 'var(--primary)' }}>
                 ¥{formatMoney(categoryTotal)}
               </div>
             </div>
@@ -1321,6 +1479,11 @@ export default function Stats() {
               onBlur={() => setCategorySearchFocused(false)}
               style={{ '--background': 'var(--fill)', '--border-radius': '8px', flex: 1 }}
             />
+            {categoryKeyword.trim() === '' && (
+              <Button size="mini" fill="outline" onClick={toggleCollapseAll} disabled={categoryGroups.length === 0}>
+                {allDatesCollapsed ? '展开' : '折叠'}
+              </Button>
+            )}
           </div>
 
           {categoryKeyword.trim() !== '' ? (
@@ -1372,7 +1535,7 @@ export default function Stats() {
                     ) : (
                       <span style={{ marginRight: 10, width: 18, flexShrink: 0 }} />
                     )}
-                    <span style={{ fontSize: 22, marginRight: 10 }}>{t.category?.icon || (t.type === 'expense' ? '💸' : t.type === 'income' ? '💰' : '🔄')}</span>
+                    <span style={{ marginRight: 10, flexShrink: 0, fontSize: 20 }}>{t.category?.icon || (t.type === 'expense' ? '💸' : t.type === 'income' ? '💰' : '🔄')}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                         <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d', fontSize: 12, whiteSpace: 'nowrap' }}>
@@ -1382,7 +1545,7 @@ export default function Stats() {
                           「{weekdayZh(new Date(t.occurredAt))}」
                         </span>
                         <span style={{ fontSize: 15, whiteSpace: 'nowrap' }}>
-                          {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                          {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}<LockBadge t={t} isViewer={ledgerIsViewer(t.ledgerId)} />
                         </span>
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
@@ -1482,7 +1645,7 @@ export default function Stats() {
                             />
                           )}
                           {batchMode && isLockedTx && <span style={{ marginRight: 10, width: 18, flexShrink: 0 }} />}
-                          <span style={{ fontSize: 22, marginRight: 10 }}>{t.category?.icon || (t.type === 'expense' ? '💸' : t.type === 'income' ? '💰' : '🔄')}</span>
+                          <span style={{ marginRight: 10, flexShrink: 0, fontSize: 20 }}>{t.category?.icon || (t.type === 'expense' ? '💸' : t.type === 'income' ? '💰' : '🔄')}</span>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                               <span style={{ color: isLoanTx ? '#ff8f1f' : '#ffa94d', fontSize: 12, whiteSpace: 'nowrap' }}>
@@ -1492,7 +1655,7 @@ export default function Stats() {
                                 「{weekdayZh(new Date(t.occurredAt))}」
                               </span>
                               <span style={{ fontSize: 15, whiteSpace: 'nowrap' }}>
-                                {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                                {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}<LockBadge t={t} isViewer={ledgerIsViewer(t.ledgerId)} />
                               </span>
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>

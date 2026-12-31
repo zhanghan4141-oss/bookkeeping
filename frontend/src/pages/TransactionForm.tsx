@@ -466,10 +466,10 @@ export default function TransactionForm({
         }}
       >
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button block color="primary" style={{ flex: 1, opacity: isViewer ? 0.5 : 1 }} onClick={() => handleSubmit(false)}>
+          <Button block color="primary" size="large" style={{ flex: 1, height: 48, fontSize: 17, opacity: isViewer ? 0.5 : 1 }} onClick={() => handleSubmit(false)}>
             再记一笔
           </Button>
-          <Button block fill="outline" style={{ flex: 1, opacity: isViewer ? 0.5 : 1 }} onClick={() => handleSubmit(true)}>
+          <Button block fill="outline" size="large" style={{ flex: 1, height: 48, fontSize: 17, opacity: isViewer ? 0.5 : 1 }} onClick={() => handleSubmit(true)}>
             保存
           </Button>
         </div>

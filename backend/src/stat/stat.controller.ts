@@ -76,4 +76,19 @@ export class StatController {
       categoryName,
     );
   }
+
+  /** 按类型/区间列出流水（统计页汇总卡片 + 趋势图点击）；type=income/expense，缺省=收支全部（不含转账） */
+  @Get('stats/transactions')
+  transactions(
+    @CurrentUser() user: AuthUser,
+    @Query('type') type: string,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+    @Query('ledgerIds') ledgerIds: string,
+  ) {
+    const ids = ledgerIds
+      ? ledgerIds.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+    return this.statService.transactions(user.id, type, startDate, endDate, ids);
+  }
 }

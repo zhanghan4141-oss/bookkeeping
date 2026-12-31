@@ -33,6 +33,8 @@ export const statApi = {
     }),
   categoryTransactions: (params: Record<string, string>) =>
     api.get('/stats/category-transactions', { params }),
+  transactions: (params: Record<string, string>) =>
+    api.get('/stats/transactions', { params }),
 };
 
 export const auditLogApi = {

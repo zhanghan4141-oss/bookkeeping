@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Transaction } from '../types';
 import { formatMoney } from '../lib/format';
 import ExpandableNote from './ExpandableNote';
+import LockBadge from './LockBadge';
 
 function groupByDate(list: Transaction[]) {
   const map = new Map<string, Transaction[]>();
@@ -96,7 +97,7 @@ export default function TransactionDayList({
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 15 }}>
-                      {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                      {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}<LockBadge t={t} isViewer={false} />
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                       {formatDateTime(new Date(t.occurredAt))}

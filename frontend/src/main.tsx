@@ -18,6 +18,32 @@ import './index.css';
   applyTheme({ themeColor: s.themeColor, darkMode: effectiveDark(s.themeMode) });
 }
 
+// 主题变化时同步应用：先于 React 重渲染改好 DOM 变量。
+// ECharts 等组件在渲染期用 getComputedStyle 读色，若只在 App 的 useEffect 里更新 DOM，
+// 切换深浅色时这些组件会读到旧值，需刷新才换色。借 zustand 同步订阅在重渲染前更新。
+{
+  let prevColor = useThemeStore.getState().themeColor;
+  let prevDark = effectiveDark(useThemeStore.getState().themeMode);
+  useThemeStore.subscribe((s) => {
+    const dark = effectiveDark(s.themeMode);
+    if (s.themeColor !== prevColor || dark !== prevDark) {
+      prevColor = s.themeColor;
+      prevDark = dark;
+      applyTheme({ themeColor: s.themeColor, darkMode: dark });
+    }
+  });
+  // 跟随系统：系统深浅色变化时同样同步应用，保证图表读色也是新值
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener('change', (e) => {
+      const s = useThemeStore.getState();
+      if (s.themeMode === 'system') {
+        applyTheme({ themeColor: s.themeColor, darkMode: e.matches });
+      }
+    });
+  }
+}
+
 // 页面回到前台（浏览器标签切换 / App 回前台）时失效财务数据缓存：
 // 外部写入（MCP、其它设备、其它端）不经前端路由无法主动失效，此监听让返回页面即见最新数据。
 // keep-alive 隐藏页的 query observer 仍活跃 → 失效后自动后台重查，返回时即为新数据。

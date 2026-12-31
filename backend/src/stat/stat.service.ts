@@ -318,6 +318,37 @@ export class StatService {
     });
   }
 
+  /** 按类型/区间列出流水（统计页汇总卡片 + 趋势图点击用）；type=income/expense，缺省=收支全部（不含转账） */
+  async transactions(
+    userId: string,
+    type: string | undefined,
+    startDate: string,
+    endDate: string,
+    ledgerIds: string[],
+  ) {
+    const accessible = await this.filterAccessible(userId, ledgerIds);
+    if (accessible.length === 0) return [];
+    const start = new Date(`${startDate}T00:00:00`);
+    const end = new Date(`${endDate}T00:00:00`);
+    end.setDate(end.getDate() + 1);
+    const where: Prisma.TransactionWhereInput = {
+      ledgerId: { in: accessible },
+      occurredAt: { gte: start, lt: end },
+      // 收入/支出；缺省（all）= 收入+支出（不含转账）
+      type: type === 'income' || type === 'expense' ? type : { in: ['income', 'expense'] },
+    };
+    return this.prisma.transaction.findMany({
+      where,
+      include: {
+        category: { select: { id: true, name: true, icon: true, color: true, type: true } },
+        ledger: { select: { id: true, name: true } },
+        loan: { select: { id: true, name: true } },
+        expensePlan: { select: { id: true, name: true } },
+      },
+      orderBy: { occurredAt: 'desc' },
+    });
+  }
+
   private emptyResult(period: Period, calendar: Calendar) {
     return {
       period,

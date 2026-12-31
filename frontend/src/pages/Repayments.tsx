@@ -564,6 +564,22 @@ export default function Repayments() {
     });
   };
 
+  // 全部日期分组是否都已折叠（待还款/待支出各自独立，一键折叠/展开）
+  const repayAllCollapsed =
+    groupedRepay.length > 0 && groupedRepay.every((d: any) => !expandedRepay.has(d.date));
+  const toggleRepayCollapseAll = () => {
+    setExpandedRepay(
+      repayAllCollapsed ? new Set(groupedRepay.map((d: any) => d.date)) : new Set(),
+    );
+  };
+  const expenseAllCollapsed =
+    groupedExpense.length > 0 && groupedExpense.every((d: any) => !expandedExpense.has(d.date));
+  const toggleExpenseCollapseAll = () => {
+    setExpandedExpense(
+      expenseAllCollapsed ? new Set(groupedExpense.map((d: any) => d.date)) : new Set(),
+    );
+  };
+
   return (
     <div className="page" ref={pageRef}>
       <NavBar
@@ -714,6 +730,9 @@ export default function Repayments() {
                 {k === 'day' ? '按日' : k === 'month' ? '按月' : '按年'}
               </Button>
             ))}
+            <Button size="mini" fill="outline" onClick={toggleRepayCollapseAll} disabled={groupedRepay.length === 0}>
+              {repayAllCollapsed ? '展开' : '折叠'}
+            </Button>
           </div>
         </div>
         {groupedRepay.map((d: any) => {
@@ -813,6 +832,9 @@ export default function Repayments() {
                 {k === 'day' ? '按日' : k === 'month' ? '按月' : '按年'}
               </Button>
             ))}
+            <Button size="mini" fill="outline" onClick={toggleExpenseCollapseAll} disabled={groupedExpense.length === 0}>
+              {expenseAllCollapsed ? '展开' : '折叠'}
+            </Button>
           </div>
         </div>
         {groupedExpense.map((d: any) => {

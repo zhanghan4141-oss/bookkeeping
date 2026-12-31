@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { TabActiveContext } from '../components/KeepAlive';
 import ExpandableNote from '../components/ExpandableNote';
+import LockBadge from '../components/LockBadge';
 import TransferLedgerPopup from '../components/TransferLedgerPopup';
 import BatchModifyPopup from '../components/BatchModifyPopup';
 import TransactionFormPopup from '../components/TransactionFormPopup';
@@ -289,6 +290,15 @@ export default function LedgerDetail() {
       }
       return next;
     });
+  };
+
+  // 全部日期分组是否都已折叠（用于一键折叠/展开按钮的文案与动作）
+  const allDatesCollapsed =
+    groups.length > 0 && groups.every(([d]) => !expandedDates.has(d));
+  const toggleCollapseAll = () => {
+    setExpandedDates(
+      allDatesCollapsed ? new Set(groups.map(([d]) => d)) : new Set(),
+    );
   };
 
   // 切换时间（按月则切换月份，按年/所有则切换年份）
@@ -901,7 +911,7 @@ export default function LedgerDetail() {
                         「{weekdayZh(new Date(t.occurredAt))}」
                       </span>
                       <span style={{ fontSize: 15, whiteSpace: 'nowrap' }}>
-                        {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                        {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}<LockBadge t={t} isViewer={isViewer} />
                       </span>
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
@@ -1017,6 +1027,9 @@ export default function LedgerDetail() {
                     {k === 'day' ? '按日' : k === 'month' ? '按月' : '按年'}
                   </Button>
                 ))}
+                <Button size="mini" fill="outline" onClick={toggleCollapseAll} disabled={groups.length === 0}>
+                  {allDatesCollapsed ? '展开' : '折叠'}
+                </Button>
               </div>
             </div>
             {groups.map(([date, items]) => {
@@ -1092,7 +1105,7 @@ export default function LedgerDetail() {
                           「{weekdayZh(new Date(t.occurredAt))}」
                         </span>
                         <span style={{ fontSize: 15 }}>
-                          {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}
+                          {t.category?.name ?? (t.type === 'transfer' ? '转账' : '未分类')}<LockBadge t={t} isViewer={isViewer} />
                         </span>
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>

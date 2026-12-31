@@ -181,7 +181,7 @@ export default function TransactionFormPopup({ visible, ledgerId, initial, onClo
             </div>
           )}
         </div>
-        <Button block color="primary" size="large" onClick={handleSubmit}>保存</Button>
+        <Button block color="primary" size="large" style={{ height: 48, fontSize: 17 }} onClick={handleSubmit}>保存</Button>
 
         <CategoryManagerPopup
           visible={manageOpen}
