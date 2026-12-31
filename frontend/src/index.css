@@ -256,6 +256,22 @@ body.record-open .adm-picker-popup .adm-popup-body {
   --adm-color-primary: #1677ff;
 }
 
+/* 登录页居中的忘记密码弹窗：套用与登录卡片一致的浅色变量，避免在深色模式下
+   portal 弹层继承全局深色变量导致文字/输入框与浅色登录页撞色 */
+.login-popup {
+  --adm-color-text: #1a1a1a;
+  --adm-color-text-secondary: #666666;
+  --adm-color-weak: #999999;
+  --adm-color-border: #e6e8eb;
+  --adm-color-background: #ffffff;
+  --adm-color-box: #f5f6f8;
+  --adm-color-primary: #1677ff;
+  --adm-color-light: #b0b7c0;
+}
+.login-popup .adm-input-element::placeholder {
+  color: #b0b7c0;
+}
+
 .login-card .adm-form-item-label {
   font-size: 16px;
   font-weight: 600;

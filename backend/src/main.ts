@@ -25,6 +25,8 @@ async function bootstrap() {
     origin: true,
     credentials: true,
   });
+  // 反代（nginx）后按 X-Forwarded-For 取真实客户端 IP：登录/注册限流依赖 req.ip
+  (app.getHttpAdapter() as any)?.getInstance?.()?.set('trust proxy', true);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Button, Checkbox, Form, Input, Toast } from 'antd-mobile';
+import { Button, CenterPopup, Checkbox, Form, Input, Toast } from 'antd-mobile';
 import { Capacitor } from '@capacitor/core';
 import { authApi } from '../api/auth';
 import { useAuthStore } from '../stores/auth';
@@ -120,6 +120,13 @@ export default function Login() {
   const [rememberPassword, setRememberPassword] = usePersistedState<boolean>('bookkeeping-remember-password', false);
   const [savedPasswords, setSavedPasswords] = useState<Record<string, string>>(loadSavedPasswords);
   const [showPassword, setShowPassword] = useState(false);
+  const [forgotVisible, setForgotVisible] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotCode, setForgotCode] = useState('');
+  const [forgotNewPwd, setForgotNewPwd] = useState('');
+  const [forgotConfirmPwd, setForgotConfirmPwd] = useState('');
+  const [forgotSending, setForgotSending] = useState(false);
+  const [forgotSubmitting, setForgotSubmitting] = useState(false);
 
   /** 点后缀：无 @ 则补全；已有 @ 则替换域名部分；选完收起下拉 */
   const applyEmailSuffix = (suffix: string) => {
@@ -237,6 +244,65 @@ export default function Login() {
       Toast.show({ content: e.response?.data?.message ?? e.message ?? '操作失败' });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const openForgot = () => {
+    setForgotEmail('');
+    setForgotCode('');
+    setForgotNewPwd('');
+    setForgotConfirmPwd('');
+    setForgotVisible(true);
+  };
+
+  const sendCode = async () => {
+    const email = forgotEmail.trim();
+    if (!email) {
+      Toast.show({ content: '请输入邮箱' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      Toast.show({ content: '邮箱格式不正确' });
+      return;
+    }
+    setForgotSending(true);
+    try {
+      await authApi.forgotPassword(email);
+      Toast.show({ content: '验证码已发送，请查收邮箱' });
+    } catch (e: any) {
+      Toast.show({ content: e.response?.data?.message ?? '发送失败' });
+    } finally {
+      setForgotSending(false);
+    }
+  };
+
+  const submitReset = async () => {
+    const email = forgotEmail.trim();
+    if (!email) {
+      Toast.show({ content: '请输入邮箱' });
+      return;
+    }
+    if (!forgotCode.trim()) {
+      Toast.show({ content: '请输入验证码' });
+      return;
+    }
+    if (forgotNewPwd.length < 6) {
+      Toast.show({ content: '新密码至少 6 位' });
+      return;
+    }
+    if (forgotNewPwd !== forgotConfirmPwd) {
+      Toast.show({ content: '两次输入的新密码不一致' });
+      return;
+    }
+    setForgotSubmitting(true);
+    try {
+      await authApi.resetPassword({ email, code: forgotCode.trim(), newPassword: forgotNewPwd });
+      Toast.show({ content: '密码已重置，请用新密码登录' });
+      setForgotVisible(false);
+    } catch (e: any) {
+      Toast.show({ content: e.response?.data?.message ?? '重置失败' });
+    } finally {
+      setForgotSubmitting(false);
     }
   };
 
@@ -378,8 +444,55 @@ export default function Login() {
 
           <div className="login-switch">
             <a onClick={() => setIsRegister(!isRegister)}>{isRegister ? '已有账号？去登录' : '没有账号？去注册'}</a>
+            {!isRegister && (
+              <a onClick={openForgot} style={{ marginLeft: 12 }}>忘记密码？</a>
+            )}
           </div>
         </div>
+
+        {/* 忘记密码：邮箱验证码重置（居中弹窗，套用与登录卡片一致的浅色变量） */}
+        <CenterPopup
+          visible={forgotVisible}
+          onMaskClick={() => setForgotVisible(false)}
+          bodyStyle={{ borderRadius: 12, background: '#ffffff', color: '#1a1a1a' }}
+        >
+          <div className="login-popup" style={{ padding: 24 }}>
+            <h3 style={{ marginBottom: 4 }}>重置密码</h3>
+            <div style={{ fontSize: 13, color: '#666666', marginBottom: 16 }}>
+              输入注册邮箱，我们会发送 6 位验证码
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+              <Input
+                placeholder="注册邮箱"
+                type="email"
+                value={forgotEmail}
+                onChange={setForgotEmail}
+                style={{ flex: 1 }}
+              />
+              <Button size="small" color="primary" fill="outline" loading={forgotSending} onClick={sendCode}>
+                发送验证码
+              </Button>
+            </div>
+            <Input placeholder="验证码" value={forgotCode} onChange={setForgotCode} style={{ marginBottom: 12 }} />
+            <Input
+              placeholder="新密码（至少 6 位）"
+              type="password"
+              value={forgotNewPwd}
+              onChange={setForgotNewPwd}
+              style={{ marginBottom: 12 }}
+            />
+            <Input
+              placeholder="再次输入新密码"
+              type="password"
+              value={forgotConfirmPwd}
+              onChange={setForgotConfirmPwd}
+              style={{ marginBottom: 16 }}
+            />
+            <Button block color="primary" loading={forgotSubmitting} onClick={submitReset}>
+              重置密码
+            </Button>
+          </div>
+        </CenterPopup>
 
         {/* PWA 安装 / iOS 提示（底部；App 内不显示） */}
         {!Capacitor.isNativePlatform() && (deferredPrompt || isIOS) && (

@@ -42,10 +42,16 @@ export default function Settings() {
   const [exportLedgerIds, setExportLedgerIds] = useState<string[]>([]);
   const [exportFormat, setExportFormat] = useState<'excel' | 'json'>('excel');
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [showChangePwd, setShowChangePwd] = useState(false);
+  const [oldPwd, setOldPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [changingPwd, setChangingPwd] = useState(false);
   // 全量导出耗时较长，按钮转圈防重复点击
   const { busy: exportBusy, run: runExport } = useBusy();
 
   usePopupBack(viewerOpen, () => setViewerOpen(false));
+  usePopupBack(showChangePwd, () => setShowChangePwd(false));
 
   const { data: setting, refetch } = useQuery({
     queryKey: ['settings', 'reminder'],
@@ -109,6 +115,40 @@ export default function Settings() {
     setExportLedgerIds([]);
     setExportFormat('excel');
     setShowExport(true);
+  };
+
+  const openChangePwd = () => {
+    setOldPwd('');
+    setNewPwd('');
+    setConfirmPwd('');
+    setShowChangePwd(true);
+  };
+
+  const doChangePassword = async () => {
+    if (!oldPwd) {
+      Toast.show({ content: '请输入原密码' });
+      return;
+    }
+    if (newPwd.length < 6) {
+      Toast.show({ content: '新密码至少 6 位' });
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      Toast.show({ content: '两次输入的新密码不一致' });
+      return;
+    }
+    setChangingPwd(true);
+    try {
+      await authApi.changePassword({ oldPassword: oldPwd, newPassword: newPwd });
+      Toast.show({ content: '密码已修改，请重新登录' });
+      setShowChangePwd(false);
+      // 改密码已吊销所有旧 refresh token，本地会话失效 → 退出重新登录
+      handleLogout();
+    } catch (e: any) {
+      Toast.show({ content: e.response?.data?.message ?? '修改失败' });
+    } finally {
+      setChangingPwd(false);
+    }
   };
 
   // ===== 应用锁设置（开/关/改密码，PIN 弹窗流程）=====
@@ -509,6 +549,12 @@ export default function Settings() {
             </List.Item>
           )}
           <List.Item
+            onClick={openChangePwd}
+            extra={<span style={{ color: 'var(--text-muted)', fontSize: 13 }}>›</span>}
+          >
+            修改登录密码
+          </List.Item>
+          <List.Item
             onClick={() => navigate('/settings/ledgers')}
             extra={<span style={{ color: 'var(--text-muted)', fontSize: 13 }}>›</span>}
           >
@@ -581,6 +627,48 @@ export default function Settings() {
           导出
         </Button>
       </LedgerSelectPopup>
+
+      {/* 修改登录密码弹窗 */}
+      <CenterPopup
+        visible={showChangePwd}
+        onMaskClick={() => setShowChangePwd(false)}
+        getContainer={() => pageRef.current ?? document.body}
+        disableBodyScroll={isActive}
+        bodyStyle={{ borderRadius: 12 }}
+      >
+        <div style={{ padding: 24 }}>
+          <h3 style={{ marginBottom: 16 }}>修改登录密码</h3>
+          <List style={{ borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
+            <List.Item>
+              <Input
+                type="password"
+                placeholder="原密码"
+                value={oldPwd}
+                onChange={(v) => setOldPwd(v)}
+              />
+            </List.Item>
+            <List.Item>
+              <Input
+                type="password"
+                placeholder="新密码（至少 6 位）"
+                value={newPwd}
+                onChange={(v) => setNewPwd(v)}
+              />
+            </List.Item>
+            <List.Item>
+              <Input
+                type="password"
+                placeholder="再次输入新密码"
+                value={confirmPwd}
+                onChange={(v) => setConfirmPwd(v)}
+              />
+            </List.Item>
+          </List>
+          <Button block color="primary" loading={changingPwd} onClick={doChangePassword}>
+            确认修改
+          </Button>
+        </div>
+      </CenterPopup>
 
       {/* 应用锁密码弹窗（开/关/改密码共用） */}
       <CenterPopup

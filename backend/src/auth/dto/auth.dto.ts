@@ -42,3 +42,34 @@ export class RefreshDto {
   @IsNotEmpty({ message: 'refreshToken 不能为空' })
   refreshToken!: string;
 }
+
+/** 修改登录密码（校验原密码后更新，并吊销所有旧 refresh token） */
+export class ChangePasswordDto {
+  @IsString()
+  @IsNotEmpty({ message: '原密码不能为空' })
+  oldPassword!: string;
+
+  @IsString()
+  @MinLength(6, { message: '新密码至少 6 位' })
+  newPassword!: string;
+}
+
+/** 忘记密码：请求发送邮箱验证码（不泄露邮箱是否已注册） */
+export class ForgotPasswordDto {
+  @IsEmail({}, { message: '邮箱格式不正确' })
+  email!: string;
+}
+
+/** 重置密码：邮箱 + 验证码 + 新密码 */
+export class ResetPasswordDto {
+  @IsEmail({}, { message: '邮箱格式不正确' })
+  email!: string;
+
+  @IsString()
+  @IsNotEmpty({ message: '验证码不能为空' })
+  code!: string;
+
+  @IsString()
+  @MinLength(6, { message: '新密码至少 6 位' })
+  newPassword!: string;
+}

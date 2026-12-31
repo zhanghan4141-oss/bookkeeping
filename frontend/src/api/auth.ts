@@ -8,4 +8,9 @@ export const authApi = {
   me: () => api.get('/auth/me'),
   updateProfile: (data: { nickname?: string; avatarUrl?: string | null }) =>
     api.patch('/auth/me', data),
+  changePassword: (data: { oldPassword: string; newPassword: string }) =>
+    api.patch('/auth/me/password', data),
+  forgotPassword: (email: string) => api.post('/auth/forgot-password', { email }),
+  resetPassword: (data: { email: string; code: string; newPassword: string }) =>
+    api.post('/auth/reset-password', data),
 };
