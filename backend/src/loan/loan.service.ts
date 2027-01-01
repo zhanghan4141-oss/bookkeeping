@@ -111,7 +111,7 @@ export class LoanService {
           borrowerName: dto.borrowerName?.trim() || null,
           repayments: {
             create: plan.map((p) => {
-              const isFuture = p.dueDate.getTime() > Date.now();
+              const isFuture = p.dueDate.getTime() > todayUtcMidnight().getTime();
               // 写入即结清：¥0 无需还款；到期日已过的期（与定时任务口径一致）视为已还
               const paidNow = p.totalAmount === 0 || !isFuture;
               return {
@@ -244,7 +244,7 @@ export class LoanService {
         e: { kind: 'period' | 'prepay'; dueDate: Date; principal: number; interest: number },
         periodNo: number,
       ) => {
-        const isFuture = e.dueDate.getTime() > Date.now();
+        const isFuture = e.dueDate.getTime() > todayUtcMidnight().getTime();
         const label = e.kind === 'prepay' ? (isFuture ? '额外还款' : '提前还款') : `第${periodNo}期 `;
         const parts: { amount: number; categoryId?: string; note: string }[] = [];
         if (e.principal > 0) parts.push({ amount: e.principal, categoryId: principalCategory?.id, note: this.noteWithLoan(`${loan.name} ${label}${e.kind === 'prepay' ? '' : '还款本金'}`, loan.note) });
@@ -293,7 +293,7 @@ export class LoanService {
         // 状态推演原则：已还 = 已实际还款 或 到期日已过；金额非 0 不等于已还
         if (e.kind === 'prepay') {
           const oldNum = oldPaidNum;
-          const isFuture = e.dueDate.getTime() > Date.now();
+          const isFuture = e.dueDate.getTime() > todayUtcMidnight().getTime();
           if (oldNum > 0) {
             // 已还的提前还款金额变了 → 按新金额重记
             if (Math.abs(oldNum - e.totalAmount) > 0.005) {
@@ -336,7 +336,7 @@ export class LoanService {
             paidAmount = new Prisma.Decimal(capped);
             status = capped >= e.totalAmount - 0.005 ? 'paid' : 'partial';
           }
-        } else if (e.dueDate.getTime() <= Date.now()) {
+        } else if (e.dueDate.getTime() <= todayUtcMidnight().getTime()) {
           // 未还但已到期（与定时任务口径一致）：到期即已还
           paidAmount = new Prisma.Decimal(e.totalAmount);
           status = 'paid';
@@ -409,7 +409,7 @@ export class LoanService {
           prepaySeq += 1;
           periodNo = 10000 + prepaySeq;
         }
-        const isFuture = e.dueDate.getTime() > Date.now();
+        const isFuture = e.dueDate.getTime() > todayUtcMidnight().getTime();
         // ¥0 无需还款 → 直接已还；到期日已过（与定时任务口径一致）→ 已还
         const paidNow = e.totalAmount === 0 || !isFuture;
         const paidAmount = paidNow ? e.totalAmount : 0;
@@ -512,7 +512,7 @@ export class LoanService {
     const round2 = (n: number) => Math.round(n * 100) / 100;
     const totalAmount = round2(principal + interest);
     // ¥0 无需还款 → 直接已还；否则按「过去=已还、未来=待还」
-    const isPaid = totalAmount === 0 || dueDate.getTime() <= Date.now();
+    const isPaid = totalAmount === 0 || dueDate.getTime() <= todayUtcMidnight().getTime();
     const prepayNo =
       10000 + loan.repayments.filter((r) => r.kind === 'prepay').length + 1;
 
@@ -1132,7 +1132,7 @@ export class LoanService {
       if (params.skipPeriodNos?.has(i + 1)) continue;
       const row = repaymentByPeriodNo.get(p.periodNo);
       const isPrepay = (p as { kind?: string }).kind === 'prepay';
-      const isFuture = p.dueDate.getTime() > Date.now();
+      const isFuture = p.dueDate.getTime() > todayUtcMidnight().getTime();
       const prepayLabel = isFuture ? '额外还款' : '提前还款';
       const periodLabel = isPrepay ? prepayLabel : `第${p.periodNo}期 `;
       // 自定义方式：本金利息都为0，只写一条总额流水
@@ -1593,7 +1593,7 @@ export class LoanService {
       // 流水条目规格与更新计划口径一致：>0 的本金/利息各一条；全 0 时一条 ¥0 占位
       const principal = Number(repayment.principalAmount);
       const interest = Number(repayment.interestAmount);
-      const isFuture = repayment.dueDate.getTime() > Date.now();
+      const isFuture = repayment.dueDate.getTime() > todayUtcMidnight().getTime();
       const label = repayment.kind === 'prepay'
         ? (isFuture ? '额外还款' : '提前还款')
         : `第${repayment.periodNo}期 `;
@@ -1639,7 +1639,7 @@ export class LoanService {
       // - 未来期且计划金额 > 0：期未到期 → 回到「待还」（流水按未来计划值）
       // - 已到期期（含计划金额 0 的无需还款占位）：恢复按计划到期已还 → 金额=计划总额、日期=计划到期日
       const planTotal = Number(repayment.totalAmount);
-      const future = repayment.dueDate.getTime() > Date.now();
+      const future = repayment.dueDate.getTime() > todayUtcMidnight().getTime();
       const paidAmount = new Prisma.Decimal(future && planTotal > 0 ? 0 : planTotal);
       const paidDate = future ? (planTotal > 0 ? null : repayment.dueDate) : repayment.dueDate;
       const status = future && planTotal > 0 ? 'pending' : 'paid';

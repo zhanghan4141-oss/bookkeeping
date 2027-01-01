@@ -3,6 +3,13 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { MailService } from '../common/mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
+/** 今天（本地日期）的 UTC 零点：与 DATE 列的 UTC 零点口径一致，避免本地零点差 8 小时 */
+const todayMidnight = (): Date => {
+  const n = new Date();
+  const p = (x: number) => String(x).padStart(2, '0');
+  return new Date(`${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`);
+};
+
 @Injectable()
 export class ReminderTasksService {
   private readonly logger = new Logger(ReminderTasksService.name);
@@ -37,12 +44,11 @@ export class ReminderTasksService {
 
   /** 自动标记到期已还：dueDate < today 且未还清 → 标为已还 */
   private async settleExpired() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = todayMidnight();
     await this.prisma.$executeRaw`
       UPDATE \`LoanRepayment\`
       SET \`status\` = 'paid', \`paidAmount\` = \`totalAmount\`, \`paidDate\` = \`dueDate\`
-      WHERE \`dueDate\` < ${today}
+      WHERE \`dueDate\` <= ${today}
         AND \`status\` IN ('pending', 'partial', 'overdue')
     `;
     // 支出计划：到期日已过的未支出期自动记为已支出（paidDate=到期日；流水时间本就在该日）。
@@ -51,14 +57,13 @@ export class ReminderTasksService {
       UPDATE \`ExpensePlanPeriod\` p
       JOIN \`ExpensePlan\` e ON e.\`id\` = p.\`planId\`
       SET p.\`status\` = 'paid', p.\`paidDate\` = p.\`dueDate\`
-      WHERE e.\`status\` = 'active' AND p.\`dueDate\` < ${today} AND p.\`status\` = 'pending'
+      WHERE e.\`status\` = 'active' AND p.\`dueDate\` <= ${today} AND p.\`status\` = 'pending'
     `;
   }
 
   /** 发送还款提醒：leadDays 内到期且未还清 */
   private async sendReminders() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = todayMidnight();
 
     const settings = await this.prisma.reminderSetting.findMany();
     // 按用户索引设置

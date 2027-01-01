@@ -78,7 +78,7 @@ export class ExpensePlanService {
         },
       });
       for (const p of entries) {
-        const expired = p.dueDate < todayMidnight();
+        const expired = p.dueDate <= todayMidnight();
         const period = await tx.expensePlanPeriod.create({
           data: {
             planId: created.id,
@@ -158,7 +158,7 @@ export class ExpensePlanService {
     await this.prisma.$transaction(async (tx) => {
       // 分治（镜像贷款 undoRepayment）：未来期回待支出；已过期期保持已支出、只还原为按计划到期值
       // （否则撤销后被 autoMarkExpired 立即重新标回已支出，撤销等于白做）
-      const future = period.dueDate.getTime() >= todayMidnight().getTime();
+      const future = period.dueDate.getTime() > todayMidnight().getTime();
       await tx.expensePlanPeriod.update({
         where: { id: period.id },
         data: {
@@ -272,7 +272,7 @@ export class ExpensePlanService {
             // 单调守卫：新期到期日需晚于前一期待到期日
             if (prevDue && due <= prevDue) due = new Date(prevDue.getTime() + DAY_MS);
             prevDue = due;
-            const expired = due < todayMidnight();
+            const expired = due <= todayMidnight();
             const period = await tx.expensePlanPeriod.create({
               data: {
                 planId: id,
@@ -389,7 +389,7 @@ export class ExpensePlanService {
     await this.prisma.$executeRaw`
       UPDATE \`ExpensePlanPeriod\`
       SET \`status\` = 'paid', \`paidDate\` = \`dueDate\`
-      WHERE \`planId\` = ${planId} AND \`dueDate\` < ${today} AND \`status\` = 'pending'
+      WHERE \`planId\` = ${planId} AND \`dueDate\` <= ${today} AND \`status\` = 'pending'
     `;
   }
 
@@ -399,7 +399,7 @@ export class ExpensePlanService {
       UPDATE \`ExpensePlanPeriod\` p
       JOIN \`ExpensePlan\` e ON e.\`id\` = p.\`planId\`
       SET p.\`status\` = 'paid', p.\`paidDate\` = p.\`dueDate\`
-      WHERE e.\`ledgerId\` = ${ledgerId} AND p.\`dueDate\` < ${today} AND p.\`status\` = 'pending'
+      WHERE e.\`ledgerId\` = ${ledgerId} AND p.\`dueDate\` <= ${today} AND p.\`status\` = 'pending'
     `;
   }
 

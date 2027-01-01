@@ -46,8 +46,8 @@ export default function ExpensePlanDetail() {
   const [editingRow, setEditingRow] = useState<ExpensePlanPeriod | null>(null);
   const [editRowDate, setEditRowDate] = useState('');
   const [editRowAmount, setEditRowAmount] = useState('');
-  // 计划列表筛选：只看未支出 + 搜索
-  const [paidOnly, setPaidOnly] = useState(false);
+  // 计划列表筛选：只看待支出 + 搜索
+  const [pendingOnly, setPendingOnly] = useState(false);
   const [planSearch, setPlanSearch] = useState('');
   // 长按手势定时器
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -456,11 +456,11 @@ export default function ExpensePlanDetail() {
             <span style={{ display: 'inline-flex', gap: 8 }}>
               <Button
                 size="mini"
-                fill={paidOnly ? 'solid' : 'outline'}
-                color={paidOnly ? 'primary' : 'default'}
-                onClick={() => setPaidOnly((v) => !v)}
+                fill={pendingOnly ? 'solid' : 'outline'}
+                color={pendingOnly ? 'primary' : 'default'}
+                onClick={() => setPendingOnly((v) => !v)}
               >
-                显示已支
+                待支出
               </Button>
               {!isViewer && plan.status !== 'closed' && plan.pendingCount > 0 && (
                 <Button size="mini" color="primary" fill="outline" onClick={startEditPlan}>
@@ -547,10 +547,10 @@ export default function ExpensePlanDetail() {
         ) : (
         <List style={{ borderRadius: 12, overflow: 'hidden' }}>
           {(() => {
-            // 筛选：显示已支（paid）；搜索：期数/日期/金额
+            // 筛选：只看待支出（pending）；搜索：期数/日期/金额
             const kw = planSearch.trim().toLowerCase();
             return plan.periods
-              .filter((period) => (paidOnly ? period.status === 'paid' : true))
+              .filter((period) => (pendingOnly ? period.status !== 'paid' : true))
               .filter((period) => {
                 if (!kw) return true;
                 const haystack = [
