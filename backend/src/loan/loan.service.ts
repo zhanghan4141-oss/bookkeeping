@@ -13,6 +13,13 @@ import {
 import { calculateXIRR, generateRepaymentPlan } from './loan-calculator.js';
 import type { RepaymentMethod } from './loan-calculator.js';
 
+/** 今天（本地日期）的 UTC 零点：与 `new Date('YYYY-MM-DD')` 的解析口径一致，避免本地零点经 toISOString 串到前一天 */
+const todayUtcMidnight = (): Date => {
+  const n = new Date();
+  const p = (x: number) => String(x).padStart(2, '0');
+  return new Date(`${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`);
+};
+
 @Injectable()
 export class LoanService {
   constructor(private readonly prisma: PrismaService) {}
@@ -575,7 +582,7 @@ export class LoanService {
     if (loan.status === 'paid_off') throw new BadRequestException('贷款已还清');
 
     const prepayDate = new Date(dto.prepayDate);
-    if (prepayDate > new Date()) {
+    if (prepayDate > todayUtcMidnight()) {
       throw new BadRequestException('提前还款日期不能晚于今天');
     }
 
@@ -623,7 +630,7 @@ export class LoanService {
         10000 + loan.repayments.filter((r) => r.kind === 'prepay').length + 1;
       // 时间未到（还款日仍在未来）→ 生成「待还的额外计划」，不做已还；
       // 当天/已过 → 保持记作「已还」的提前还款
-      const isFuturePrepay = prepayDate > new Date();
+      const isFuturePrepay = prepayDate > todayUtcMidnight();
       const totalAmount = Math.round((amount + interest) * 100) / 100;
       await this.prisma.$transaction(async (tx) => {
         const createdRepayment = await tx.loanRepayment.create({
@@ -1532,11 +1539,11 @@ export class LoanService {
       status = 'partial';
     }
 
-    const paidAt = dto.paidDate ? new Date(dto.paidDate) : new Date();
+    const paidAt = dto.paidDate ? new Date(dto.paidDate) : todayUtcMidnight();
     // paidDate 落库为 DATE（截断到当日 00:00），流水时间同步为同一「当日 00:00」，
     // 使 undo 能按 paidDate 精确匹配撤销，且保证标记当日即计入「已支出」。
-    const flowOccurredAt = new Date(paidAt);
-    flowOccurredAt.setHours(0, 0, 0, 0);
+    // 用「本地日期的 UTC 零点」而非 setHours(0,0,0,0)（本地零点），避免 toISOString 串到前一天
+    const flowOccurredAt = paidAt;
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.loanRepayment.update({

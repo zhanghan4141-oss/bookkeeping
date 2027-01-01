@@ -123,7 +123,7 @@ export class ExpensePlanService {
     if (period.status === 'paid') throw new BadRequestException('该期已标记支出');
 
     const paidDate = dto.paidDate ? new Date(dto.paidDate) : todayMidnight();
-    if (paidDate > new Date()) {
+    if (paidDate > todayMidnight()) {
       throw new BadRequestException('支出日期不能晚于今天');
     }
     // 实际支出金额（缺省 = 计划金额）；只记实际，不改计划金额
