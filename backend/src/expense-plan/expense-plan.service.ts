@@ -78,12 +78,15 @@ export class ExpensePlanService {
         },
       });
       for (const p of entries) {
+        const expired = p.dueDate < todayMidnight();
         const period = await tx.expensePlanPeriod.create({
           data: {
             planId: created.id,
             periodNo: p.periodNo,
             dueDate: p.dueDate,
             amount: new Prisma.Decimal(p.amount),
+            status: expired ? 'paid' : 'pending',
+            paidDate: expired ? p.dueDate : null,
           },
         });
         await tx.transaction.create({
@@ -153,10 +156,15 @@ export class ExpensePlanService {
     if (period.status !== 'paid') throw new BadRequestException('该期尚未标记支出');
 
     await this.prisma.$transaction(async (tx) => {
-      // 只清实际日期，计划金额（amount）保持不变；流水恢复为计划
+      // 分治（镜像贷款 undoRepayment）：未来期回待支出；已过期期保持已支出、只还原为按计划到期值
+      // （否则撤销后被 autoMarkExpired 立即重新标回已支出，撤销等于白做）
+      const future = period.dueDate.getTime() >= todayMidnight().getTime();
       await tx.expensePlanPeriod.update({
         where: { id: period.id },
-        data: { status: 'pending', paidDate: null },
+        data: {
+          status: future ? 'pending' : 'paid',
+          paidDate: future ? null : period.dueDate,
+        },
       });
       await tx.transaction.updateMany({
         where: { expensePlanPeriodId: period.id },
@@ -264,12 +272,15 @@ export class ExpensePlanService {
             // 单调守卫：新期到期日需晚于前一期待到期日
             if (prevDue && due <= prevDue) due = new Date(prevDue.getTime() + DAY_MS);
             prevDue = due;
+            const expired = due < todayMidnight();
             const period = await tx.expensePlanPeriod.create({
               data: {
                 planId: id,
                 periodNo,
                 dueDate: due,
                 amount: new Prisma.Decimal(amount),
+                status: expired ? 'paid' : 'pending',
+                paidDate: expired ? due : null,
               },
             });
             await tx.transaction.create({

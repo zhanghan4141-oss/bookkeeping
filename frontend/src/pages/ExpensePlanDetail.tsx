@@ -615,7 +615,7 @@ export default function ExpensePlanDetail() {
                     标记支出
                   </Button>
                 )}
-                {!isViewer && isPaid && period.dueDate.slice(0, 10) >= formatDate(new Date()) && (
+                {!isViewer && isPaid && period.diverged && (
                   <Button size="mini" fill="none" style={{ marginLeft: 8 }} onClick={(e) => { e.stopPropagation(); handleUndo(period); }}>
                     撤销
                   </Button>
